@@ -46,6 +46,7 @@ namespace Cosmetics {
         std::vector<Cube> cubes;
         std::array<Wave, 3> turn, move;
         bool staysLevel = false; ///< Does not tilt with the head
+        std::string binding;     ///< In Molang, the bone of the player that holds this one. Things in the hand need it.
     };
 
     struct Model {
@@ -69,6 +70,10 @@ namespace Cosmetics {
 
         /// Reserves room in the texture and returns its top left corner.
         std::pair<int, int> place(const Image& picture);
+
+        /// The bones of the arms, without anything on them. The game looks for them in any of the models that the player wears, to
+        /// know where the hands are: without them, what the player holds moves away (MCPE-126660).
+        void addArms();
 
         /// Must be called once everything is there. The texture then has the size that the game wants.
         void finish();

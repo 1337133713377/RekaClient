@@ -150,6 +150,15 @@ namespace Cosmetics {
         }, rotation);
     }
 
+    void Model::addArms() {
+        const bool hasBody = std::ranges::any_of(bones, [](const Bone& bone) { return bone.name == "body"; });
+        for (const float side : {-1.f, 1.f}) {
+            const std::string name = side < 0 ? "right" : "left";
+            add(name + "Arm", hasBody ? "body" : "", {side * 5, 22, 0});
+            add(name + "Item", name + "Arm", {side * 6, 15, 1});
+        }
+    }
+
     void Model::finish() {
         if (texture.width == 0) texture = Image(textureWidth, 1);
         int height = 16;
@@ -166,6 +175,7 @@ namespace Cosmetics {
             const Bone& bone = bones[i];
             json += (i ? ",\n" : "\n") + std::string(R"({"name": ")") + bone.name + "\"";
             if (!bone.parent.empty()) json += R"(, "parent": ")" + bone.parent + "\"";
+            if (!bone.binding.empty()) json += R"(, "binding": ")" + bone.binding + "\"";
             json += ", \"pivot\": " + list(bone.pivot);
             if (bone.rotation != Vec3{}) json += ", \"rotation\": " + list(bone.rotation);
             if (!bone.cubes.empty()) {
