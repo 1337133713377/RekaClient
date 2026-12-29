@@ -18,12 +18,13 @@
 #include <Utils/Logger/Logger.hpp>
 #include <Utils/Utils.hpp>
 
-using Cosmetics::Item;
-using Cosmetics::Slot;
-using Menu::Area;
-
+// Several files are compiled together, and the game has an Item of its own: these names must stay in here.
+namespace CosmeticsPage {
 namespace {
     using Clock = std::chrono::steady_clock;
+    using Cosmetic = Cosmetics::Item;
+    using Cosmetics::Slot;
+    using Menu::Area;
 
     Cosmetics::Selection selection;
     bool isLoaded = false;
@@ -60,7 +61,7 @@ namespace {
 
     const Sheet* findSheet(const Slot slot, std::string& name) {
         // A knife is shown with its skin, and a skin on the knife
-        const Item* other = slot == Slot::Knife ? selection.get(Slot::Finish) : slot == Slot::Finish ? selection.get(Slot::Knife) : nullptr;
+        const Cosmetic* other = slot == Slot::Knife ? selection.get(Slot::Finish) : slot == Slot::Finish ? selection.get(Slot::Knife) : nullptr;
         name = std::string("cosmetics/") + info(slot).id + "/" + (other ? other->id : "");
 
         static std::map<std::string, std::shared_ptr<Sheet>> sheets;
@@ -168,6 +169,7 @@ namespace {
         save();
     }
 }
+}
 
 void CosmeticsPage::close() { isLoaded = false; }
 
@@ -231,7 +233,7 @@ void CosmeticsPage::draw(const Area& area, const float opacity) {
         const float place = card.y + FlarialGUI::scrollpos;
         if (place > bottom || place + height < top) continue;
 
-        const Item* item = i == 0 ? nullptr : &items[static_cast<size_t>(i) - 1];
+        const Cosmetic* item = i == 0 ? nullptr : &items[static_cast<size_t>(i) - 1];
         const bool isChosen = selection.get(category) == item;
         const float radius = Menu::size(0.007f);
         Menu::box(card, Menu::color(isChosen ? "secondary5" : Menu::isHovered(card) ? "modcard2" : "modcard1", opacity), radius);

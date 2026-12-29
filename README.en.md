@@ -12,11 +12,29 @@
 2. Open it and click **Play**: the game starts and the client loads by itself.
 3. Once you are in a world, press **K** to open the menu.
 
-In the menu, the pencil (or the **L** key) lets you move the modules with the mouse. The wheel changes their size, a right click opens their settings.
+In the menu, "Move the HUD" (or the **L** key) lets you move the modules with the mouse. The wheel changes their size, a right click opens their settings.
 
 **Does Windows show a warning?** That is expected: the program is not signed, because signatures cost money. Some antivirus programs are also wary of clients, since they load into a running game. The code is public: you can read it and [build it yourself](#build).
 
-**To remove it**, delete `Rekaclient.exe` and the folder `%LOCALAPPDATA%\Rekaclient`.
+**To remove it**, delete `Rekaclient.exe` and the folder `%LOCALAPPDATA%\Rekaclient`. In the game, also delete the "Rekaclient" packs (**Settings → Storage → Resource Packs**).
+
+## Cosmetics
+
+<p align="center"><img src="docs/launcher.png" width="720" alt="The Cosmetics page of Rekaclient"></p>
+
+Open the **Cosmetics** page of Rekaclient, choose what you like, then click **Play**. There are more than 130 of them:
+
+- **Knives** instead of the swords: karambit, butterfly, M9 bayonet… with 19 skins. A colored dot always shows what the sword is made of. Sneak to inspect the knife.
+- **Wings** that beat faster when you run or glide, **objects that turn around your head**, **hats**, **capes**, **auras** and **companions**.
+- A **title screen** with our name and a night landscape. It is on by default: you can turn it off in the settings of Rekaclient.
+
+What to know:
+
+- **Only you can see them.** The other players see your skin and your normal sword.
+- The game reads the cosmetics when it starts: after a change, close Minecraft and start it again from Rekaclient. The "Cosmetics" page of the menu in the game also saves your choices for the next time.
+- The knives work from version 1.20 of the game, the rest from 1.26.70.
+- They are resource packs, which Rekaclient makes and turns on for you. If they do not show up, activate "Rekaclient" and "Rekaclient - Cosmetics" in **Settings → Global Resources**. Another pack that changes the player or the swords, or the one of a server, may take their place.
+- The files were checked with the tool that Microsoft makes for creators, but not tried in the game yet.
 
 ## Get more FPS
 

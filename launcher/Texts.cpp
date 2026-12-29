@@ -33,7 +33,7 @@ namespace {
         .nothing = L"None",
         .swordColor = L"Like the sword",
         .random = L"Surprise me",
-        .removeAll = L"Take everything off",
+        .removeAll = L"Take all off",
         .dragToTurn = L"Drag to turn",
         .restartGame = L"Close Minecraft, then play from here to see your changes.",
         .cosmeticsFailed = L"The cosmetics could not be put in the game.",

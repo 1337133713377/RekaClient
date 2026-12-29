@@ -12,11 +12,29 @@
 2. Ouvre-le et clique sur **Jouer** : le jeu démarre et le client se charge tout seul.
 3. Une fois dans un monde, appuie sur **K** pour ouvrir le menu.
 
-Dans le menu, le crayon (ou la touche **L**) sert à déplacer les modules à la souris. La molette change leur taille, le clic droit ouvre leurs réglages.
+Dans le menu, « Move the HUD » (ou la touche **L**) sert à déplacer les modules à la souris. La molette change leur taille, le clic droit ouvre leurs réglages.
 
 **Windows affiche un avertissement ?** C'est normal : le programme n'est pas signé, car une signature est payante. Certains antivirus se méfient aussi des clients, parce qu'ils se chargent dans un jeu en cours. Le code est public : tu peux le lire et [le compiler toi-même](#compiler).
 
-**Pour l'enlever**, supprime `Rekaclient.exe` et le dossier `%LOCALAPPDATA%\Rekaclient`.
+**Pour l'enlever**, supprime `Rekaclient.exe` et le dossier `%LOCALAPPDATA%\Rekaclient`. Dans le jeu, supprime aussi les packs « Rekaclient » (**Paramètres → Stockage → Packs de ressources**).
+
+## Cosmétiques
+
+<p align="center"><img src="docs/launcher.png" width="720" alt="La page Cosmétiques de Rekaclient"></p>
+
+Ouvre la page **Cosmétiques** de Rekaclient, choisis ce que tu veux, puis clique sur **Jouer**. Il y en a plus de 130 :
+
+- **Couteaux** à la place des épées : karambit, papillon, baïonnette M9… avec 19 skins. Un point de couleur montre toujours en quoi est faite l'épée. Accroupis-toi pour inspecter le couteau.
+- **Ailes** qui battent plus vite quand tu cours ou que tu planes, **objets qui tournent autour de la tête**, **chapeaux**, **capes**, **auras** et **compagnons**.
+- Un **écran titre** avec notre nom et un paysage de nuit. Il est activé au départ : tu peux le couper dans les réglages de Rekaclient.
+
+Ce qu'il faut savoir :
+
+- **Seul toi les vois.** Les autres joueurs voient ton skin et ton épée normale.
+- Le jeu lit les cosmétiques en démarrant : après un changement, ferme Minecraft et relance-le depuis Rekaclient. La page « Cosmetics » du menu en jeu enregistre aussi tes choix pour la fois suivante.
+- Les couteaux marchent depuis la version 1.20 du jeu, le reste depuis la 1.26.70.
+- Ce sont des packs de ressources, que Rekaclient fabrique et active pour toi. S'ils n'apparaissent pas, active « Rekaclient » et « Rekaclient - Cosmetics » dans **Paramètres → Ressources globales**. Un autre pack qui change le joueur ou les épées, ou celui d'un serveur, peut prendre leur place.
+- Les fichiers ont été vérifiés avec l'outil de Microsoft pour les créateurs, mais pas encore essayés dans le jeu.
 
 ## Gagner des FPS
 

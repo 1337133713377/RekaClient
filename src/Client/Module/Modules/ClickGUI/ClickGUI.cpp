@@ -282,7 +282,7 @@ void ClickGUI::onRender(RenderEvent &event) {
     const auto lewis = ModuleManager::getModule("Lewis");
     Menu::startFrame(this->active, lewis != nullptr && lewis->getOps<bool>("lewislogo") ? IDR_LEWIS_PNG : IDR_WHITE_LOGO_PNG);
 
-    FlarialGUI::lerp(homeOpacity, this->active && isHome ? 1.f : 0.f, 0.16f * FlarialGUI::frameFactor);
+    FlarialGUI::lerp(homeOpacity, this->active && isHome ? 1.f : 0.f, std::min(0.16f * FlarialGUI::frameFactor, 1.f));
     if (SwapchainHook::init && homeOpacity > 0.02f) follow(Menu::drawHome(homeOpacity));
 
     if (SwapchainHook::init && baseHeightActual > 0.1f) {
@@ -312,7 +312,8 @@ void ClickGUI::onRender(RenderEvent &event) {
         const Menu::Page current = isModulePage || curr == "modules" ? Menu::Page::Mods
                                    : curr == "cosmetics"             ? Menu::Page::Cosmetics
                                    : curr == "scripting"             ? Menu::Page::Scripts
-                                                                     : Menu::Page::Settings;
+                                   : curr == "settings"              ? Menu::Page::Settings
+                                                                     : Menu::Page::None; // On the way back to the first screen
         Menu::Page wanted = Menu::Page::None;
         if (pageOpacity > 0) {
             if (ModuleManager::cguiRefresh.exchange(false) || ModuleManager::modulesVector.empty()) ModuleManager::updateModulesVector();
@@ -332,7 +333,7 @@ void ClickGUI::onRender(RenderEvent &event) {
         float navy = Constraints::PercentageConstraint(0.019f, "top");
         FlarialGUI::PushSize(navx, navy, navigationBarWidth, navigationBarHeight);
         if (pageOpacity > 0) {
-            const std::string title = isModulePage ? "Options" : curr == "modules" ? "Mods" : curr == "cosmetics" ? "Cosmetics" : curr == "scripting" ? "Scripts" : "Settings";
+            const std::string title = isModulePage ? "Options" : curr == "modules" ? "Mods" : curr == "cosmetics" ? "Cosmetics" : curr == "scripting" ? "Scripts" : curr == "settings" ? "Settings" : "";
             constexpr float letters = 0.026f;
             const float left = navx + Menu::size(0.01f);
             Menu::write(title, {left, navy, Menu::size(0.3f), navigationBarHeight}, letters, Menu::color("globalText", pageOpacity), DWRITE_TEXT_ALIGNMENT_LEADING, true);
@@ -360,7 +361,7 @@ void ClickGUI::onRender(RenderEvent &event) {
 
         /* The page */
 
-        const auto fade = [&](float& opacity, const bool isShown) { FlarialGUI::lerp(opacity, isShown ? 1.f : 0.f, (isShown ? 0.12f : 0.3f) * FlarialGUI::frameFactor); };
+        const auto fade = [&](float& opacity, const bool isShown) { FlarialGUI::lerp(opacity, isShown ? 1.f : 0.f, std::min((isShown ? 0.12f : 0.3f) * FlarialGUI::frameFactor, 1.f)); };
         fade(modcardOpacity, !isModulePage && curr == "modules");
         fade(scriptingOpacity, !isModulePage && curr == "scripting");
         fade(cosmeticsOpacity, !isModulePage && curr == "cosmetics");
@@ -368,7 +369,7 @@ void ClickGUI::onRender(RenderEvent &event) {
             FlarialGUI::lerp(settingsOpacity, 1.0f, 0.1f * FlarialGUI::frameFactor);
             FlarialGUI::lerp(settingsOffset, 0.0f, 0.245f * FlarialGUI::frameFactor);
         } else {
-            FlarialGUI::lerp(settingsOpacity, 0.0f, 0.3f * FlarialGUI::frameFactor);
+            FlarialGUI::lerp(settingsOpacity, 0.0f, std::min(0.3f * FlarialGUI::frameFactor, 1.f));
             FlarialGUI::lerp(settingsOffset, Constraints::RelativeConstraint(2.f, "height", true), 0.08f * FlarialGUI::frameFactor);
         }
 

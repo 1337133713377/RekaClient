@@ -72,7 +72,7 @@ namespace Cosmetics {
             const float top = std::abs(normal.y) / length;
             const float side = std::abs(normal.x) / length;
             light = 0.62f * front + 0.95f * top * top + 0.42f * side * side + 0.32f;
-            light = std::clamp(light, 0.45f, 1.08f);
+            light = std::clamp(light, 0.45f, 1.f);
         }
         const auto corner = [&](const int index, const float u, const float v) {
             return Corner{project(corners[index]), uv.u + uv.width * u, uv.v + uv.height * v};
@@ -91,26 +91,51 @@ namespace Cosmetics {
         const int top = std::max(0, static_cast<int>(std::floor(std::min({p.y, q.y, r.y}))));
         const int bottom = std::min(height - 1, static_cast<int>(std::ceil(std::max({p.y, q.y, r.y}))));
 
-        const float uLow = std::min({a.u, b.u, c.u}), uHigh = std::max({a.u, b.u, c.u}) - 0.01f;
-        const float vLow = std::min({a.v, b.v, c.v}), vHigh = std::max({a.v, b.v, c.v}) - 0.01f;
-        for (int y = top; y <= bottom; y++) {
-            for (int x = left; x <= right; x++) {
-                const float px = static_cast<float>(x) + 0.5f, py = static_cast<float>(y) + 0.5f;
-                const float wb = ((px - p.x) * (r.y - p.y) - (py - p.y) * (r.x - p.x)) / area;
-                const float wc = ((q.x - p.x) * (py - p.y) - (q.y - p.y) * (px - p.x)) / area;
-                const float wa = 1 - wb - wc;
-                if (wa < 0 || wb < 0 || wc < 0) continue;
+        if (left > right || top > bottom) return;
 
-                const size_t index = static_cast<size_t>(y) * width + x;
-                const float depth = wa * p.z + wb * q.z + wc * r.z;
+        // The texture is read inside of the face only: its edges must not take the color of the neighbours
+        const auto low = [](const float x, const float y, const float z) { return static_cast<int>(std::floor(std::min({x, y, z}) + 0.001f)); };
+        const auto high = [](const float x, const float y, const float z) { return static_cast<int>(std::ceil(std::max({x, y, z}) - 0.001f)) - 1; };
+        const Image& texture = model.texture;
+        const int uLow = std::max(0, low(a.u, b.u, c.u)), uHigh = std::min(texture.width - 1, std::max(uLow, high(a.u, b.u, c.u)));
+        const int vLow = std::max(0, low(a.v, b.v, c.v)), vHigh = std::min(texture.height - 1, std::max(vLow, high(a.v, b.v, c.v)));
+        const int brightness = static_cast<int>(std::min(light, 1.f) * 256);
+
+        // Everything changes by the same amount from a pixel to the next one
+        const float stepB = (r.y - p.y) / area, stepC = -(q.y - p.y) / area;
+        const float stepZ = stepB * (q.z - p.z) + stepC * (r.z - p.z);
+        const float stepU = stepB * (b.u - a.u) + stepC * (c.u - a.u), stepV = stepB * (b.v - a.v) + stepC * (c.v - a.v);
+        for (int y = top; y <= bottom; y++) {
+            const float px = static_cast<float>(left) + 0.5f - p.x, py = static_cast<float>(y) + 0.5f - p.y;
+            float wb = (px * (r.y - p.y) - py * (r.x - p.x)) / area;
+            float wc = ((q.x - p.x) * py - (q.y - p.y) * px) / area;
+
+            // The part of the line that is inside of the triangle
+            float first = 0, last = static_cast<float>(right - left);
+            const auto keep = [&](const float start, const float step) { // start + step × x ≥ 0
+                if (step > 0) first = std::max(first, -start / step);
+                else if (step < 0) last = std::min(last, -start / step);
+                else if (start < 0) last = -1;
+            };
+            keep(wb, stepB);
+            keep(wc, stepC);
+            keep(1 - wb - wc, -stepB - stepC);
+            const int begin = static_cast<int>(std::ceil(first)), end = static_cast<int>(std::floor(last));
+            if (begin > end) continue;
+
+            wb += stepB * static_cast<float>(begin);
+            wc += stepC * static_cast<float>(begin);
+            float depth = p.z + wb * (q.z - p.z) + wc * (r.z - p.z);
+            float u = a.u + wb * (b.u - a.u) + wc * (c.u - a.u), v = a.v + wb * (b.v - a.v) + wc * (c.v - a.v);
+            size_t index = static_cast<size_t>(y) * width + left + begin;
+            for (int x = begin; x <= end; x++, index++, depth += stepZ, u += stepU, v += stepV) {
                 if (depth <= depths[index]) continue;
-                const float u = std::clamp(wa * a.u + wb * b.u + wc * c.u, uLow, uHigh);
-                const float v = std::clamp(wa * a.v + wb * b.v + wc * c.v, vLow, vHigh);
-                Rgba color = model.texture.get(static_cast<int>(std::floor(u)), static_cast<int>(std::floor(v)));
+                const int column = std::clamp(static_cast<int>(u), uLow, uHigh), row = std::clamp(static_cast<int>(v), vLow, vHigh);
+                const Rgba color = texture.pixels[static_cast<size_t>(row) * texture.width + column];
                 if (color.a == 0) continue;
-                color.a = 255;
                 depths[index] = depth;
-                colors[index] = shade(color, light);
+                const auto lit = [brightness](const uint8_t channel) { return static_cast<uint8_t>(channel * brightness >> 8); };
+                colors[index] = {lit(color.r), lit(color.g), lit(color.b), 255};
             }
         }
     }
