@@ -46,7 +46,6 @@ namespace FlarialGUI {
 	extern std::vector<float> glowAlphas;
 	extern std::vector<float> opacityAmounts;
 	extern std::vector<float> toggleSpacings;
-	extern std::vector<float> rotationAngles;
 	extern std::vector<D2D1_COLOR_F> toggleColors;
 	extern std::vector<D2D1_COLOR_F> buttonColors;
 	extern std::unordered_map<int, float> additionalY;

@@ -288,6 +288,7 @@ void Drawing::category(const Canvas& canvas, const wchar_t* label, const bool is
     }
     RECT place = canvas.area;
     place.left += static_cast<LONG>(scaledBy(dpi, 14));
+    if (isUsed) place.right -= static_cast<LONG>(scaledBy(dpi, 21)); // The dot
     write(canvas, label, place, font, state.chosen || state.hovered ? text : faintText, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
 }
 

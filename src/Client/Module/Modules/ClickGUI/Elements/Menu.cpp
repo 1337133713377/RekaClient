@@ -8,9 +8,9 @@
 #include <Client/Module/Modules/ClickGUI/ClickGUI.hpp>
 #include <Utils/WinrtUtils.hpp>
 
+// Several files are compiled together: these names must stay in here.
+namespace Menu {
 namespace {
-    using Menu::Area;
-
     bool wantsHand = false; ///< The cursor is over something that can be clicked, in this frame
     bool hasHand = false;
     bool acceptsClicks = false;
@@ -36,6 +36,7 @@ namespace {
         FlarialGUI::lerp(amount, isUp ? 1.f : 0.f, std::min(0.2f * FlarialGUI::frameFactor, 1.f));
         return amount;
     }
+}
 }
 
 float Menu::size(const float part) { return MC::windowSize.y * part; }

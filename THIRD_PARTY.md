@@ -33,6 +33,8 @@ It also contains the work of other people. Thank you!
 | Minecraft (font) | Copyright 2017 by Jacob Debono | "Free for Commercial Use" |
 | Various icons | Flaticon ([www.flaticon.com](https://www.flaticon.com)) | See their website |
 
+The models and the pictures of the cosmetics are drawn by the code of the `cosmetics` folder. One file there is not ours: `VanillaPlayer.cpp` contains the definition of the player from [bedrock-samples](https://github.com/Mojang/bedrock-samples), (c) Mojang AB, which Mojang publishes for the people who make packs. It stays subject to the [Minecraft EULA](https://www.minecraft.net/eula), not to the license of Rekaclient.
+
 ## Only in the source code
 
 These came with the source code of Flarial Client. They are not part of `Rekaclient.exe`.

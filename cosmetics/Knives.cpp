@@ -521,7 +521,8 @@ namespace Cosmetics {
     std::string knifeAttachable(const Tier& tier, const bool inspects) {
         const std::string sword = tier.sword;
         const std::string name = sword.substr(sword.find(':') + 1);
-        // The game keeps no trace of when the player took the knife: a pause in the drawing tells it
+        // The game keeps no trace of when the player took the knife: a pause in the drawing tells it. The frames are counted so
+        // that the knife stays in place, without this movement, if the game ever forgets the variables from a frame to the next.
         return std::string(R"({"format_version": "1.10.0", "minecraft:attachable": {"description": {
 "identifier": ")") + sword + R"(",
 "materials": {"default": "entity_alphatest", "enchanted": "entity_alphatest_glint"},
@@ -536,7 +537,8 @@ namespace Cosmetics {
 "pre_animation": [
 "v.reka_since = q.life_time - (v.reka_seen ?? -10) > 0.3 ? q.life_time : (v.reka_since ?? 0);",
 "v.reka_seen = q.life_time;",
-"v.reka_out = math.pow(1 - math.clamp(q.life_time - v.reka_since, 0, 1), 3);",
+"v.reka_frames = (v.reka_frames ?? 0) + 1;",
+"v.reka_out = v.reka_frames > 1 ? math.pow(1 - math.clamp(q.life_time - v.reka_since, 0, 1), 3) : 0;",
 "v.reka_look = (v.reka_look ?? 0) + (()" + std::string(inspects ? "q.is_sneaking && c.is_first_person" : "0") + R"() - (v.reka_look ?? 0)) * math.clamp(q.delta_time * 9, 0, 1);"],
 "animate": [
 {"first_person": "c.is_first_person"},
