@@ -1,6 +1,7 @@
 #include "Catalog.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <map>
 #include <mutex>
 
@@ -53,11 +54,17 @@ namespace Cosmetics {
             if (name == "everyone") selection.onEveryone = value == "1";
             else if (name == "inspect") selection.inspects = value == "1";
             else if (name == "title_screen") selection.titleScreen = value == "1";
+            else if (name == "hold") selection.holdsLikeCs = value != "sword";
+            else if (name == "hand_fov") {
+                int angle = 0;
+                if (std::from_chars(value.data(), value.data() + value.size(), angle).ec == std::errc()) selection.handFov = std::clamp(angle, smallestHandFov, largestHandFov);
+            }
             for (size_t slot = 0; slot < slotCount; slot++) {
                 const SlotInfo& kind = allSlots()[slot];
                 if (name != kind.id) continue;
                 const auto item = std::ranges::find(kind.items, value, [](const Item& candidate) { return std::string_view(candidate.id); });
                 if (item != kind.items.end()) selection.chosen[slot] = &*item;
+                else if (kind.id == std::string_view("knife") && !value.empty()) selection.chosen[slot] = &kind.items.front(); // One that does not exist any more
             }
         }
         return selection;
@@ -70,6 +77,7 @@ namespace Cosmetics {
         flag("everyone", onEveryone);
         flag("inspect", inspects);
         flag("title_screen", titleScreen);
+        text += std::string("hold:") + (holdsLikeCs ? "cs2" : "sword") + "\nhand_fov:" + std::to_string(handFov) + "\n";
         return text;
     }
 }

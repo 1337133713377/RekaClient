@@ -2,9 +2,16 @@
 
 namespace Cosmetics {
     namespace {
+        constexpr Rgba skin = hex(0xd9a57f), hair = hex(0x2a2038), hoodie = hex(0x5b35c9), dark = hex(0x40249a), trousers = hex(0x3a3b4c), shoes = hex(0xe9e6f2);
+
+        Rgba grain(const Rgba color, const int x, const int y, const int seed) { return shade(color, 0.97f + 0.07f * noise(x, y, seed)); }
+
+        Rgba arm(const Face face, const int x, const int y, int, int) {
+            if (face == Down) return shade(skin, 0.9f);
+            return grain(face != Up && y > 9 ? skin : y == 9 && face != Up ? dark : hoodie, x, y, 6);
+        }
+
         Model build() {
-            constexpr Rgba skin = hex(0xd9a57f), hair = hex(0x2a2038), hoodie = hex(0x5b35c9), dark = hex(0x40249a), trousers = hex(0x3a3b4c), shoes = hex(0xe9e6f2);
-            const auto grain = [](const Rgba color, const int x, const int y, const int seed) { return shade(color, 0.97f + 0.07f * noise(x, y, seed)); };
 
             Model model = Model::worn();
             model.addBox(3, {-4, 24, -4}, {8, 8, 8}, [&](const Face face, const int x, const int y, int, int) {
@@ -26,10 +33,6 @@ namespace Cosmetics {
                 }
                 return grain(y > 10 ? dark : hoodie, x, y, 5);
             });
-            const auto arm = [&](const Face face, const int x, const int y, int, int) {
-                if (face == Down) return shade(skin, 0.9f);
-                return grain(face != Up && y > 9 ? skin : y == 9 && face != Up ? dark : hoodie, x, y, 6);
-            };
             model.add("rightArm", "body", {-5, 22, 0}, {-18, 0, 0});
             model.addBox(4, {-8, 12, -2}, {4, 12, 4}, arm);
             model.add("leftArm", "body", {5, 22, 0}, {6, 0, 0});
@@ -44,6 +47,18 @@ namespace Cosmetics {
             model.finish();
             return model;
         }
+    }
+
+    const Model& mannequinArm(const bool isRight) {
+        static const auto make = [](const float x) {
+            Model model;
+            model.add("arm", "", {});
+            model.addBox(0, {x, 12, -2}, {4, 12, 4}, arm);
+            model.finish();
+            return model;
+        };
+        static const Model right = make(-8), left = make(4);
+        return isRight ? right : left;
     }
 
     const Model& mannequin() {

@@ -9,8 +9,6 @@ namespace Cosmetics {
         using enum Joint;
         using enum Channel;
 
-        // As the camera sees it: x to the right, y up, z towards the player
-        constexpr Hold usualOnScreen{{-0.5f, 0.55f, -0.55f}, {-0.5f, -0.75f, -0.25f}, {-0.4f, 2.4f, -0.4f}, 0.84f};
         // As a player with the arm down sees it: x to the right, y up, z backwards
         constexpr Hold usualInHand{{0, 0.25f, -1}, {0, -1, -0.25f}, {0, 0.4f, 0.4f}, 0.8f};
 
@@ -69,16 +67,9 @@ namespace Cosmetics {
                             {Handle, TurnZ, {{1.08f, 1.45f, -175}, {1.55f, 2, 175}, {2.02f, 2.35f, -180}, {2.5f, 2.95f, 180}}},
                             {Knife, TurnZ, {{2.05f, 2.75f, -360}}}}},
                         .slashes = usualSlashes};
-            if (knife == "m9")
-                return {.onScreen = {{-0.55f, 0.5f, -0.62f}, {-0.5f, -0.78f, -0.18f}, {-0.4f, 2.2f, -0.4f}, 0.92f},
+            return {.onScreen = {{-0.55f, 0.5f, -0.62f}, {-0.5f, -0.78f, -0.18f}, {-0.4f, 2.2f, -0.4f}, 0.92f},
                         .inHand = usualInHand, .takeOut = rollOut, .inspect = rollAround, .slashes = usualSlashes};
 
-            KnifeMoves moves{.onScreen = usualOnScreen, .inHand = usualInHand, .takeOut = rollOut, .inspect = rollAround, .slashes = usualSlashes};
-            if (knife == "kunai" || knife == "talon" || knife == "skeleton") // By their ring
-                moves.takeOut.tracks = {{Screen, MoveY, {{0, 0.4f, 12}}}, {Knife, TurnZ, {{0, 0.6f, -400}, {0.35f, 1, -320}}}};
-            if (knife == "flip" || knife == "stiletto" || knife == "falchion") // The blade comes out of the handle
-                moves.takeOut.tracks = {{Screen, MoveY, {{0, 0.4f, 12}}}, {Screen, TurnZ, {{0.2f, 0.45f, 30}, {0.45f, 0.9f, -30}}}, {Blade, TurnZ, {{0.2f, 0.55f, 180}}}};
-            return moves;
         }
 
         /// About what the arm of the player does in the game when they strike.
@@ -142,10 +133,10 @@ namespace Cosmetics {
     const KnifeMoves& movesOf(const std::string_view knife) {
         static const auto known = [] {
             std::map<std::string, KnifeMoves, std::less<>> all;
-            for (const char* id : {"karambit", "butterfly", "m9", "kunai", "talon", "skeleton", "flip", "stiletto", "falchion", ""}) all.emplace(id, makeMoves(id));
+            for (const char* id : {"karambit", "butterfly", "m9"}) all.emplace(id, makeMoves(id));
             return all;
         }();
         const auto found = known.find(knife);
-        return found != known.end() ? found->second : known.at("");
+        return found != known.end() ? found->second : known.at("m9");
     }
 }

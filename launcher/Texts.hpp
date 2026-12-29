@@ -40,6 +40,9 @@ struct Texts {
     const wchar_t* everyoneDetails;
     const wchar_t* inspectTitle;
     const wchar_t* inspectDetails;
+    const wchar_t* holdTitle;
+    const wchar_t* holdDetails;
+    const wchar_t* handFov;
     const wchar_t* titleScreenTitle;
     const wchar_t* titleScreenDetails;
 

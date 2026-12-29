@@ -42,9 +42,14 @@ namespace Cosmetics {
 
         bool onEveryone = false;  ///< The other players wear the same things, on the screen of the player only
         bool inspects = true;     ///< Sneaking shows the knife
+        bool holdsLikeCs = true;  ///< The arm of the player holds the knife like in CS2. Otherwise the knife is held like a sword
+        int handFov = usualHandFov; ///< In degrees, from the top to the bottom, for everything that is in the hands
         bool titleScreen = true;  ///< Our own title screen in the game
 
+        static constexpr int usualHandFov = 70, smallestHandFov = 50, largestHandFov = 100;
+
         [[nodiscard]] bool wearsSomething() const;
+        [[nodiscard]] bool showsArm() const { return holdsLikeCs && get(Slot::Knife) != nullptr; }
         [[nodiscard]] bool isEmpty() const;
 
         /// Unknown lines and names are ignored, so that an older version can read the file of a newer one.

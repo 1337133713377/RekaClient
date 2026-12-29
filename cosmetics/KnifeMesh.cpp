@@ -135,14 +135,14 @@ namespace Cosmetics {
         }
     }
 
-    const KnifeMesh* KnifeMesh::find(const std::string_view knife) {
+    const KnifeMesh& KnifeMesh::get(const std::string_view knife) {
         static std::mutex mutex;
         static std::map<std::string_view, std::unique_ptr<const KnifeMesh>> known;
         const auto file = std::find_if(knifeFiles, knifeFiles + knifeFileCount, [&](const KnifeFile& other) { return knife == other.name; });
-        if (file == knifeFiles + knifeFileCount) return nullptr;
+        if (file == knifeFiles + knifeFileCount) throw std::runtime_error("This knife has no model");
         const std::lock_guard lock(mutex);
         std::unique_ptr<const KnifeMesh>& place = known[file->name];
         if (!place) place = std::make_unique<const KnifeMesh>(load(*file));
-        return place.get();
+        return *place;
     }
 }

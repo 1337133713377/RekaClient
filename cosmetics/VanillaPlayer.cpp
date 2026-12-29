@@ -2,7 +2,8 @@
 
 // resource_pack/entity/player.entity.json of Minecraft 1.26.70, from https://github.com/Mojang/bedrock-samples, which Mojang
 // publishes for the people who make packs. The game takes the definition of the player as a whole: a pack that adds something
-// to it must repeat the rest. Our own additions go where the $NAMES are, see Pack.cpp.
+// to it must repeat the rest. Our own additions go where the $NAMES are, see Pack.cpp. The min_engine_version is ours too: without
+// it, the characters that are made in the game look like Steve as soon as a pack defines the player.
 
 const char* const Cosmetics::vanillaPlayer =
     R"~({
@@ -10,6 +11,7 @@ const char* const Cosmetics::vanillaPlayer =
 "minecraft:client_entity": {
 "description": {
 "identifier": "minecraft:player",
+"min_engine_version": "1.13.0",
 "materials": {
 "default": "entity_alphatest",
 "cape": "entity_alphatest",
@@ -112,7 +114,7 @@ const char* const Cosmetics::vanillaPlayer =
 "variable.fp_melee_spear_attack_attachable_rotation_z": "public",
 "variable.tp_melee_spear_attack_attachable_position_z": "public",
 "variable.attack_time": "public",
-"variable.item_use_normalized": "public"
+"variable.item_use_normalized": "public"$VARIABLES
 },
 "should_update_effects_offscreen": "1.0"
 },

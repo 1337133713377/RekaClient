@@ -42,6 +42,9 @@ namespace {
         .everyoneDetails = L"Only on your screen.",
         .inspectTitle = L"Inspect the knife",
         .inspectDetails = L"Sneak to look at it.",
+        .holdTitle = L"Hold it like in CS2",
+        .holdDetails = L"Otherwise, like a sword.",
+        .handFov = L"FOV of the hands",
         .titleScreenTitle = L"Title screen of Rekaclient",
         .titleScreenDetails = L"Our name and a night landscape in the main menu of the game.",
 
@@ -101,6 +104,9 @@ namespace {
         .everyoneDetails = L"Seulement sur ton écran.",
         .inspectTitle = L"Inspecter le couteau",
         .inspectDetails = L"Accroupis-toi pour le voir.",
+        .holdTitle = L"Tenir comme dans CS2",
+        .holdDetails = L"Sinon, comme une épée.",
+        .handFov = L"FOV des mains",
         .titleScreenTitle = L"Écran titre de Rekaclient",
         .titleScreenDetails = L"Notre nom et un paysage de nuit dans le menu principal du jeu.",
 

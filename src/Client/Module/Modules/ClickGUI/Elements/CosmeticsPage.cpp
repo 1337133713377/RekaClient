@@ -210,7 +210,21 @@ void CosmeticsPage::draw(const Area& area, const float opacity) {
         save();
     }
     line += buttonHeight + gap;
-    if (Menu::button(selection.onEveryone ? "On everyone: yes" : "On everyone: no", {previewLeft, line, previewWidth, buttonHeight}, Menu::color(selection.onEveryone ? "modCardEnabled" : "secondary1"), opacity, 0.0135f)) {
+    if (category == Slot::Knife || category == Slot::Finish) {
+        if (Menu::button(selection.holdsLikeCs ? "Held like in CS2" : "Held like a sword", {previewLeft, line, half, buttonHeight}, Menu::color(selection.holdsLikeCs ? "modCardEnabled" : "secondary1"), opacity, 0.0125f)) {
+            selection.holdsLikeCs = !selection.holdsLikeCs;
+            save();
+        }
+        // The field of view of the hands
+        const float right = previewLeft + half + gap, step = buttonHeight;
+        const auto change = [](const int by) {
+            selection.handFov = std::clamp(selection.handFov + by, Cosmetics::Selection::smallestHandFov, Cosmetics::Selection::largestHandFov);
+            save();
+        };
+        if (Menu::button("-", {right, line, step, buttonHeight}, Menu::color("secondary1"), opacity, 0.0155f)) change(-5);
+        if (Menu::button("+", {right + half - step, line, step, buttonHeight}, Menu::color("secondary1"), opacity, 0.0155f)) change(5);
+        Menu::write("Hand FOV " + std::to_string(selection.handFov), {right + step, line, half - 2 * step, buttonHeight}, 0.0115f, Menu::color("globalText", opacity));
+    } else if (Menu::button(selection.onEveryone ? "On everyone: yes" : "On everyone: no", {previewLeft, line, previewWidth, buttonHeight}, Menu::color(selection.onEveryone ? "modCardEnabled" : "secondary1"), opacity, 0.0135f)) {
         selection.onEveryone = !selection.onEveryone;
         save();
     }
