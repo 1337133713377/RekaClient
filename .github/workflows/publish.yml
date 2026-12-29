@@ -1,10 +1,13 @@
-# The "Publish" button of the project: Actions, "Publier une version", "Run workflow". Nothing starts it by itself.
+# Publishes the version written in CMakeLists.txt, with the text of docs/releases/<version>.md. The players then get it with the
+# update button of the launcher. The work is done by .github/publish.py.
 #
-# It publishes the version written in CMakeLists.txt, with the text of docs/releases/<version>.md. When this version is already
-# there with a wrong program or without its text, it repairs it. The work is done by .github/publish.py.
+# It starts when something reaches main, and does nothing when this version was already published. It can also be started by hand
+# (Actions, "Publier une version", "Run workflow"): it then repairs a version that has a wrong program or not its text.
 name: Publier une version
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       beta:
@@ -27,6 +30,7 @@ jobs:
     outputs:
       version: ${{ steps.plan.outputs.version }}
       source: ${{ steps.plan.outputs.source }}
+      publish: ${{ steps.plan.outputs.publish }}
       compile: ${{ steps.plan.outputs.compile }}
     steps:
       - uses: actions/checkout@v5
@@ -61,7 +65,7 @@ jobs:
   publish:
     name: Publier
     needs: [plan, compile]
-    if: always() && needs.plan.result == 'success' && (needs.compile.result == 'success' || needs.compile.result == 'skipped')
+    if: always() && needs.plan.outputs.publish == 'true' && (needs.compile.result == 'success' || needs.compile.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -80,4 +84,4 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.plan.outputs.version }}
           SOURCE: ${{ needs.plan.outputs.source }}
-          BETA: ${{ inputs.beta }}
+          BETA: ${{ github.event_name == 'push' || inputs.beta }}

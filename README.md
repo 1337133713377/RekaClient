@@ -14,7 +14,7 @@
 
 Dans le menu, « Move the HUD » (ou la touche **L**) sert à déplacer les modules à la souris. La molette change leur taille, le clic droit ouvre leurs réglages.
 
-**Mises à jour :** quand une version plus récente est publiée, un bouton **Mettre à jour** apparaît sous « Jouer ». Rien ne s'installe sans toi, et tes réglages sont gardés. Avant la 1.2.0, ce bouton n'existe pas : télécharge la nouvelle version à la main une dernière fois.
+**Mises à jour :** le lanceur cherche les nouvelles versions à l'ouverture, puis toutes les 6 heures. Quand il y en a une, un bouton **Mettre à jour** apparaît sous « Jouer » : un clic l'installe et relance Rekaclient. Tu peux aussi chercher tout de suite dans les réglages. Rien ne s'installe sans toi, et tes réglages sont gardés. Avant la 1.2.0, ce bouton n'existe pas : télécharge la nouvelle version à la main une dernière fois.
 
 **Windows affiche un avertissement ?** C'est normal : le programme n'est pas signé, car une signature est payante. Certains antivirus se méfient aussi des clients, parce qu'ils se chargent dans un jeu en cours. Le code est public : tu peux le lire et [le compiler toi-même](#compiler).
 
@@ -36,7 +36,7 @@ Ce qu'il faut savoir :
 
 - **Seul toi les vois.** Les autres joueurs voient ton skin et ton épée normale.
 - Le jeu lit les cosmétiques en démarrant : après un changement, ferme Minecraft et relance-le depuis Rekaclient. La page « Cosmetics » du menu en jeu enregistre aussi tes choix pour la fois suivante.
-- Les couteaux marchent depuis la version 1.20 du jeu. Le reste, avec la tenue de CS2 et le FOV des mains, demande la 1.26.70 : avant, le couteau est tenu comme une épée.
+- Les couteaux marchent depuis la version 1.20 du jeu. Le reste, avec la tenue de CS2 et le FOV des mains, demande la 1.26.70 : avant, désactive **Tenir comme dans CS2**.
 - Ce sont des packs de ressources, que Rekaclient fabrique et active pour toi. S'ils n'apparaissent pas, active « Rekaclient » et « Rekaclient - Cosmetics » dans **Paramètres → Ressources globales**. Un autre pack qui change le joueur ou les épées, ou celui d'un serveur, peut prendre leur place.
 - Ils sont encore très peu essayés dans le jeu. Si quelque chose est mal placé, signale-le avec une capture.
 
@@ -69,7 +69,7 @@ Si une mise à jour du jeu change trop de choses, Rekaclient le voit et ne garde
 
 ## Vie privée
 
-Pas de compte, pas de publicité, pas de statistiques. Les rapports de plantage restent dans `%LOCALAPPDATA%\Rekaclient\logs`. À l'ouverture, le lanceur demande à GitHub s'il existe une version plus récente. GitHub voit ton adresse IP, comme pour n'importe quel site, et rien d'autre n'est envoyé. Tu peux le couper dans ses réglages. Dans le jeu, le client ne va sur Internet que pour les modules de The Hive (`api.playhive.com`), qui n'existent que sur les anciennes versions du jeu. Un script Lua peut aussi le faire.
+Pas de compte, pas de publicité, pas de statistiques. Les rapports de plantage restent dans `%LOCALAPPDATA%\Rekaclient\logs`. À l'ouverture, puis toutes les 6 heures, le lanceur demande à GitHub s'il existe une version plus récente. GitHub voit ton adresse IP, comme pour n'importe quel site, et rien d'autre n'est envoyé. Tu peux le couper dans ses réglages. Dans le jeu, le client ne va sur Internet que pour les modules de The Hive (`api.playhive.com`), qui n'existent que sur les anciennes versions du jeu. Un script Lua peut aussi le faire.
 
 ## Compiler
 
@@ -86,11 +86,11 @@ Le résultat est `build\Rekaclient.exe`. La première fois, compte environ 3 min
 ### Publier une version
 
 1. Augmente le numéro dans `CMakeLists.txt`, et écris le texte de la version dans `docs/releases/<numéro>.md`. `{SHA256}` y est remplacé par l'empreinte du programme.
-2. Une fois ces changements dans `main`, ouvre l'onglet **Actions**, choisis **Publier une version**, puis **Run workflow**.
+2. Fusionne ces changements dans `main` : **la version se publie toute seule**. Essaie donc le programme avant.
 
-GitHub compile le programme, vérifie son numéro et le met en ligne avec son texte. S'il y a déjà une page pour cette version avec un mauvais programme, il est remplacé.
+GitHub compile le programme, vérifie son numéro et le met en ligne avec son texte. Les joueurs le reçoivent avec le bouton **Mettre à jour**. Un changement dans `main` sans nouveau numéro ne publie rien.
 
-Le bouton **Mettre à jour** des joueurs propose une version dès que son étiquette est un numéro plus grand et qu'elle contient `Rekaclient.exe`. Pour retirer une version ratée, supprime ce fichier de sa page.
+Pour retirer une version ratée, supprime `Rekaclient.exe` de sa page : elle n'est plus proposée, et ne revient pas toute seule. Pour réparer ou remettre une version, ouvre l'onglet **Actions**, choisis **Publier une version**, puis **Run workflow**.
 
 ## Licence
 

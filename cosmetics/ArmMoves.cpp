@@ -172,28 +172,29 @@ namespace Cosmetics {
         /// The first strike cuts from the right to the left, the second one comes back.
         std::array<Script, 2> slashes(const Vec3& high, const Vec3& low, const Vec3& back, const Vec3& away) {
             const std::vector<ArmKey> left{{0.22f, {-12, -13.5f, -16}, {-0.4f, -0.5f, 0.76f}, {0.45f, 0.75f, -0.2f}}, {0.6f, {-12, -13, -16}, {-0.4f, -0.5f, 0.76f}, {0.45f, 0.75f, -0.2f}}};
-            return {{{.right = {{0.14f, {11.5f, -2.5f, -16.5f}, {0.35f, -0.75f, 0.55f}, high}, {0.4f, {-3.5f, -6.5f, -18}, {0.72f, -0.42f, 0.55f}, low}, {0.62f, {0.5f, -12.5f, -16}, {0.6f, -0.45f, 0.66f}, low}},
+            return {{{.right = {{0.14f, {11.2f, -6, -19}, {0.35f, -0.72f, 0.6f}, high}, {0.4f, {0, -8.6f, -19.5f}, {0.66f, -0.5f, 0.56f}, low}, {0.62f, {3, -12.5f, -17.5f}, {0.58f, -0.5f, 0.64f}, low}},
                       .left = left, .length = 1},
-                     {.right = {{0.16f, {-3, -5.5f, -16.5f}, {0.74f, -0.5f, 0.45f}, back}, {0.46f, {12.5f, -3, -18}, {0.2f, -0.8f, 0.55f}, away}, {0.7f, {12.5f, -8, -17}, {0.32f, -0.7f, 0.62f}, away}},
+                     {.right = {{0.16f, {0.5f, -9, -18.5f}, {0.68f, -0.52f, 0.52f}, back}, {0.46f, {11.6f, -6.6f, -19.5f}, {0.28f, -0.76f, 0.58f}, away}, {0.7f, {11.6f, -9.4f, -18}, {0.34f, -0.68f, 0.64f}, away}},
                       .left = left, .length = 1}}};
         }
 
-        Style karambit() { // The finger is in the ring, and the blade comes out under the fist
-            constexpr Vec3 elbow{0.42f, -0.62f, 0.66f}, tip{-0.66f, -0.44f, -0.3f}, lifted{0.5f, -0.75f, 0.4f}, shown{-0.72f, -0.55f, 0.2f};
-            constexpr float beside = -3.1f, nearer = -2.8f; // It turns next to the arm, and not through it. The ring comes on the finger
-            return {.grip = {{0, -0.25f, 1}, {0, -1, -0.25f}, {0, 0.2f, -0.6f}, 0.78f}, .rest = {0, {9.2f, -6.8f, -17.5f}, elbow, tip}, .leftRest = leftHand,
-                    .takeOut = {.right = {{0, {11, -19, -14}, elbow, tip}, {0.4f, {7.2f, -5, -18.5f}, lifted, {-0.6f, -0.55f, -0.3f}}, {0.8f, {8, -5.6f, -18}, lifted, tip}},
+        Style karambit() {
+            // The finger is in the ring, on the left of the fist, and the blade comes out on the right. The palm looks down.
+            // To look at the knife, the hand turns over: the palm looks at the eyes, the ring is above and the blade goes to the left
+            constexpr Vec3 elbow{0.48f, -0.58f, 0.66f}, tip{0.95f, 0.2f, 0.25f}, lifted{0.42f, -0.8f, 0.42f}, turning{0.1f, -0.75f, -0.65f}, shown{-0.85f, -0.45f, 0};
+            constexpr float above = 3.2f, beside = -3.2f, along = -2.4f, across = 2.2f; // It turns next to the arm, and not through it. The ring comes on the finger
+            return {.grip = {{0, 0.5f, 1}, {0, -1, 0.5f}, {0, -1.2f, 1.6f}, 0.72f}, .rest = {0, {6.6f, -7.4f, -17.5f}, elbow, tip}, .leftRest = leftHand,
+                    .takeOut = {.right = {{0, {10, -19, -14}, elbow, tip}, {0.4f, {5.6f, -6, -18.5f}, elbow, tip}, {0.8f, {6, -6.8f, -18}, elbow, tip}},
                                 .left = {leftAway(0), leftAway(0.45f)},
-                                .knife = {{Knife, TurnZ, {{0, 0.55f, 380}, {0.3f, 0.95f, 340}}}, {Knife, MoveZ, {{0.75f, 1.1f, -beside}}}, {Knife, MoveX, {{0.75f, 1.1f, -nearer}}}}, .length = 1.15f},
-                    .inspect = {.right = {{0.6f, {5.6f, -4.4f, -18.5f}, lifted, shown}, {1.3f, {5.2f, -4, -18.5f}, {0.42f, -0.8f, 0.42f}, {-0.8f, -0.42f, 0.1f}},
-                                          {2, {6, -3, -20}, {0.45f, -0.78f, 0.45f}, {-0.7f, -0.55f, 0}}, {3, {6, -3, -20}, {0.45f, -0.78f, 0.45f}, {-0.7f, -0.55f, 0}},
-                                          {3.7f, {5, -4.2f, -18}, {0.55f, -0.75f, 0.35f}, {-0.75f, -0.5f, 0.35f}}, {4.6f, {5.4f, -4.2f, -18}, {0.42f, -0.8f, 0.4f}, {-0.8f, -0.4f, 0.1f}}},
+                                .knife = {{Knife, TurnZ, {{0, 0.55f, 380}, {0.3f, 0.95f, 340}}}, {Knife, MoveZ, {{0.75f, 1.1f, -above}}}, {Knife, MoveX, {{0.75f, 1.1f, -along}}}, {Knife, MoveY, {{0.75f, 1.1f, -across}}}}, .length = 1.15f},
+                    .inspect = {.right = {{0.35f, {6.2f, -6.2f, -18}, {0.45f, -0.7f, 0.55f}, turning}, {0.8f, {5.6f, -4.4f, -18.5f}, lifted, shown}, {1.3f, {5.4f, -4, -18.5f}, lifted, shown},
+                                          {2, {6, -3, -20}, lifted, shown}, {3, {6, -3, -20}, lifted, shown},
+                                          {3.7f, {5, -4.2f, -18}, {0.52f, -0.76f, 0.38f}, {-0.8f, -0.4f, 0.3f}}, {4.5f, {5.4f, -4.4f, -18}, lifted, shown}, {5.05f, {6.2f, -6.2f, -18}, {0.45f, -0.7f, 0.55f}, turning}},
                                 .left = {leftAway(0.6f), leftAway(4.8f)},
-                                .knife = {{Knife, MoveZ, {{1.2f, 1.6f, beside}, {3, 3.4f, -beside}}}, {Knife, MoveX, {{1.2f, 1.6f, nearer}, {3, 3.4f, -nearer}}},
-                                          {Knife, TurnZ, {{1.45f, 2.2f, 360}, {1.95f, 2.6f, 360}, {2.3f, 3.2f, 360}}},
-                                          {Grip, TurnX, {{3.4f, 4, 180}, {4.6f, 5.2f, 180}}}},
+                                .knife = {{Knife, MoveZ, {{0.45f, 0.95f, beside}, {4.4f, 5, -beside}}}, {Knife, MoveX, {{0.45f, 0.95f, along}, {4.4f, 5, -along}}}, {Knife, MoveY, {{0.45f, 0.95f, across}, {4.4f, 5, -across}}},
+                                          {Knife, TurnZ, {{1.45f, 2.2f, 360}, {1.95f, 2.6f, 360}, {2.3f, 3.2f, 360}}}},
                                 .length = 5.5f},
-                    .slashes = slashes({-0.5f, -0.45f, -0.6f}, {-0.75f, -0.6f, 0.1f}, {-0.6f, -0.6f, 0.2f}, {-0.5f, -0.35f, -0.75f})};
+                    .slashes = slashes({0.95f, 0.25f, 0.1f}, {0.7f, 0.5f, 0.5f}, {0.75f, 0.45f, 0.5f}, {0.95f, 0, 0.1f})};
         }
 
         Style m9() {
@@ -204,7 +205,7 @@ namespace Cosmetics {
                     .inspect = {.right = {{0.7f, {4.8f, -6.6f, -17.5f}, raised, {0, 0.95f, -0.1f}}, {1.5f, {4.6f, -6.2f, -17}, {0.7f, -0.56f, 0.4f}, up}, {2.6f, {4.8f, -6.4f, -17}, {0.6f, -0.62f, 0.45f}, {0.2f, 0.95f, 0.1f}},
                                           {3.6f, {5, -6.4f, -17}, {0.66f, -0.58f, 0.42f}, {-0.1f, 0.95f, 0}}},
                                 .left = {leftAway(0.6f), leftAway(4)}, .knife = {{Grip, TurnX, {{1.6f, 2.3f, 180}, {3.4f, 4.1f, 180}}}}, .length = 4.8f},
-                    .slashes = slashes({-0.1f, 0.95f, -0.3f}, {-0.95f, -0.25f, -0.2f}, {-0.9f, 0.1f, -0.4f}, {0.35f, 0.85f, -0.45f})};
+                    .slashes = slashes({-0.72f, 0.42f, -0.55f}, {-0.95f, -0.25f, -0.2f}, {-0.9f, 0.1f, -0.4f}, {-0.35f, 0.4f, -0.85f})};
         }
 
         Style butterfly() {
@@ -222,7 +223,7 @@ namespace Cosmetics {
                                 .knife = {{Grip, TurnX, {{0.6f, 1.05f, 90}, {2.95f, 3.5f, 90}, {4.6f, 5.3f, 180}}}, {Blade, TurnZ, {{1, 1.35f, -170}, {1.45f, 1.85f, 170}, {1.95f, 2.25f, -175}, {2.4f, 2.8f, 175}}},
                                           {Handle, TurnZ, {{1.08f, 1.45f, -175}, {1.55f, 2, 175}, {2.02f, 2.35f, -180}, {2.5f, 2.95f, 180}}}},
                                 .length = 5.6f},
-                    .slashes = slashes({-0.1f, 0.95f, -0.3f}, {-0.95f, -0.25f, -0.2f}, {-0.9f, 0.1f, -0.4f}, {0.35f, 0.85f, -0.45f})};
+                    .slashes = slashes({-0.72f, 0.42f, -0.55f}, {-0.95f, -0.25f, -0.2f}, {-0.9f, 0.1f, -0.4f}, {-0.35f, 0.4f, -0.85f})};
         }
     }
 
@@ -382,15 +383,20 @@ namespace Cosmetics {
         return json + "\n}}\n";
     }
 
-    std::string movesScript(const float takeOutLength, const float inspectLength, const std::string& wants) {
+    std::string movesScript(const float takeOutLength, const float inspectLength, const std::string& hit, const std::string& wants, const std::string& isFirstPerson) {
+        std::string script;
+        const auto remember = [&](const std::string& name, const std::string& value, const std::string& start) {
+            script += (script.empty() ? "" : ",\n") + std::string("\"v.reka_") + name + " = " + isFirstPerson + " ? (" + value + ") : (v.reka_" + name + " ?? " + start + ");\"";
+        };
+        remember("before", "v.reka_hit ?? 0", "0");
+        remember("hit", hit, "0");
+        remember("side", "(v.reka_hit > 0 && (v.reka_before <= 0 || v.reka_hit < v.reka_before)) ? 1 - (v.reka_side ?? 1) : (v.reka_side ?? 1)", "1");
+        remember("calm", "math.clamp((v.reka_calm ?? 1) + (v.reka_hit > 0 ? -12 : 4) * q.delta_time, 0, 1)", "1");
         // Sneaking starts the inspection, which goes on until its end or the next strike
-        return R"("v.reka_side = (v.reka_hit > 0 && (v.reka_before <= 0 || v.reka_hit < v.reka_before)) ? 1 - (v.reka_side ?? 1) : (v.reka_side ?? 1);",
-"v.reka_calm = math.clamp((v.reka_calm ?? 1) + (v.reka_hit > 0 ? -12 : 4) * q.delta_time, 0, 1);",
-"v.reka_wants = )" + wants + R"(;",
-"v.reka_from = v.reka_wants && !(v.reka_wanted ?? 0) && v.reka_age > )" + number(takeOutLength) + " && q.life_time - (v.reka_from ?? -99) > " + number(inspectLength)
-               + R"( ? q.life_time : (v.reka_calm <= 0 ? -99 : (v.reka_from ?? -99));",
-"v.reka_wanted = v.reka_wants;",
-"v.reka_look = q.life_time - v.reka_from;")";
+        remember("from", wants + " && !(v.reka_wanted ?? 0) && v.reka_age > " + number(takeOutLength) + " && q.life_time - (v.reka_from ?? -99) > " + number(inspectLength)
+                             + " ? q.life_time : (v.reka_calm <= 0 ? -99 : (v.reka_from ?? -99))", "-99");
+        remember("wanted", wants, "0");
+        return script + ",\n\"v.reka_look = q.life_time - v.reka_from;\"";
     }
 
     std::string armScript(const std::string_view knife, const bool inspects) {
@@ -401,15 +407,14 @@ namespace Cosmetics {
         }
         const ArmMoves& moves = armMovesOf(knife, Selection::usualHandFov); // Only for the lengths
         // The arm goes down and up again when the player takes something else: that is when the knife comes out
+        const std::string isFirstPerson = playerInFirstPerson;
         return "\"v.reka_sword = " + swords + R"(;",
-"v.reka_cs = v.reka_sword && v.is_first_person && !v.is_paperdoll && !v.is_using_vr;",
+"v.reka_cs = v.reka_sword && !v.is_using_vr;",
 "v.reka_left = v.reka_cs && q.get_equipped_item_name('off_hand') == '';",
-"v.reka_since = v.reka_sword && (!(v.reka_had ?? 0) || (v.player_arm_height ?? 1) < 0.15) ? q.life_time : (v.reka_since ?? 0);",
-"v.reka_had = v.reka_sword;",
+"v.reka_since = )" + isFirstPerson + R"( && v.reka_sword && (!(v.reka_had ?? 0) || (v.player_arm_height ?? 1) < 0.15) ? q.life_time : (v.reka_since ?? 0);",
+"v.reka_had = )" + isFirstPerson + R"( ? v.reka_sword : (v.reka_had ?? 0);",
 "v.reka_age = q.life_time - v.reka_since;",
-"v.reka_before = v.reka_hit ?? 0;",
-"v.reka_hit = v.attack_time;",
-)" + movesScript(moves.takeOut.length, moves.inspect.length, inspects ? "v.reka_sword && q.is_sneaking" : "0");
+)" + movesScript(moves.takeOut.length, moves.inspect.length, "v.attack_time", inspects ? "(v.reka_sword && q.is_sneaking)" : "0", isFirstPerson);
     }
 
     std::string armRenderController() {

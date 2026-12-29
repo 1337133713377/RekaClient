@@ -14,7 +14,7 @@
 
 In the menu, "Move the HUD" (or the **L** key) lets you move the modules with the mouse. The wheel changes their size, a right click opens their settings.
 
-**Updates:** when a newer version is published, an **Update** button appears under "Play". Nothing is installed without you, and your settings are kept. This button does not exist before 1.2.0: download the new version by hand one last time.
+**Updates:** the launcher looks for new versions when it opens, then every 6 hours. When there is one, an **Update** button appears under "Play": a click installs it and starts Rekaclient again. You can also look for one now in the settings. Nothing is installed without you, and your settings are kept. This button does not exist before 1.2.0: download the new version by hand one last time.
 
 **Does Windows show a warning?** That is expected: the program is not signed, because signatures cost money. Some antivirus programs are also wary of clients, since they load into a running game. The code is public: you can read it and [build it yourself](#build).
 
@@ -36,7 +36,7 @@ What to know:
 
 - **Only you can see them.** The other players see your skin and your normal sword.
 - The game reads the cosmetics when it starts: after a change, close Minecraft and start it again from Rekaclient. The "Cosmetics" page of the menu in the game also saves your choices for the next time.
-- The knives work from version 1.20 of the game. The rest, with the CS2 hold and the FOV of the hands, needs 1.26.70: before that, the knife is held like a sword.
+- The knives work from version 1.20 of the game. The rest, with the CS2 hold and the FOV of the hands, needs 1.26.70: before that, turn off **Hold it like in CS2**.
 - They are resource packs, which Rekaclient makes and turns on for you. If they do not show up, activate "Rekaclient" and "Rekaclient - Cosmetics" in **Settings → Global Resources**. Another pack that changes the player or the swords, or the one of a server, may take their place.
 - They have hardly been tried in the game yet. If something is in the wrong place, report it with a screenshot.
 
@@ -69,7 +69,7 @@ If a game update changes too much, Rekaclient notices it and only keeps the basi
 
 ## Privacy
 
-No account, no ads, no statistics. Crash reports stay in `%LOCALAPPDATA%\Rekaclient\logs`. When it opens, the launcher asks GitHub whether there is a newer version. GitHub sees your IP address, like any website, and nothing else is sent. You can turn this off in its settings. In the game, the client only uses the Internet for the modules of The Hive (`api.playhive.com`), which only exist on older versions of the game. A Lua script can use it too.
+No account, no ads, no statistics. Crash reports stay in `%LOCALAPPDATA%\Rekaclient\logs`. When it opens, then every 6 hours, the launcher asks GitHub whether there is a newer version. GitHub sees your IP address, like any website, and nothing else is sent. You can turn this off in its settings. In the game, the client only uses the Internet for the modules of The Hive (`api.playhive.com`), which only exist on older versions of the game. A Lua script can use it too.
 
 ## Build
 
@@ -86,11 +86,11 @@ The result is `build\Rekaclient.exe`. The first build takes about 3 minutes on a
 ### Publish a version
 
 1. Increase the number in `CMakeLists.txt`, and write the text of the version in `docs/releases/<number>.md`. `{SHA256}` is replaced there by the fingerprint of the program.
-2. Once these changes are in `main`, open the **Actions** tab, choose **Publier une version**, then **Run workflow**.
+2. Merge these changes into `main`: **the version is published by itself**. So try the program before.
 
-GitHub builds the program, checks its number and puts it online with its text. When there is already a page for this version with a wrong program, it is replaced.
+GitHub builds the program, checks its number and puts it online with its text. The players get it with the **Update** button. A change in `main` without a new number does not publish anything.
 
-The **Update** button of the players offers a version as soon as its tag is a larger number and it has a `Rekaclient.exe`. To withdraw a bad version, delete this file from its page.
+To withdraw a bad version, delete `Rekaclient.exe` from its page: it is not offered any more, and does not come back by itself. To repair a version or to put it back, open the **Actions** tab, choose **Publier une version**, then **Run workflow**.
 
 ## License
 

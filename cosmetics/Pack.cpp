@@ -67,7 +67,7 @@ namespace Cosmetics {
 
         /// What needs the definition of the player: the things that they wear, their arms with the knife and the field of view of the hands.
         void addPlayer(Files& files, const std::string& folder, const Selection& selection) {
-            std::string materials, textures, geometry, animations, animate, controllers, script, variables;
+            std::string materials, textures, geometry, animations, animate, controllers, script;
             const std::string who = selection.onEveryone ? "" : "query.is_local_player && ";
             for (const Slot slot : wornSlots) {
                 const Item* item = selection.get(slot);
@@ -104,23 +104,25 @@ namespace Cosmetics {
             if (selection.showsArm()) {
                 files[folder + "render_controllers/rekaclient_arm.render_controllers.json"] = armRenderController();
                 script = ",\n" + armScript(knife, selection.inspects);
-                for (const char* variable : armVariables) variables += std::string(",\n\"variable.") + variable + "\": \"public\"";
-                play("arm.rest", "v.reka_cs");
-                play("arm.left", "v.reka_left");
-                play("arm.take_out", "v.reka_cs && v.reka_age < " + number(armMovesOf(knife, selection.handFov).takeOut.length));
-                play("arm.inspect", "v.reka_cs && v.reka_look < " + number(armMovesOf(knife, selection.handFov).inspect.length) + " ? v.reka_calm : 0");
-                play("arm.slash_1", "v.reka_cs && v.reka_hit > 0 && v.reka_side < 0.5");
-                play("arm.slash_2", "v.reka_cs && v.reka_hit > 0 && v.reka_side >= 0.5");
+                const std::string isShown = playerInFirstPerson + std::string(" && v.reka_cs");
+                play("arm.rest", isShown);
+                play("arm.left", isShown + " && v.reka_left");
+                play("arm.take_out", isShown + " && v.reka_age < " + number(armMovesOf(knife, selection.handFov).takeOut.length));
+                play("arm.inspect", isShown + " && v.reka_look < " + number(armMovesOf(knife, selection.handFov).inspect.length) + " ? v.reka_calm : 0");
+                play("arm.slash_1", isShown + " && v.reka_hit > 0 && v.reka_side < 0.5");
+                play("arm.slash_2", isShown + " && v.reka_hit > 0 && v.reka_side >= 0.5");
             }
-            if (changesFov) play("hand_fov", "v.is_first_person && !v.is_paperdoll");
+            if (changesFov) play("hand_fov", playerInFirstPerson);
             if (selection.showsArm() || changesFov) files[folder + "animations/rekaclient_arm.animation.json"] = armAnimations(knife, selection.handFov);
 
             std::string player = vanillaPlayer;
             replace(player, "$MATERIALS", materials);
             replace(player, "$TEXTURES", textures);
             replace(player, "$GEOMETRY", geometry);
-            replace(player, "$PRE_ANIMATION", ",\n\"v.reka_time = (v.reka_time ?? 0.0) + query.delta_time * (query.is_gliding ? 2.2 : (query.is_sprinting ? 1.6 : 1.0));\"" + script);
-            replace(player, "$VARIABLES", variables);
+            // The player can be drawn twice in a picture: the time only goes on once
+            replace(player, "$PRE_ANIMATION", R"(,
+"v.reka_time = (v.reka_time ?? 0.0) + math.clamp(query.life_time - (v.reka_drawn ?? query.life_time), 0.0, 1.0) * (query.is_gliding ? 2.2 : (query.is_sprinting ? 1.6 : 1.0));",
+"v.reka_drawn = query.life_time;")" + script);
             replace(player, "$ANIMATE", animate);
             replace(player, "$ANIMATIONS", animations);
             replace(player, "$RENDER_CONTROLLERS", controllers);

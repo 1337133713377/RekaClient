@@ -53,6 +53,12 @@ struct Texts {
     const wchar_t* cannotReplace;
     const wchar_t* updatesTitle;
     const wchar_t* updatesDetails;
+    const wchar_t* searchTitle;
+    const wchar_t* searchInstalled; ///< Followed by the number of this version, like the next one
+    const wchar_t* searchNothing;
+    const wchar_t* searchFound;     ///< Followed by the number of the new version
+    const wchar_t* searching;
+    const wchar_t* searchFailed;
 
     const wchar_t* folder;
     const wchar_t* folderDetails;

@@ -56,17 +56,19 @@ namespace Cosmetics {
 
     const ArmMoves& armMovesOf(std::string_view knife, int handFov);
 
-    // ---- For the game. The player has these animations, and says with its variables (v.reka_…) when they play: the knife reads them.
+    // ---- For the game. The player has these animations, and the knife has its own ones: both follow the same script, each on its own
+    // side. When the player sneaks or runs, the game draws them twice: in first person, then as the small character of the screen, with the
+    // same variables. So the knife does not ask the player where it is, and only the first person changes what these scripts remember.
 
     std::string armAnimations(std::string_view knife, int handFov); ///< Without the ones of the arms when there is no knife
     std::string armScript(std::string_view knife, bool inspects);  ///< Runs before each picture
     std::string armRenderController();                             ///< Shows the arms with the knife
-    /// The names of the variables that the knife reads.
-    constexpr std::array armVariables{"reka_cs", "reka_age", "reka_look", "reka_calm"};
 
-    /// When a knife moves: how long it has been there, and since when the player looks at it or strikes. The player and the knife
-    /// both count like this, each on its own side. The starts and the ends are different.
-    std::string movesScript(float takeOutLength, float inspectLength, const std::string& wants);
+    /// When a knife moves: since when the player looks at it or strikes. "isFirstPerson" is how to know which of the two is drawn.
+    std::string movesScript(float takeOutLength, float inspectLength, const std::string& hit, const std::string& wants, const std::string& isFirstPerson);
+
+    /// The player is drawn in first person, and not as the small character of the screen.
+    constexpr auto playerInFirstPerson = "v.is_first_person && !v.is_paperdoll";
 
     /// Everything on the screen at some moment.
     struct ArmPose {
