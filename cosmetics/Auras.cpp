@@ -174,6 +174,114 @@ namespace Cosmetics {
             }
             return done(std::move(model));
         }
+
+        Model fireflies() {
+            Model model = glowing();
+            for (int i = 0; i < 16; i++) {
+                const float angle = 137.5f * static_cast<float>(i), distance = 9 + 8 * noise(i, 1, 6), height = 4 + 28 * noise(i, 2, 7);
+                const std::string name = "reka_firefly" + std::to_string(i);
+                model.add(name + "_place", "", {0, 0, 0}, {0, std::fmod(angle, 360.f), 0}).turn[1] = {.rate = i % 2 ? 14.f : -11.f, .period = 360 / (i % 2 ? 14.f : 11.f)};
+                Bone& bone = model.add(name, name + "_place", {0, height, -distance});
+                bone.move[1] = {.amplitude = 2.4f, .speed = 60 + 30 * noise(i, 3, 8), .phase = angle};
+                bone.move[0] = {.amplitude = 2, .speed = 45 + 30 * noise(i, 4, 9), .phase = angle * 2};
+                model.addBox(model.bones.size() - 1, {-0.45f, height - 0.45f, -distance - 0.45f}, {0.9f, 0.9f, 0.9f}, i % 3 ? hex(0xeaff6a) : hex(0xffd84a));
+            }
+            return done(std::move(model));
+        }
+        Model autumn() {
+            const auto leaf = [](const Rgba a, const Rgba b) { return Image::fromText({"..a..", "aabaa", ".aba.", "..b.."}, {{'a', a}, {'b', b}}); };
+            return rain({leaf(hex(0xf07a1f), hex(0xa8430f)), leaf(hex(0xe0352a), hex(0x8a1418)), leaf(hex(0xffc22e), hex(0xb8760f))}, 18, -10, 13, 0.7f, false);
+        }
+        Model hearts() {
+            const auto heart = [](const Rgba a, const Rgba b) { return Image::fromText({"aa.aa", "abaaa", "aaaaa", ".aaa.", "..a.."}, {{'a', a}, {'b', b}}); };
+            return rain({heart(hex(0xff4f7a), hex(0xffd0dc)), heart(hex(0xff8fb8), hex(0xffffff))}, 16, 10, 13, 0.7f, true);
+        }
+        Model stars() {
+            const auto star = [](const Rgba a) { return Image::fromText({"..a..", ".aaa.", "aaaaa", ".aaa.", ".a.a."}, {{'a', a}}); };
+            return rain({star(hex(0xffe88a)), Image::fromText({".a.", "aaa", ".a."}, {{'a', hex(0xffffff)}}), star(hex(0xffc93a))}, 20, -8, 14, 0.6f, true);
+        }
+        Model notes() {
+            const auto note = [](const Rgba a) { return Image::fromText({"..aaa", "..a.a", "..a.a", ".aa.a", "aa.aa", "...aa"}, {{'a', a}}); };
+            return rain({note(hex(0x57e0ff)), note(hex(0xff6ad5)), note(hex(0xffd84a)), note(hex(0x8dff6a))}, 16, 12, 13, 0.7f, true);
+        }
+        Model feathers() {
+            const auto feather = [](const Rgba a, const Rgba b) { return Image::fromText({"..a", ".ab", ".ab", "aba", "ab.", "b.."}, {{'a', a}, {'b', b}}); };
+            return rain({feather(hex(0xffffff), hex(0xcdd6ee)), feather(hex(0xf4f0ff), hex(0xb8a8e0))}, 16, -7, 13, 0.7f, false);
+        }
+        Model money() {
+            const Image bill = Image::fromText({"ddddddddd", "dgglllggd", "dgglwlggd", "dgglllggd", "ddddddddd"}, {{'d', hex(0x2f7a45)}, {'g', hex(0x7fcf8f)}, {'l', hex(0xc4f0c8)}, {'w', hex(0x2f7a45)}});
+            return rain({bill}, 16, -11, 13, 0.55f, false);
+        }
+
+        /// Wider and wider rings, each one turning a little later than the one below.
+        Model tornado() {
+            Model model;
+            for (int i = 0; i < 9; i++) {
+                const float radius = 7 + 1.5f * static_cast<float>(i), height = 1 + 4 * static_cast<float>(i);
+                Bone& bone = model.add("reka_wind" + std::to_string(i), "", {0, height, 0});
+                bone.turn[1] = {.rate = 320 - 22.f * static_cast<float>(i), .period = 360 / (320 - 22.f * static_cast<float>(i))};
+                bone.move[0] = {.amplitude = 0.7f, .speed = 170, .phase = 50.f * static_cast<float>(i)};
+                bone.move[2] = {.amplitude = 0.7f, .speed = 170, .phase = 50.f * static_cast<float>(i) + 90};
+                for (int part = 0; part < 8; part++) {
+                    if (part % 4 == 3) continue;
+                    const float angle = 45.f * static_cast<float>(part) + 17.f * static_cast<float>(i), radians = angle * 3.14159265f / 180;
+                    const float length = radius * 0.62f;
+                    model.addBox(static_cast<size_t>(i), {std::sin(radians) * radius - length / 2, height, -std::cos(radians) * radius - 0.35f}, {length, 0.9f, 0.7f}, (part + i) % 3 ? hex(0xc4cfe0) : hex(0xf2f6ff), {0, -angle, 0});
+                }
+            }
+            return done(std::move(model));
+        }
+        Model shields() {
+            Model model = glowing();
+            const Image plate = [] {
+                Image border(14, 16), inside(14, 16), image(14, 16);
+                border.polygon({{7, 0}, {14, 4}, {14, 12}, {7, 16}, {0, 12}, {0, 4}}, hex(0x35d0ff));
+                inside.polygon({{7, 1.6f}, {12.6f, 4.8f}, {12.6f, 11.2f}, {7, 14.4f}, {1.4f, 11.2f}, {1.4f, 4.8f}}, hex(0xffffff));
+                image.fill([&](const int x, const int y) { return inside.get(x, y).a == 0 ? border.get(x, y) : (x + y) % 5 == 0 ? hex(0x1a7fd0) : Rgba{}; });
+                image.ellipse({7, 8}, 1.4f, 1.4f, hex(0xffffff));
+                return image;
+            }();
+            for (int i = 0; i < 6; i++) {
+                const std::string name = "reka_shield" + std::to_string(i);
+                model.add(name + "_place", "", {0, 0, 0}, {0, 60.f * static_cast<float>(i), 0}).turn[1] = {.rate = 48, .period = 7.5f};
+                Bone& bone = model.add(name, name + "_place", {0, 17, -14});
+                bone.move[1] = {.amplitude = 1.8f, .speed = 100, .phase = 120.f * static_cast<float>(i)};
+                model.addPicture(model.bones.size() - 1, plate, {-4.2f, 22, -14}, 0.6f, 0.4f);
+            }
+            return done(std::move(model));
+        }
+        Model saturn() {
+            Model model = glowing();
+            constexpr int size = 58;
+            constexpr float middle = size / 2.f;
+            Image disc(size, size);
+            disc.fill([](const int x, const int y) {
+                const float distance = std::hypot(static_cast<float>(x) + 0.5f - middle, static_cast<float>(y) + 0.5f - middle);
+                if (distance < 15 || distance > 28.5f || (distance > 22 && distance < 23.4f)) return Rgba{};
+                return shade(gradient({hex(0xfff0c4), hex(0xe0b070), hex(0xffe0a0), hex(0xb07a4a)}, (distance - 15) / 13.5f), 0.92f + 0.12f * noise(x / 3, y / 3, 12));
+            });
+            Bone& tilted = model.add("reka_tilted", "", {0, 14, 0}, {14, 0, 10});
+            tilted.move[1] = {.amplitude = 0.8f, .speed = 70};
+            Bone& turning = model.add("reka_disc", "reka_tilted", {0, 14, 0});
+            turning.turn[1] = {.rate = 32, .period = 360 / 32.f};
+            model.add("reka_flat", "reka_disc", {0, 14, 0}, {90, 0, 0});
+            model.addPicture(model.bones.size() - 1, disc, {-middle * 0.8f, 14 + middle * 0.8f, 0}, 0.8f, 0.3f);
+            return done(std::move(model));
+        }
+        Model rainbowRings() {
+            Model model = glowing();
+            for (int i = 0; i < 7; i++) {
+                const float height = 3 + 4 * static_cast<float>(i);
+                Bone& bone = model.add("reka_ring" + std::to_string(i), "", {0, height, 0});
+                bone.turn[1] = {.rate = i % 2 ? 70.f : -70.f, .period = 360 / 70.f};
+                bone.move[1] = {.amplitude = 1.2f, .speed = 120, .phase = 51.f * static_cast<float>(i)};
+                for (int part = 0; part < 12; part += 2) {
+                    const float angle = 30.f * static_cast<float>(part), radians = angle * 3.14159265f / 180;
+                    model.addBox(static_cast<size_t>(i), {std::sin(radians) * 11.5f - 2.6f, height, -std::cos(radians) * 11.5f - 0.4f}, {5.2f, 0.8f, 0.8f}, hue(static_cast<float>(i) / 7, 0.65f, 1), {0, -angle, 0});
+                }
+            }
+            return done(std::move(model));
+        }
     }
 
     std::span<const Item> auras() {
@@ -189,6 +297,17 @@ namespace Cosmetics {
             {"embers", {"Embers", "Braises"}, embers},
             {"bubbles", {"Bubbles", "Bulles"}, bubbles},
             {"code", {"Code Rain", "Pluie de code"}, code},
+            {"fireflies", {"Fireflies", "Lucioles"}, fireflies},
+            {"hearts", {"Hearts", "Cœurs"}, hearts},
+            {"stars", {"Stardust", "Poussière d'étoiles"}, stars},
+            {"notes", {"Music", "Musique"}, notes},
+            {"autumn", {"Autumn", "Automne"}, autumn},
+            {"feathers", {"Feathers", "Plumes"}, feathers},
+            {"money", {"Money Rain", "Pluie de billets"}, money},
+            {"tornado", {"Tornado", "Tornade"}, tornado},
+            {"shields", {"Energy Shields", "Boucliers d'énergie"}, shields},
+            {"saturn", {"Saturn's Rings", "Anneaux de Saturne"}, saturn},
+            {"rainbow_rings", {"Rainbow Rings", "Anneaux arc-en-ciel"}, rainbowRings},
         };
         return list;
     }

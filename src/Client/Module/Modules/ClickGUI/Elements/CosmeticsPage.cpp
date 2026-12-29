@@ -74,7 +74,7 @@ namespace {
                 Cosmetics::Image image(sheetColumns * thumbnailSize, rows * thumbnailSize);
                 for (int i = 0; i < static_cast<int>(items.size()); i++) {
                     if (BackgroundTasks::isStopping()) return;
-                    const float yaw = slot == Slot::Wings || slot == Slot::Cape ? 160.f : -30.f;
+                    const float yaw = isBehind(slot) ? 160.f : -30.f;
                     const auto picture = Cosmetics::Preview::item(slot, items[static_cast<size_t>(i)], worn, thumbnailSize, yaw);
                     const int left = i % sheetColumns * thumbnailSize, top = i / sheetColumns * thumbnailSize;
                     for (int y = 0; y < thumbnailSize; y++)
@@ -162,10 +162,7 @@ namespace {
 
     void chooseRandomly() {
         static std::mt19937 generator(std::random_device{}());
-        for (size_t slot = 0; slot < Cosmetics::slotCount; slot++) {
-            const auto& items = Cosmetics::allSlots()[slot].items;
-            selection.set(static_cast<Slot>(slot), &items[std::uniform_int_distribution<size_t>(0, items.size() - 1)(generator)]);
-        }
+        selection.chooseRandomly(generator);
         save();
     }
 }

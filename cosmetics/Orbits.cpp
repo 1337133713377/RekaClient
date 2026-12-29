@@ -242,6 +242,69 @@ namespace Cosmetics {
                            rune({"a...a", ".a.a.", "..a..", "..a..", "..a..", ".a.a.", "a...a"}), rune({"aaaaa", "....a", "...a.", "..a..", ".a...", "a....", "aaaaa"})},
                           {.count = 9, .radius = 12, .speed = -40, .bob = 0.6f, .pixelSize = 0.6f, .depth = 0.5f, .glows = true});
         }
+
+        Model donuts() {
+            const auto donut = [](const Rgba icing, const Rgba light) {
+                return Image::fromText({"..iiiii..", ".iiLiiii.", "iiiiiiiLi", "iLi...iii", "iii...iii", "iii...iLi", "biiiLiiib", ".biiiiib.", "..bbbbb.."}, {{'i', icing}, {'L', light}, {'b', hex(0xd99a52)}});
+            };
+            return around({donut(hex(0xff8fc4), hex(0xfff08a)), donut(hex(0x6a3a22), hex(0xffffff)), donut(hex(0x9fe0ff), hex(0xff6a9a))}, {.count = 6, .spin = 110, .depth = 1.8f});
+        }
+        Model mushrooms() {
+            const auto mushroom = [](const Rgba cap, const Rgba dark) {
+                return Image::fromText({"..rrrrr..", ".rwwrrrr.", "rrwwrrwwr", "rrrrrrwwr", "rwrrrrrrd", "dddddddd.", "..ssssg..", "..sssgg..", "..sssg..."}, {{'r', cap}, {'d', dark}, {'w', hex(0xffffff)}, {'s', hex(0xf4e6cc)}, {'g', hex(0xd0bc96)}});
+            };
+            return around({mushroom(hex(0xe0252f), hex(0x9c1420)), mushroom(hex(0x9a4be0), hex(0x5f22a0))}, {.count = 6, .speed = 45, .spin = 60, .depth = 2});
+        }
+        Model gamepads() {
+            const auto pad = [](const Rgba shell, const Rgba dark) {
+                return Image::fromText({"..aa.....aa..", ".aaaaaaaaaaa.", "aakaaaaaaaraa", "akkkaaaaaygba", "aakaakakaapaa", "aaaakkakkaaaa", "aaad.....daaa", "aad.......daa", ".d.........d."},
+                                       {{'a', shell}, {'d', dark}, {'k', hex(0x23222c)}, {'r', hex(0xff4a5a)}, {'y', hex(0xffd23c)}, {'g', hex(0x4fd86a)}, {'b', hex(0x4f9bff)}, {'p', hex(0xff6ad5)}});
+            };
+            return around({pad(hex(0xe9e6f2), hex(0xb5b0c6)), pad(hex(0x7c4dff), hex(0x4a22b8))}, {.count = 5, .radius = 12, .spin = 80, .depth = 1.4f});
+        }
+        Model paws() {
+            const auto paw = [](const Rgba color) { return Image::fromText({"..a...a..", ".aa...aa.", ".aa...aa.", "a...a...a", "aa.aaa.aa", ".a.aaa.a.", "..aaaaa..", "..aaaaa..", "...a.a..."}, {{'a', color}}); };
+            return around({paw(hex(0xff9ec2)), paw(hex(0xffffff)), paw(hex(0x6a4a3a))}, {.count = 6, .speed = 50, .bob = 1.6f});
+        }
+        Model clovers() {
+            const Image clover = Image::fromText({"..aa.aa..", ".aaababa.", ".aaabaaa.", "..aabaa..", ".aabbbaa.", ".aaababa.", "..aabaa..", "....b....", "...b....."}, {{'a', hex(0x3cc05a)}, {'b', hex(0x1f7a36)}});
+            return around({clover}, {.count = 6, .speed = 50, .spin = 90});
+        }
+        Model cherries() {
+            const Image cherry = Image::fromText({".....gg..", "....gsgg.", "...s.s...", "..s...s..", ".rr...s..", "rwrr.rrr.", "rrrdrwrrr", ".rd.rrrrd", ".....rdd."}, {{'g', hex(0x3cb04a)}, {'s', hex(0x5a7a2a)}, {'r', hex(0xe0203a)}, {'w', hex(0xffb8c4)}, {'d', hex(0x8f0f24)}});
+            return around({cherry}, {.count = 6, .speed = 55, .spin = 70, .depth = 1.6f});
+        }
+        Model autumn() {
+            const auto leaf = [](const Rgba light, const Rgba dark) { return Image::fromText({"....a....", "a..aba..a", "aaaabaaaa", ".aababaa.", "aaabbbaaa", ".aababaa.", "..aabaa..", "....b....", "....b...."}, {{'a', light}, {'b', dark}}); };
+            return around({leaf(hex(0xf07a1f), hex(0xa8430f)), leaf(hex(0xe0352a), hex(0x8a1418)), leaf(hex(0xffc22e), hex(0xb8760f))}, {.count = 7, .speed = 42, .spin = 75, .bob = 2.4f, .depth = 0.5f});
+        }
+        Model smileys() {
+            const auto smiley = [](const std::vector<std::string>& rows) { return Image::fromText(rows, {{'y', hex(0xffd23c)}, {'o', hex(0xe0981a)}, {'k', hex(0x2a1c10)}, {'w', hex(0xffffff)}, {'r', hex(0xff4a6a)}, {'b', hex(0x4fb4ff)}}); };
+            return around({smiley({"..yyyyy..", ".yyyyyyy.", "yykyyykyy", "yykyyykyy", "yyyyyyyyy", "ykyyyyyko", "yykkkkkoo", ".yyyyyoo.", "..ooooo.."}), smiley({"..yyyyy..", ".yyyyyyy.", "yryryryry", "yrrryrrry", "yyryyyryy", "ykkkkkkko", "yykwwwkoo", ".yykkkoo.", "..ooooo.."}),
+                           smiley({"..yyyyy..", ".yyyyyyy.", "kkkkkkkkk", "ykwkykwky", "ykkkykkky", "yyyyyyyyo", "yyyykkkoo", ".yyyyyoo.", "..ooooo.."}), smiley({"..yyyyy..", ".yyyyyyy.", "ykyyyyyky", "yykyyykyy", "ykyyyyyky", "ykkkkkkko", "bykwwwkbo", ".bykkkob.", "..ooooo.."})},
+                          {.count = 4, .radius = 12, .speed = 40, .bob = 1.6f, .pixelSize = 0.6f, .depth = 1.8f});
+        }
+        Model rockets() {
+            const Image rocket = Image::fromText({"...r...", "..rrr..", "..www..", "..wbw..", "..www..", ".rwwwr.", ".rwwwr.", "rrwwwrr", "r.ggg.r", "...o...", "..oyo..", "...o..."}, {{'r', hex(0xe03a3a)}, {'w', hex(0xf2f3f7)}, {'b', hex(0x3f9bff)}, {'g', hex(0x6c7486)}, {'o', hex(0xff8a1f)}, {'y', hex(0xfff08a)}});
+            return around({rocket}, {.count = 5, .radius = 12, .speed = 75, .bob = 2.2f, .pixelSize = 0.6f, .depth = 1.8f});
+        }
+        Model shurikens() {
+            const Image star = Image::fromText({"....l....", "....l....", "...ll....", "..dllll..", "llllkdddd", "..lldddd.", "....dd...", "....d....", "....d...."}, {{'l', hex(0xe4e8f0)}, {'d', hex(0x7a8292)}, {'k', hex(0x23222c)}});
+            Model model = Model::worn();
+            const Path path{.count = 6, .radius = 12, .speed = 150, .bob = 0.5f, .pixelSize = 0.6f, .depth = 0.5f};
+            addAround(model, path, {star});
+            for (Bone& bone : model.bones) if (bone.name.starts_with("reka_object") && !bone.name.ends_with("_place")) bone.turn[2] = {.rate = 720, .period = 0.5f};
+            model.finish();
+            return model;
+        }
+        Model candies() {
+            const auto candy = [](const Rgba color, const Rgba light) { return Image::fromText({"a.........a", "aa.aaaaa.aa", "aaaalwaaaaa", "aaawlaawaaa", "aaalaawlaaa", "aa.aaaaa.aa", "a.........a"}, {{'a', color}, {'l', light}, {'w', hex(0xffffff)}}); };
+            return around({candy(hex(0xff4f7a), hex(0xffb8c8)), candy(hex(0x3fb8ff), hex(0xb8e6ff)), candy(hex(0x5fd06a), hex(0xc4f4c8)), candy(hex(0xffb52e), hex(0xffe6a8))}, {.count = 6, .spin = 120, .depth = 1.6f});
+        }
+        Model crowns() {
+            const Image crown = Image::fromText({"y...y...y", "yy.yyy.yy", "yyyyyyyyy", "ybyyryybo", "yyyyyyyoo", "ooooooooo"}, {{'y', hex(0xffd23c)}, {'o', hex(0xc98a12)}, {'r', hex(0xe8264a)}, {'b', hex(0x3f8bff)}});
+            return around({crown}, {.count = 5, .speed = 50, .spin = 100, .pixelSize = 0.6f, .depth = 1.8f});
+        }
     }
 
     std::span<const Item> orbits() {
@@ -269,6 +332,18 @@ namespace Cosmetics {
             {"atom", {"Atom", "Atome"}, atom},
             {"runes", {"Runes", "Runes"}, runes},
             {"pizza", {"Pizza", "Pizza"}, pizza},
+            {"donuts", {"Donuts", "Donuts"}, donuts},
+            {"candies", {"Candies", "Bonbons"}, candies},
+            {"cherries", {"Cherries", "Cerises"}, cherries},
+            {"mushrooms", {"Mushrooms", "Champignons"}, mushrooms},
+            {"clovers", {"Clovers", "Trèfles"}, clovers},
+            {"autumn", {"Autumn Leaves", "Feuilles d'automne"}, autumn},
+            {"paws", {"Paws", "Pattes de chat"}, paws},
+            {"smileys", {"Smileys", "Smileys"}, smileys},
+            {"gamepads", {"Gamepads", "Manettes"}, gamepads},
+            {"rockets", {"Rockets", "Fusées"}, rockets},
+            {"shurikens", {"Shurikens", "Shurikens"}, shurikens},
+            {"crowns", {"Little Crowns", "Petites couronnes"}, crowns},
         };
         return list;
     }

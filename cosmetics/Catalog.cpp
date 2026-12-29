@@ -16,7 +16,9 @@ namespace Cosmetics {
             {"wings", {"Wings", "Ailes"}, wings()},
             {"orbit", {"Around the Head", "Autour de la tête"}, orbits()},
             {"hat", {"Hats", "Chapeaux"}, hats()},
+            {"face", {"Face", "Visage"}, faces()},
             {"cape", {"Capes", "Capes"}, capes()},
+            {"back", {"Back", "Dos"}, backs()},
             {"aura", {"Auras", "Auras"}, auras()},
             {"companion", {"Companions", "Compagnons"}, companions()},
         }};
@@ -34,8 +36,18 @@ namespace Cosmetics {
         return place->second;
     }
 
+    void Selection::chooseRandomly(std::mt19937& generator) {
+        const auto below = [&](const size_t count) { return std::uniform_int_distribution<size_t>(0, count - 1)(generator); };
+        constexpr std::array back{Slot::Wings, Slot::Cape, Slot::Back};
+        const Slot onBack = back[below(back.size())];
+        for (size_t slot = 0; slot < slotCount; slot++) {
+            const auto items = allSlots()[slot].items;
+            chosen[slot] = isBehind(static_cast<Slot>(slot)) && static_cast<Slot>(slot) != onBack ? nullptr : &items[below(items.size())];
+        }
+    }
+
     bool Selection::wearsSomething() const {
-        return std::ranges::any_of(std::array{Slot::Wings, Slot::Orbit, Slot::Hat, Slot::Cape, Slot::Aura, Slot::Companion}, [this](const Slot slot) { return get(slot) != nullptr; });
+        return std::ranges::any_of(wornSlots, [this](const Slot slot) { return get(slot) != nullptr; });
     }
 
     bool Selection::isEmpty() const { return get(Slot::Knife) == nullptr && !wearsSomething(); }
@@ -54,6 +66,7 @@ namespace Cosmetics {
             if (name == "everyone") selection.onEveryone = value == "1";
             else if (name == "inspect") selection.inspects = value == "1";
             else if (name == "title_screen") selection.titleScreen = value == "1";
+            else if (name == "fewer_particles") selection.fewerParticles = value == "1";
             else if (name == "hold") selection.holdsLikeCs = value != "sword";
             else if (name == "hand_fov") {
                 int angle = 0;
@@ -77,6 +90,7 @@ namespace Cosmetics {
         flag("everyone", onEveryone);
         flag("inspect", inspects);
         flag("title_screen", titleScreen);
+        flag("fewer_particles", fewerParticles);
         text += std::string("hold:") + (holdsLikeCs ? "cs2" : "sword") + "\nhand_fov:" + std::to_string(handFov) + "\n";
         return text;
     }

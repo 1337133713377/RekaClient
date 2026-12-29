@@ -17,7 +17,7 @@ namespace {
         const std::string before = exists ? Files::read(file) : "";
         const std::string after = Cosmetics::Pack::activate(before, selection);
         if (after.empty()) throw std::runtime_error("Not a list of packs: " + file.string());
-        if (after == before || (!exists && selection.isEmpty() && !selection.titleScreen)) return;
+        if (after == before || (!exists && selection.isEmpty() && !selection.titleScreen && !selection.fewerParticles)) return;
         Files::write(file, after);
     }
 }

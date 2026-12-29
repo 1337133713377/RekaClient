@@ -59,13 +59,13 @@ namespace {
     constexpr int windowHeight = 600;
     constexpr int sideWidth = 76;
 
-    enum class Page { Home, Cosmetics, Settings };
+    enum class Page { Home, Cosmetics, Performance, Settings }; ///< In the order of the bar on the side
 
     enum Control {
         PlayButton = 100, StatusLabel, NoticeLabel,
-        NavigationHome, NavigationCosmetics, NavigationSettings,
+        NavigationHome, NavigationCosmetics, NavigationPerformance, NavigationSettings,
         PreviewBox, HintLabel, Grid, RandomButton, ClearButton, EveryoneBox, HoldBox, InspectBox, FovSlider,
-        LightBox, TitleScreenBox, UpdatesBox, SearchLink, FolderLink, SourceLink, UpdateButton,
+        MegaBox, LightBox, DistanceSlider, ParticlesBox, CardLink, MeasureLabel, TitleScreenBox, UpdatesBox, SearchLink, FolderLink, SourceLink, UpdateButton,
         FirstOutfit = 200,  ///< The four cards of the first page
         FirstCategory = 220,
         FirstCard = 1000    ///< "None", then the cosmetics of the category
@@ -87,9 +87,12 @@ namespace {
         Place{ClearButton, Page::Cosmetics, 96, 538, 156, 38}, Place{EveryoneBox, Page::Cosmetics, 676, 456, 260, 56},
         Place{InspectBox, Page::Cosmetics, 676, 520, 260, 56}, Place{HoldBox, Page::Cosmetics, 676, 456, 260, 56},
         Place{FovSlider, Page::Cosmetics, 676, 360, 260, 54},
-        Place{LightBox, Page::Settings, 100, 90, 560, 70}, Place{TitleScreenBox, Page::Settings, 100, 170, 560, 70},
-        Place{UpdatesBox, Page::Settings, 100, 250, 560, 70}, Place{SearchLink, Page::Settings, 100, 330, 560, 70},
-        Place{FolderLink, Page::Settings, 100, 410, 560, 70}, Place{SourceLink, Page::Settings, 100, 490, 560, 70},
+        Place{MegaBox, Page::Performance, 100, 90, 560, 70}, Place{LightBox, Page::Performance, 100, 178, 560, 70},
+        Place{DistanceSlider, Page::Performance, 100, 256, 560, 58}, Place{ParticlesBox, Page::Performance, 100, 322, 560, 70},
+        Place{CardLink, Page::Performance, 100, 400, 560, 70}, Place{MeasureLabel, Page::Performance, 100, 482, 560, 44},
+        Place{TitleScreenBox, Page::Settings, 100, 90, 560, 70}, Place{UpdatesBox, Page::Settings, 100, 170, 560, 70},
+        Place{SearchLink, Page::Settings, 100, 250, 560, 70}, Place{FolderLink, Page::Settings, 100, 330, 560, 70},
+        Place{SourceLink, Page::Settings, 100, 410, 560, 70},
     };
 
     const Texts& texts = Texts::get();
@@ -136,8 +139,10 @@ namespace {
     const wchar_t* problem = nullptr;        ///< Shown until something changes
     Game::State gameState = Game::State::Closed;
     Game::State problemState{};
-    const wchar_t* lightMessage = nullptr;   ///< Why the last change of the settings was refused
-    Clock::time_point lightMessageEnd;
+    const wchar_t* refusal = nullptr;        ///< Why the last change of the settings of the game was refused
+    int refusedBy = MegaBox;                 ///< The control that says it
+    Clock::time_point refusalEnd;
+    constexpr int megaChunks = 8, noLimit = GameSettings::largestDistance + 1; ///< The last place of the slider
 
     int scaled(const int size) { return MulDiv(size, dpi, USER_DEFAULT_SCREEN_DPI); }
     RECT scaledRect(const int x, const int y, const int width, const int height) { return {scaled(x), scaled(y), scaled(x + width), scaled(y + height)}; }
@@ -280,9 +285,9 @@ namespace {
 
         if (now > hintEnd) hint = texts.dragToTurn;
         setText(control(HintLabel), hint);
-        if (lightMessage && now > lightMessageEnd) {
-            lightMessage = nullptr;
-            redraw(LightBox);
+        if (refusal && now > refusalEnd) {
+            refusal = nullptr;
+            redraw(refusedBy);
         }
     }
 
@@ -303,20 +308,6 @@ namespace {
         else if (!hasCosmetics) showHint(texts.cosmeticsFailed);
         refresh();
         if (!hasCosmetics && !problem) setText(control(StatusLabel), texts.cosmeticsFailed);
-    }
-
-    void toggleLightSettings() {
-        const bool wanted = !GameSettings::areLight();
-        const GameSettings::Result result = wanted ? GameSettings::useLight() : GameSettings::restore();
-
-        using enum GameSettings::Result;
-        lightMessage = result == Done           ? nullptr
-                       : result == GameOpen     ? texts.lightGameOpen
-                       : result == NeverStarted ? texts.lightNeverStarted
-                                                : texts.lightFailed;
-        lightMessageEnd = Clock::now() + 6s;
-        SendMessageW(control(LightBox), BM_SETCHECK, GameSettings::areLight() ? BST_CHECKED : BST_UNCHECKED, 0);
-        redraw(LightBox);
     }
 
     // ---- Updates. Their threads are left alone when the window closes: a web request may take a while, and nothing depends on them.
@@ -425,7 +416,7 @@ namespace {
         static std::map<std::tuple<const Item*, const Item*, int>, Image> known;
         const Item* other = slot == Slot::Knife ? selection.get(Slot::Finish) : slot == Slot::Finish ? selection.get(Slot::Knife) : nullptr;
         const auto [place, isNew] = known.try_emplace({&item, other, size});
-        if (isNew) place->second = Preview::item(slot, item, selection, size, slot == Slot::Wings || slot == Slot::Cape ? 160.f : -30.f);
+        if (isNew) place->second = Preview::item(slot, item, selection, size, isBehind(slot) ? 160.f : -30.f);
         return place->second;
     }
 
@@ -474,7 +465,7 @@ namespace {
             Drawing::picture(canvas, scaledRect(258, 118, 520, 92), name);
             Drawing::write(canvas, L"Minecraft Bedrock  •  Rekaclient " CLIENT_VERSION, scaledRect(sideWidth, 334, windowWidth - sideWidth, 22), fonts.details, Drawing::faintText, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
         } else {
-            const wchar_t* title = page == Page::Cosmetics ? texts.cosmetics : texts.settings;
+            const wchar_t* title = page == Page::Cosmetics ? texts.cosmetics : page == Page::Performance ? texts.performance : texts.settings;
             Drawing::write(canvas, title, scaledRect(100, 24, 500, 44), fonts.title, Drawing::text, DT_SINGLELINE | DT_VCENTER);
         }
 
@@ -554,16 +545,62 @@ namespace {
 
     void chooseRandomly() {
         static std::mt19937 generator(std::random_device{}());
-        for (size_t slot = 0; slot < Cosmetics::slotCount; slot++) {
-            const auto& items = Cosmetics::allSlots()[slot].items;
-            selection.set(static_cast<Slot>(slot), &items[std::uniform_int_distribution<size_t>(0, items.size() - 1)(generator)]);
-        }
+        selection.chooseRandomly(generator);
         saveSelection();
     }
 
     void removeAll() {
         for (size_t slot = 0; slot < Cosmetics::slotCount; slot++) selection.set(static_cast<Slot>(slot), nullptr);
         saveSelection();
+    }
+
+    // ---- What makes the game faster
+
+    void showPerformance() {
+        const GameSettings::Wanted wanted = GameSettings::wanted();
+        const auto check = [](const Control id, const bool isChecked) {
+            SendMessageW(control(id), BM_SETCHECK, isChecked ? BST_CHECKED : BST_UNCHECKED, 0);
+            redraw(id);
+        };
+        const bool isShort = wanted.chunks > 0 && wanted.chunks <= megaChunks;
+        check(MegaBox, wanted.light && isShort && selection.fewerParticles);
+        check(LightBox, wanted.light);
+        check(ParticlesBox, selection.fewerParticles);
+        SendMessageW(control(DistanceSlider), TBM_SETPOS, TRUE, wanted.chunks > 0 ? wanted.chunks : noLimit);
+        redraw(DistanceSlider);
+    }
+
+    /// Returns false when the settings of the game could not be changed.
+    bool changePerformance(const GameSettings::Wanted& wanted, const Control by) {
+        const GameSettings::Result result = GameSettings::apply(wanted);
+        using enum GameSettings::Result;
+        if (refusal) redraw(refusedBy);
+        refusal = result == Done           ? nullptr
+                  : result == GameOpen     ? texts.lightGameOpen
+                  : result == NeverStarted ? texts.lightNeverStarted
+                                           : texts.lightFailed;
+        refusedBy = by;
+        refusalEnd = Clock::now() + 6s;
+        showPerformance();
+        return result == Done;
+    }
+
+    void toggleMega() {
+        const bool isOn = SendMessageW(control(MegaBox), BM_GETCHECK, 0, 0) == BST_CHECKED;
+        GameSettings::Wanted wanted = GameSettings::wanted();
+        if (isOn) wanted = {};
+        else wanted = {.light = true, .chunks = wanted.chunks > 0 ? std::min(wanted.chunks, megaChunks) : megaChunks};
+        if (!changePerformance(wanted, MegaBox)) return;
+        selection.fewerParticles = !isOn;
+        saveSelection();
+        showPerformance();
+    }
+
+    void changeDistance() {
+        const int chunks = static_cast<int>(SendMessageW(control(DistanceSlider), TBM_GETPOS, 0, 0));
+        GameSettings::Wanted wanted = GameSettings::wanted();
+        wanted.chunks = chunks == noLimit ? 0 : chunks;
+        if (wanted != GameSettings::wanted()) changePerformance(wanted, MegaBox);
     }
 
     // ---- The window
@@ -597,7 +634,7 @@ namespace {
 
     void showCategory(const Slot slot) {
         category = slot;
-        previewYaw = slot == Slot::Wings || slot == Slot::Cape ? 155.f : -28.f;
+        previewYaw = isBehind(slot) ? 155.f : -28.f;
         createCards();
         if (page != Page::Cosmetics) showPage(Page::Cosmetics);
         else {
@@ -622,10 +659,19 @@ namespace {
             case UpdateButton: return Drawing::updateButton(canvas, text, static_cast<float>(updateProgress.value_or(0)) / 100, fonts.text, state, dpi);
             case NavigationHome: state.chosen = page == Page::Home; return Drawing::navigation(canvas, Icon::Home, state, dpi);
             case NavigationCosmetics: state.chosen = page == Page::Cosmetics; return Drawing::navigation(canvas, Icon::Hanger, state, dpi);
+            case NavigationPerformance: state.chosen = page == Page::Performance; return Drawing::navigation(canvas, Icon::Bolt, state, dpi);
             case NavigationSettings: state.chosen = page == Page::Settings; return Drawing::navigation(canvas, Icon::Gear, state, dpi);
             case RandomButton: return Drawing::button(canvas, Icon::Dice, text, fonts.text, state, dpi);
             case ClearButton: return Drawing::button(canvas, Icon::Cross, text, fonts.text, state, dpi);
-            case LightBox: return Drawing::option(canvas, text, lightMessage ? lightMessage : state.chosen ? texts.lightOn : texts.lightOff, fonts, true, state, dpi);
+            case MegaBox: return Drawing::option(canvas, text, refusal && refusedBy == id ? refusal : texts.megaDetails, fonts, true, state, dpi);
+            case LightBox: return Drawing::option(canvas, text, refusal && refusedBy == id ? refusal : state.chosen ? texts.lightOn : texts.lightOff, fonts, true, state, dpi);
+            case ParticlesBox: return Drawing::option(canvas, text, texts.particlesDetails, fonts, true, state, dpi);
+            case CardLink: return Drawing::option(canvas, text, texts.cardDetails, fonts, false, state, dpi);
+            case DistanceSlider: {
+                const int chunks = static_cast<int>(SendMessageW(control(id), TBM_GETPOS, 0, 0));
+                const std::wstring value = chunks == noLimit ? texts.distanceOfGame : std::to_wstring(chunks) + texts.chunks;
+                return Drawing::slider(canvas, text, value.c_str(), static_cast<float>(chunks - GameSettings::smallestDistance) / (noLimit - GameSettings::smallestDistance), fonts, state, dpi);
+            }
             case EveryoneBox: return Drawing::option(canvas, text, texts.everyoneDetails, fonts, true, state, dpi);
             case InspectBox: return Drawing::option(canvas, text, texts.inspectDetails, fonts, true, state, dpi);
             case HoldBox: return Drawing::option(canvas, text, texts.holdDetails, fonts, true, state, dpi);
@@ -691,7 +737,7 @@ namespace {
             GetWindowTextW(draw.hwndItem, text, static_cast<int>(std::size(text)));
             const bool isStatus = draw.CtlID == StatusLabel;
             Drawing::write(canvas, text, canvas.area, isStatus ? fonts.text : fonts.details, isStatus ? Drawing::text : Drawing::faintText,
-                           DT_CENTER | (draw.CtlID == HintLabel ? DT_WORDBREAK : DT_SINGLELINE | DT_VCENTER));
+                           DT_CENTER | (draw.CtlID == HintLabel || draw.CtlID == MeasureLabel ? DT_WORDBREAK : DT_SINGLELINE | DT_VCENTER));
         }
         BitBlt(draw.hDC, 0, 0, canvas.area.right, canvas.area.bottom, canvas.dc, 0, 0, SRCCOPY);
     }
@@ -711,15 +757,15 @@ namespace {
             SetWindowPos(control(id), nullptr, scaled(x), scaled(y), scaled(width), scaled(height), SWP_NOZORDER | SWP_NOACTIVATE);
         };
         for (const Place& item : places) place(item.id, item.x, item.y, item.width, item.height);
-        for (int i = 0; i < 3; i++) place(NavigationHome + i, 12, 92 + 62 * i, 52, 52);
+        for (int i = 0; i < 4; i++) place(NavigationHome + i, 12, 92 + 62 * i, 52, 52);
         for (int i = 0; i < static_cast<int>(outfitSlots.size()); i++) place(FirstOutfit + i, 100 + 213 * i, 412, 197, 148);
-        for (int i = 0; i < static_cast<int>(Cosmetics::slotCount); i++) place(FirstCategory + i, 96, 84 + 44 * i, 156, 38);
+        for (int i = 0; i < static_cast<int>(Cosmetics::slotCount); i++) place(FirstCategory + i, 96, 84 + 40 * i, 156, 36);
         createCards();
         showPage(page);
     }
 
     /// Follows the mouse wherever the player clicks: a slider of Windows only moves by steps outside of its handle.
-    LRESULT CALLBACK sliderProcedure(const HWND target, const UINT message, const WPARAM wParam, const LPARAM lParam, UINT_PTR, DWORD_PTR) {
+    LRESULT CALLBACK sliderProcedure(const HWND target, const UINT message, const WPARAM wParam, const LPARAM lParam, UINT_PTR, const DWORD_PTR usual) {
         const auto tell = [&](const int kind) { SendMessageW(window, WM_HSCROLL, MAKEWPARAM(kind, SendMessageW(target, TBM_GETPOS, 0, 0)), reinterpret_cast<LPARAM>(target)); };
         switch (message) {
             case WM_LBUTTONDOWN:
@@ -730,7 +776,7 @@ namespace {
                 if (GetCapture() == target) {
                     RECT area;
                     GetClientRect(target, &area);
-                    const int margin = scaled(Drawing::sliderMargin), low = Cosmetics::Selection::smallestHandFov, high = Cosmetics::Selection::largestHandFov;
+                    const int margin = scaled(Drawing::sliderMargin), low = static_cast<int>(SendMessageW(target, TBM_GETRANGEMIN, 0, 0)), high = static_cast<int>(SendMessageW(target, TBM_GETRANGEMAX, 0, 0));
                     const float part = std::clamp(static_cast<float>(GET_X_LPARAM(lParam) - margin) / static_cast<float>(area.right - 2 * margin), 0.f, 1.f);
                     SendMessageW(target, TBM_SETPOS, TRUE, low + std::lround(part * static_cast<float>(high - low)));
                     tell(TB_THUMBTRACK);
@@ -743,7 +789,7 @@ namespace {
                 }
                 return 0;
             case WM_LBUTTONDBLCLK: // Back to the one of the game
-                SendMessageW(target, TBM_SETPOS, TRUE, Cosmetics::Selection::usualHandFov);
+                SendMessageW(target, TBM_SETPOS, TRUE, static_cast<LPARAM>(usual));
                 tell(TB_ENDTRACK);
                 return 0;
             case WM_NCDESTROY:
@@ -763,6 +809,7 @@ namespace {
         constexpr DWORD button = WS_TABSTOP | BS_PUSHBUTTON, box = WS_TABSTOP | BS_CHECKBOX, label = SS_OWNERDRAW | SS_NOPREFIX;
         create(L"BUTTON", texts.home, button | WS_VISIBLE, NavigationHome);
         create(L"BUTTON", texts.cosmetics, button | WS_VISIBLE, NavigationCosmetics);
+        create(L"BUTTON", texts.performance, button | WS_VISIBLE, NavigationPerformance);
         create(L"BUTTON", texts.settings, button | WS_VISIBLE, NavigationSettings);
 
         create(L"STATIC", texts.closed, label, StatusLabel);
@@ -780,13 +827,21 @@ namespace {
         create(L"BUTTON", texts.everyoneTitle, box, EveryoneBox);
         create(L"BUTTON", texts.holdTitle, box, HoldBox);
         create(L"BUTTON", texts.inspectTitle, box, InspectBox);
-        const HWND slider = create(TRACKBAR_CLASSW, texts.handFov, WS_TABSTOP | TBS_NOTICKS | TBS_FIXEDLENGTH, FovSlider);
-        SendMessageW(slider, TBM_SETRANGE, FALSE, MAKELPARAM(Cosmetics::Selection::smallestHandFov, Cosmetics::Selection::largestHandFov));
-        SendMessageW(slider, TBM_SETPAGESIZE, 0, 5);
-        SendMessageW(slider, TBM_SETPOS, TRUE, selection.handFov);
-        SetWindowSubclass(slider, &sliderProcedure, 0, 0);
+        const auto createSlider = [&](const Control id, const wchar_t* text, const int low, const int high, const int usual, const int step) {
+            const HWND slider = create(TRACKBAR_CLASSW, text, WS_TABSTOP | TBS_NOTICKS | TBS_FIXEDLENGTH, id);
+            SendMessageW(slider, TBM_SETRANGE, FALSE, MAKELPARAM(low, high));
+            SendMessageW(slider, TBM_SETPAGESIZE, 0, step);
+            SetWindowSubclass(slider, &sliderProcedure, 0, static_cast<DWORD_PTR>(usual));
+            return slider;
+        };
+        SendMessageW(createSlider(FovSlider, texts.handFov, Cosmetics::Selection::smallestHandFov, Cosmetics::Selection::largestHandFov, Cosmetics::Selection::usualHandFov, 5), TBM_SETPOS, TRUE, selection.handFov);
 
+        create(L"BUTTON", texts.megaTitle, box, MegaBox);
         create(L"BUTTON", texts.lightTitle, box, LightBox);
+        createSlider(DistanceSlider, texts.distanceTitle, GameSettings::smallestDistance, noLimit, noLimit, 2);
+        create(L"BUTTON", texts.particlesTitle, box, ParticlesBox);
+        create(L"BUTTON", texts.cardTitle, button, CardLink);
+        create(L"STATIC", texts.measure, label, MeasureLabel);
         create(L"BUTTON", texts.titleScreenTitle, box, TitleScreenBox);
         create(L"BUTTON", texts.updatesTitle, box, UpdatesBox);
         create(L"BUTTON", texts.searchTitle, button, SearchLink);
@@ -794,12 +849,12 @@ namespace {
         create(L"BUTTON", texts.source, button, SourceLink);
 
         const auto check = [](const Control id, const bool isChecked) { SendMessageW(control(id), BM_SETCHECK, isChecked ? BST_CHECKED : BST_UNCHECKED, 0); };
-        check(LightBox, GameSettings::areLight());
         check(EveryoneBox, selection.onEveryone);
         check(InspectBox, selection.inspects);
         check(HoldBox, selection.holdsLikeCs);
         check(TitleScreenBox, selection.titleScreen);
         check(UpdatesBox, Updater::isAllowed());
+        showPerformance();
     }
 
     void searchOrUpdate() {
@@ -818,6 +873,7 @@ namespace {
             case PlayButton: return play();
             case NavigationHome: return showPage(Page::Home);
             case NavigationCosmetics: return showPage(Page::Cosmetics);
+            case NavigationPerformance: return showPage(Page::Performance);
             case NavigationSettings: return showPage(Page::Settings);
             case RandomButton: return chooseRandomly();
             case ClearButton: return removeAll();
@@ -825,7 +881,18 @@ namespace {
             case InspectBox: return toggle(selection.inspects);
             case HoldBox: return toggle(selection.holdsLikeCs);
             case TitleScreenBox: return toggle(selection.titleScreen);
-            case LightBox: return toggleLightSettings();
+            case MegaBox: return toggleMega();
+            case LightBox: {
+                GameSettings::Wanted wanted = GameSettings::wanted();
+                wanted.light = !wanted.light;
+                changePerformance(wanted, LightBox);
+                return;
+            }
+            case ParticlesBox:
+                selection.fewerParticles = !selection.fewerParticles;
+                saveSelection();
+                return showPerformance();
+            case CardLink: ShellExecuteW(window, L"open", L"ms-settings:display-advancedgraphics", nullptr, nullptr, SW_SHOWNORMAL); return;
             case UpdatesBox: return toggleUpdates();
             case UpdateButton: return update();
             case SearchLink: return searchOrUpdate();
@@ -955,6 +1022,11 @@ namespace {
                 break;
 
             case WM_HSCROLL:
+                if (reinterpret_cast<HWND>(lParam) == control(DistanceSlider)) {
+                    redraw(DistanceSlider);
+                    if (LOWORD(wParam) == TB_ENDTRACK) changeDistance();
+                    return 0;
+                }
                 if (reinterpret_cast<HWND>(lParam) != control(FovSlider)) break;
                 selection.handFov = static_cast<int>(SendMessageW(control(FovSlider), TBM_GETPOS, 0, 0));
                 redraw(FovSlider);

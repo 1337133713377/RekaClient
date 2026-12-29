@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <random>
 #include <span>
 #include <string>
 #include <string_view>
@@ -9,8 +10,13 @@
 
 /// Everything that the player can wear or hold. The launcher and the menu in the game show this list.
 namespace Cosmetics {
-    enum class Slot { Knife, Finish, Wings, Orbit, Hat, Cape, Aura, Companion };
-    constexpr size_t slotCount = 8;
+    enum class Slot { Knife, Finish, Wings, Orbit, Hat, Face, Cape, Back, Aura, Companion };
+    constexpr size_t slotCount = 10;
+
+    /// What is on the player, and not in their hand.
+    constexpr std::array wornSlots{Slot::Wings, Slot::Orbit, Slot::Hat, Slot::Face, Slot::Cape, Slot::Back, Slot::Aura, Slot::Companion};
+    /// Seen from behind.
+    constexpr bool isBehind(const Slot slot) { return slot == Slot::Wings || slot == Slot::Cape || slot == Slot::Back; }
 
     struct Text {
         const char* english;
@@ -45,8 +51,12 @@ namespace Cosmetics {
         bool holdsLikeCs = true;  ///< The arm of the player holds the knife like in CS2. Otherwise the knife is held like a sword
         int handFov = usualHandFov; ///< In degrees, from the top to the bottom, for everything that is in the hands
         bool titleScreen = true;  ///< Our own title screen in the game
+        bool fewerParticles = false; ///< See QuietParticles.hpp
 
         static constexpr int usualHandFov = 70, smallestHandFov = 50, largestHandFov = 100;
+
+        /// Something of each kind, but only one thing on the back.
+        void chooseRandomly(std::mt19937& generator);
 
         [[nodiscard]] bool wearsSomething() const;
         [[nodiscard]] bool showsArm() const { return holdsLikeCs && get(Slot::Knife) != nullptr; }

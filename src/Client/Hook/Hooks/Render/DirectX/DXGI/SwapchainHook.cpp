@@ -129,6 +129,7 @@ HRESULT SwapchainHook::aroundPresent(IDXGISwapChain* target, const UINT syncInte
     }
 
     const bool ours = draw(target);
+    if (ours) restInBackground();
     if (removed && target == removed) return DXGI_ERROR_DEVICE_REMOVED;
     if (!ours || !isDisplaySettingOn("unlimitedfps")) return present(syncInterval, flags);
 
@@ -141,6 +142,21 @@ HRESULT SwapchainHook::aroundPresent(IDXGISwapChain* target, const UINT syncInte
     // DirectX refuses this option in exclusive full screen.
     tearingWorks = false;
     return present(syncInterval, flags);
+}
+
+void SwapchainHook::restInBackground() {
+    static std::chrono::steady_clock::time_point last;
+    const int limit = backgroundFps;
+    if (limit <= 0) return;
+
+    // The window of an application of the Store is inside of another one
+    const HWND front = GetForegroundWindow();
+    DWORD owner = 0;
+    GetWindowThreadProcessId(front, &owner);
+    if (!front || owner == GetCurrentProcessId() || isGameWindow(front) || IsChild(front, Client::window)) return;
+
+    std::this_thread::sleep_until(last + std::chrono::milliseconds(1000 / limit));
+    last = std::chrono::steady_clock::now();
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

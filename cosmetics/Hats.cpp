@@ -220,6 +220,242 @@ namespace Cosmetics {
             model.addBox(head, {-4.4f, top + 7, -4}, {8.8f, 1.8f, 8}, hex(0xffffff));
             return done(std::move(model));
         }
+
+        // ---- Wide brims
+
+        /// Round enough with three boxes.
+        void addDisc(Model& model, const size_t bone, const float bottom, const float radius, const float height, const Model::BoxPainter& paint) {
+            const float long_ = 2 * radius, short_ = 1.1f * radius, middle = 1.66f * radius;
+            model.addBox(bone, {-long_ / 2, bottom, -short_ / 2}, {long_, height, short_}, paint);
+            model.addBox(bone, {-short_ / 2, bottom, -long_ / 2}, {short_, height, long_}, paint);
+            model.addBox(bone, {-middle / 2, bottom + 0.02f, -middle / 2}, {middle, height, middle}, paint);
+        }
+        Model::BoxPainter grained(const Rgba color, const int seed = 2, const float strength = 0.12f) {
+            return [=](const Face face, const int x, const int y, int, int) { return shade(color, (face == Up ? 1.04f : face == Down ? 0.8f : 0.94f) + strength * noise(x, y, seed + static_cast<int>(face))); };
+        }
+        Model::BoxPainter banded(const Rgba color, const Rgba band, const int first, const int last) {
+            return [=, plain = grained(color)](const Face face, const int x, const int y, const int w, const int h) {
+                return face != Up && face != Down && y >= first && y <= last ? band : plain(face, x, y, w, h);
+            };
+        }
+
+        Model cowboy() {
+            Model model = hat();
+            const Rgba leather = hex(0x8a5a2e);
+            model.addBox(head, {-5, top - 0.6f, -6.5f}, {10, 0.8f, 13}, grained(leather));
+            for (const float side : {1.f, -1.f}) model.addBox(head, {side > 0 ? 4.6f : -7.4f, top + 0.1f, -5.4f}, {2.8f, 0.8f, 10.8f}, grained(leather, 6), {0, 0, -side * 32});
+            model.addBox(head, {-4.3f, top + 0.2f, -4.5f}, {8.6f, 4, 9}, banded(leather, hex(0x3a2412), 3, 3));
+            for (const float side : {1.f, -1.f}) model.addBox(head, {side > 0 ? 0.7f : -3.9f, top + 4.2f, -4}, {3.2f, 1, 8}, grained(leather, 9));
+            return done(std::move(model));
+        }
+        Model straw() {
+            Model model = hat();
+            const auto weave = [](const Face face, const int x, const int y, int, int) { return shade(hex(0xeac56a), (face == Down ? 0.75f : 0.95f) + ((x + y) % 2 ? 0.1f : 0.f)); };
+            addDisc(model, head, top - 0.5f, 8, 0.7f, weave);
+            model.addBox(head, {-4.5f, top + 0.2f, -4.5f}, {9, 3.4f, 9}, [&](const Face face, const int x, const int y, const int w, const int h) { return face != Up && y >= 2 ? hex(0xd3202f) : weave(face, x, y, w, h); });
+            model.addBox(head, {-3.6f, top + 3.6f, -3.6f}, {7.2f, 0.9f, 7.2f}, weave);
+            return done(std::move(model));
+        }
+        Model sombrero() {
+            Model model = hat();
+            const Rgba colors[]{hex(0xe03a3a), hex(0xffd23c), hex(0x2fa85a), hex(0x3f8bff)};
+            addDisc(model, head, top - 0.6f, 10, 0.8f, [&](const Face face, const int x, const int y, const int w, const int h) {
+                const float distance = std::hypot(static_cast<float>(x) + 0.5f - static_cast<float>(w) / 2, static_cast<float>(y) + 0.5f - static_cast<float>(h) / 2);
+                return face == Up || face == Down ? (static_cast<int>(distance) % 4 == 3 ? colors[static_cast<int>(distance) / 4 % 4] : shade(hex(0xe8b85a), face == Down ? 0.75f : 1.f)) : hex(0xd3202f);
+            });
+            model.addBox(head, {-4.4f, top + 0.2f, -4.4f}, {8.8f, 2.4f, 8.8f}, [&](Face, const int x, const int y, int, int) { return y == 1 ? colors[x % 4] : hex(0xe8b85a); });
+            model.addBox(head, {-3, top + 2.6f, -3}, {6, 3, 6}, grained(hex(0xe8b85a)));
+            model.addBox(head, {-1.8f, top + 5.6f, -1.8f}, {3.6f, 1.6f, 3.6f}, grained(hex(0xe8b85a)));
+            return done(std::move(model));
+        }
+        Model pirate() {
+            Model model = hat();
+            const Rgba felt = hex(0x211e28), gold = hex(0xe0b03a);
+            model.addBox(head, {-4.8f, top - 0.6f, -4.8f}, {9.6f, 3.6f, 9.6f}, grained(felt));
+            const Image flag = Image::fromText({"gggggggggggggg", "gkkkkwwwwkkkkg", "gkkkwwwwwwkkkg", "gkkkwkwwkwkkkg", "gkkkkwwwwkkkkg", ".gkwkkwwkkwkg.", "..ggwkkkkwgg.."}, {{'g', gold}, {'k', felt}, {'w', hex(0xf0ecdf)}});
+            model.addPicture(head, flag, {-7, top + 6, -5.8f}, 1, 1);
+            for (const float side : {1.f, -1.f}) model.addBox(head, {side > 0 ? 4.4f : -5.4f, top - 0.4f, -5}, {1, 4.6f, 10.4f}, [&](const Face, int, const int y, int, int) { return y == 0 ? gold : felt; }, {0, side * 14, 0});
+            return done(std::move(model));
+        }
+
+        // ---- Soft ones
+
+        Model beanie() {
+            Model model = hat();
+            const auto wool = [](const Rgba color) { return [=](const Face face, const int x, const int y, int, int) { return shade(color, (face == Up ? (x + y) % 2 : x % 2) ? 1.08f : 0.9f); }; };
+            model.addBox(head, {-4.8f, 29.6f, -4.8f}, {9.6f, 2.2f, 9.6f}, wool(hex(0xf0ecf6)));
+            model.addBox(head, {-4.6f, 31.8f, -4.6f}, {9.2f, 2.2f, 9.2f}, wool(hex(0x7c4dff)));
+            model.addBox(head, {-3.6f, 34, -3.6f}, {7.2f, 1, 7.2f}, wool(hex(0x7c4dff)));
+            model.addBox(head, {-1.5f, 34.8f, -1.5f}, {3, 2.8f, 3}, grained(hex(0xf0ecf6), 4, 0.3f));
+            return done(std::move(model));
+        }
+        Model beret() {
+            Model model = hat();
+            const Rgba felt = hex(0xc22a35);
+            model.addBox(head, {-4.4f, top - 0.8f, -4.4f}, {8.8f, 1.2f, 8.8f}, shade(felt, 0.7f));
+            model.addBox(head, {-5.2f, top + 0.4f, -5}, {11.4f, 1.6f, 10.4f}, grained(felt), {0, 0, -8});
+            model.addBox(head, {0, top + 1.8f, -0.4f}, {0.8f, 1.4f, 0.8f}, shade(felt, 0.8f));
+            return done(std::move(model));
+        }
+        Model jester() {
+            Model model = hat();
+            const Rgba purple = hex(0x8a2be2), yellow = hex(0xffc92e);
+            model.addBox(head, {-4.7f, top - 1.6f, -4.7f}, {9.4f, 2.2f, 9.4f}, [&](const Face, const int x, int, int, int) { return x / 2 % 2 ? purple : yellow; });
+            const Image horn = Image::fromText({"...aaaa..", ".aaaaaaa.", "aaaaaaaaa", "aaaaa.aaa", "aaaa...aa", "aaa....aa"}, {{'a', hex(0xffffff)}});
+            int i = 0;
+            for (const float turn : {0.f, 180.f, 90.f, 270.f}) {
+                Image colored = horn;
+                colored.recolor([&](const int, const int y, Rgba) { return shade(i < 2 ? purple : yellow, 1.08f - 0.05f * static_cast<float>(y)); });
+                Bone& bone = model.add("reka_horn" + std::to_string(i), "head", {0, top, 0}, {0, turn, 0});
+                bone.turn[2] = {.amplitude = 4, .speed = 150, .phase = 90.f * static_cast<float>(i)};
+                const size_t index = model.bones.size() - 1;
+                model.addPicture(index, colored, {0.2f, top + 5.6f, -1.2f}, 1, 2.4f);
+                model.addBox(index, {7.4f, top - 1.6f, -0.8f}, {1.6f, 1.6f, 1.6f}, hex(0xffe88a));
+                i++;
+            }
+            return done(std::move(model));
+        }
+        Model graduation() {
+            Model model = hat();
+            const Rgba cloth = hex(0x23222c);
+            model.addBox(head, {-4.4f, top - 1.4f, -4.4f}, {8.8f, 2.6f, 8.8f}, grained(cloth));
+            model.addBox(head, {-6.2f, top + 1.2f, -6.2f}, {12.4f, 0.8f, 12.4f}, grained(cloth, 5), {0, 45, 0});
+            model.addBox(head, {-0.6f, top + 1.9f, -0.6f}, {1.2f, 0.6f, 1.2f}, hex(0xffc92e));
+            model.addBox(head, {0, top + 2, -0.2f}, {6.4f, 0.3f, 0.4f}, hex(0xffc92e));
+            Bone& tassel = model.add("reka_tassel", "head", {6.4f, top + 2.2f, 0});
+            tassel.turn[2] = {.amplitude = 9, .speed = 130};
+            model.addBox(head + 1, {6.2f, top - 1.4f, -0.2f}, {0.4f, 3.6f, 0.4f}, hex(0xffc92e));
+            model.addBox(head + 1, {5.8f, top - 3.6f, -0.6f}, {1.2f, 2.4f, 1.2f}, [](Face, const int x, const int y, int, int) { return y == 0 ? hex(0xd99a22) : x % 2 ? hex(0xffe06a) : hex(0xffc92e); });
+            return done(std::move(model));
+        }
+
+        // ---- Nature
+
+        Model flowerCrown() {
+            Model model = hat();
+            addRing(model, head, {0, 31.2f, 0}, 5, 1, 0.8f, 12, [](const float angle, int) { return static_cast<int>(angle) % 60 ? hex(0x3f8a3a) : hex(0x5fb04a); });
+            const Rgba petals[]{hex(0xff8fb8), hex(0xffffff), hex(0xffd23c), hex(0xb58aff)};
+            for (int i = 0; i < 10; i++) {
+                const float angle = 36.f * static_cast<float>(i), radians = angle * 3.14159265f / 180;
+                const Vec3 middle{std::sin(radians) * 5.5f, 31.6f + 0.3f * static_cast<float>(i % 2), -std::cos(radians) * 5.5f};
+                model.addBox(head, {middle.x - 1.25f, middle.y - 1.25f, middle.z - 0.4f}, {2.5f, 2.5f, 0.8f}, [&](const Face face, const int x, const int y, int, int) {
+                    return (face == North || face == South) && x == 1 && y == 1 ? hex(0xffb52e) : (x + y) % 2 ? petals[i % 4] : shade(petals[i % 4], 0.9f);
+                }, {0, -angle, 0});
+            }
+            return done(std::move(model));
+        }
+        Model laurel() {
+            Model model = hat();
+            for (int i = 0; i < 14; i++) {
+                const float angle = 30 + 300.f / 13 * static_cast<float>(i), radians = angle * 3.14159265f / 180; // Open at the front
+                const Vec3 middle{std::sin(radians) * 5.1f, 30.8f, -std::cos(radians) * 5.1f};
+                for (const float up : {1.f, -1.f})
+                    model.addBox(head, {middle.x - 1.1f, middle.y - 0.5f + up * 0.7f, middle.z - 0.3f}, {2.2f, 1, 0.6f}, up > 0 ? hex(0xffd75a) : hex(0xe0a526), {0, -angle, up * (angle < 180 ? 28.f : -28.f)});
+            }
+            return done(std::move(model));
+        }
+        Model mushroom() {
+            Model model = hat();
+            const auto cap = [](const Face face, const int x, const int y, int, int) {
+                if (face == Down) return hex(0xf4e6cc);
+                return smoothNoise(static_cast<float>(x) * 0.55f, static_cast<float>(y) * 0.55f, 31 + static_cast<int>(face)) > 0.66f ? hex(0xffffff) : shade(hex(0xe0252f), 1.05f - 0.03f * static_cast<float>(y));
+            };
+            model.addBox(head, {-6.6f, top - 0.8f, -6.6f}, {13.2f, 3, 13.2f}, cap);
+            model.addBox(head, {-5.4f, top + 2.2f, -5.4f}, {10.8f, 1.8f, 10.8f}, cap);
+            model.addBox(head, {-3.6f, top + 4, -3.6f}, {7.2f, 1.2f, 7.2f}, cap);
+            return done(std::move(model));
+        }
+        Model cloud() {
+            Model model = hat();
+            Bone& bone = model.add("reka_cloud", "head", {0, 40, 0});
+            bone.staysLevel = true;
+            model.add("reka_float", "reka_cloud", {0, 40, 0}).move[1] = {.amplitude = 0.6f, .speed = 80};
+            const size_t index = model.bones.size() - 1;
+            const Rgba grey = hex(0xc3c8d8);
+            model.addBox(index, {-5.5f, 39, -3}, {11, 2.6f, 6}, grained(grey, 2, 0.1f));
+            model.addBox(index, {-3.8f, 40.6f, -2.4f}, {4.6f, 2.6f, 4.8f}, grained(hex(0xdfe3ee), 3, 0.1f));
+            model.addBox(index, {0.4f, 41, -2}, {3.8f, 1.6f, 4}, grained(hex(0xeef0f6), 4, 0.1f));
+            for (int i = 0; i < 9; i++) {
+                Bone& drop = model.add("reka_drop" + std::to_string(i), "reka_float", {0, 40, 0});
+                drop.move[1] = {.rate = -16, .period = 0.5f, .offset = 0.17f * static_cast<float>(i % 3) + 0.05f * static_cast<float>(i)};
+                model.addBox(model.bones.size() - 1, {-4.6f + 1.15f * static_cast<float>(i), 38, -2 + static_cast<float>(i * 7 % 5)}, {0.4f, 1.3f, 0.4f}, hex(0x4fb4ff));
+            }
+            return done(std::move(model));
+        }
+
+        // ---- Animals and others
+
+        Model unicorn() {
+            Model model = hat();
+            model.add("reka_horn", "head", {0, top, -3}, {-22, 0, 0});
+            for (int i = 0; i < 7; i++) {
+                const float width = 2 - 0.24f * static_cast<float>(i);
+                model.addBox(head + 1, {-width / 2, top - 0.4f + 1.3f * static_cast<float>(i), -3 - width / 2}, {width, 1.4f, width}, i % 2 ? hex(0xfff0b8) : hex(0xffc93a), {0, 24.f * static_cast<float>(i), 0});
+            }
+            for (int i = 0; i < 6; i++) // The mane
+                model.addBox(head, {-1.1f, i < 3 ? top - 0.2f : 30.4f - 2.2f * static_cast<float>(i - 3), i < 3 ? -1.4f + 2 * static_cast<float>(i) : 4.2f}, i < 3 ? Vec3{2.2f, 1.6f, 2.1f} : Vec3{2.2f, 2.3f, 1.5f}, hue(static_cast<float>(i) / 6, 0.5f, 1));
+            for (const float side : {1.f, -1.f}) model.addBox(head, {side * 3 - 0.8f, top - 0.2f, -1.4f}, {1.6f, 2.4f, 0.8f}, [](const Face face, const int x, const int y, int, int) { return face == North && y > 0 && x == 0 ? hex(0xffb6cf) : hex(0xffffff); }, {0, 0, -side * 14});
+            return done(std::move(model));
+        }
+        Model antennae() {
+            Model model = hat();
+            model.addBox(head, {-4.4f, top - 0.2f, -0.5f}, {8.8f, 0.7f, 1}, hex(0x2c7a3a));
+            for (const float side : {1.f, -1.f}) {
+                Bone& bone = model.add(side > 0 ? "reka_left_antenna" : "reka_right_antenna", "head", {side * 2, top, 0}, {0, 0, side * 16});
+                bone.turn[2] = {.amplitude = 8, .speed = 260, .phase = side * 50};
+                bone.turn[0] = {.amplitude = 7, .speed = 210, .phase = side * 90};
+                const size_t index = model.bones.size() - 1;
+                model.addBox(index, {side * 2 - 0.25f, top, -0.25f}, {0.5f, 6, 0.5f}, hex(0x4fbf5a));
+                model.addBox(index, {side * 2 - 1.2f, top + 5.6f, -1.2f}, {2.4f, 2.4f, 2.4f}, [](const Face, const int x, const int y, int, int) { return x == 0 && y == 0 ? hex(0xffffff) : hex(0x9dff5a); });
+            }
+            return done(std::move(model));
+        }
+        Model frog() {
+            Model model = hat();
+            const Rgba green = hex(0x5cc24a);
+            const Image smile = Image::fromText({"..........", "..........", "pk......kp", "..kkkkkk.."}, {{'k', hex(0x1f4a1a)}, {'p', hex(0xff9ec2)}});
+            model.addBox(head, {-4.7f, 30, -4.7f}, {9.4f, 3.6f, 9.4f}, [&](const Face face, const int x, const int y, int, int) {
+                const Rgba drawn = face == North ? smile.get(x, y) : Rgba{};
+                return drawn.a > 0 ? drawn : shade(green, 0.95f + 0.1f * noise(x, y, 4));
+            });
+            for (const float side : {1.f, -1.f}) model.addBox(head, {side * 2.9f - 1.4f, 33.2f, -4.4f}, {2.8f, 2.8f, 2.8f}, [&](const Face face, const int x, const int y, int, int) { return face == North && y > 0 ? (x == 1 ? hex(0x14240f) : hex(0xffffff)) : green; });
+            return done(std::move(model));
+        }
+        Model duckling() {
+            Model model = hat();
+            const Rgba yellow = hex(0xffd84a);
+            Bone& bone = model.add("reka_duck", "head", {0, top, 0});
+            bone.turn[2] = {.amplitude = 5, .speed = 200};
+            model.addBox(head + 1, {-2.6f, top, -2.6f}, {5.2f, 3, 6}, grained(yellow));
+            model.addBox(head + 1, {-1, top + 1.6f, 3.2f}, {2, 1.4f, 1.4f}, shade(yellow, 0.9f));
+            model.addBox(head + 1, {-1.9f, top + 2.8f, -3.4f}, {3.8f, 3.6f, 3.8f}, [&](const Face face, const int x, const int y, const int w, int) { return face == North && y == 1 && (x == 0 || x == w - 1) ? hex(0x17151d) : shade(yellow, 1.02f); });
+            model.addBox(head + 1, {-1.1f, top + 3.2f, -5}, {2.2f, 1, 1.8f}, hex(0xff8a1f));
+            return done(std::move(model));
+        }
+        Model cone() {
+            Model model = hat();
+            const Rgba orange = hex(0xff6a1a);
+            model.addBox(head, {-5.4f, top - 0.4f, -5.4f}, {10.8f, 1, 10.8f}, grained(shade(orange, 0.85f)));
+            for (int i = 0; i < 5; i++) {
+                const float width = 7.4f - 1.4f * static_cast<float>(i);
+                model.addBox(head, {-width / 2, top + 0.6f + 2.1f * static_cast<float>(i), -width / 2}, {width, 2.1f, width}, i == 1 || i == 3 ? hex(0xf4f2f0) : orange);
+            }
+            return done(std::move(model));
+        }
+        Model samurai() {
+            Model model = hat();
+            const Rgba iron = hex(0x2a2733), red = hex(0xb81f2c), gold = hex(0xe8b93a);
+            model.addBox(head, {-4.8f, 30.6f, -4.8f}, {9.6f, 2.6f, 9.6f}, [&](const Face face, const int x, const int y, int, int) { return face != Up && x % 3 == 0 ? shade(iron, 1.5f) : shade(iron, 0.95f + 0.1f * noise(x, y, 3)); });
+            model.addBox(head, {-3.6f, 33.2f, -3.6f}, {7.2f, 1.4f, 7.2f}, grained(iron));
+            model.addBox(head, {-5, 30.2f, -6.2f}, {10, 0.7f, 2}, gold);
+            for (int i = 0; i < 2; i++) { // The plates around the neck
+                const float room = 5.2f + 0.7f * static_cast<float>(i), bottom = 28 - 2 * static_cast<float>(i);
+                for (const float side : {1.f, -1.f}) model.addBox(head, {side > 0 ? room : -room - 0.7f, bottom, -2.5f}, {0.7f, 2.4f, room + 3}, [&](Face, int, const int y, int, int) { return y ? red : gold; });
+                model.addBox(head, {-room, bottom, room}, {2 * room, 2.4f, 0.7f}, [&](Face, int, const int y, int, int) { return y ? red : gold; });
+            }
+            model.addPicture(head, Image::fromText({"g............g", "gg..........gg", "ggg........ggg", ".ggg......ggg.", "..gggg..gggg..", "...gggggggg...", ".....gggg....."}, {{'g', gold}}), {-5.6f, 38, -6}, 0.8f, 0.6f);
+            return done(std::move(model));
+        }
     }
 
     std::span<const Item> hats() {
@@ -243,6 +479,24 @@ namespace Cosmetics {
             {"santa", {"Santa", "Père Noël"}, santa},
             {"party", {"Party", "Fête"}, party},
             {"chef", {"Chef", "Toque"}, chef},
+            {"beanie", {"Beanie", "Bonnet"}, beanie},
+            {"beret", {"Beret", "Béret"}, beret},
+            {"cowboy", {"Cowboy", "Cow-boy"}, cowboy},
+            {"straw", {"Straw Hat", "Chapeau de paille"}, straw},
+            {"sombrero", {"Sombrero", "Sombrero"}, sombrero},
+            {"pirate", {"Pirate", "Pirate"}, pirate},
+            {"samurai", {"Samurai", "Samouraï"}, samurai},
+            {"jester", {"Jester", "Bouffon"}, jester},
+            {"graduation", {"Graduate", "Diplômé"}, graduation},
+            {"laurel", {"Golden Laurel", "Lauriers d'or"}, laurel},
+            {"flower_crown", {"Flower Crown", "Couronne de fleurs"}, flowerCrown},
+            {"unicorn", {"Unicorn", "Licorne"}, unicorn},
+            {"antennae", {"Alien Antennae", "Antennes d'alien"}, antennae},
+            {"frog", {"Frog", "Grenouille"}, frog},
+            {"duckling", {"Duck on the Head", "Canard sur la tête"}, duckling},
+            {"mushroom", {"Mushroom", "Champignon"}, mushroom},
+            {"cloud", {"Rain Cloud", "Nuage de pluie"}, cloud},
+            {"cone", {"Traffic Cone", "Cône de chantier"}, cone},
         };
         return list;
     }

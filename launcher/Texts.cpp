@@ -26,8 +26,20 @@ namespace {
         .lightNeverStarted = L"Start Minecraft once first, so that it creates its settings.",
         .lightFailed = L"The settings of the game could not be changed.",
 
+        .megaTitle = L"Mega FPS",
+        .megaDetails = L"Everything below at once, with 8 chunks of render distance.",
+        .distanceTitle = L"Limit of the render distance (what helps the most)",
+        .distanceOfGame = L"none",
+        .chunks = L" chunks",
+        .particlesTitle = L"Fewer particles",
+        .particlesDetails = L"No smoke, explosions, leaves or drops. Hits and potions stay.",
+        .cardTitle = L"Choose the graphics card",
+        .cardDetails = L"Opens the settings of Windows. Useful on laptops, which often have two.",
+        .measure = L"To measure the difference: the FPS Test plugin, in the menu of the game. These settings apply to the next start of Minecraft.",
+
         .home = L"Home",
         .cosmetics = L"Cosmetics",
+        .performance = L"Performance",
         .settings = L"Settings",
 
         .nothing = L"None",
@@ -94,8 +106,20 @@ namespace {
         .lightNeverStarted = L"Lance d'abord Minecraft une fois, pour qu'il crée ses réglages.",
         .lightFailed = L"Les réglages du jeu n'ont pas pu être modifiés.",
 
+        .megaTitle = L"Méga FPS",
+        .megaDetails = L"Tout ce qui est en dessous d'un coup, avec 8 chunks d'affichage.",
+        .distanceTitle = L"Limite de la distance d'affichage (ce qui aide le plus)",
+        .distanceOfGame = L"aucune",
+        .chunks = L" chunks",
+        .particlesTitle = L"Moins de particules",
+        .particlesDetails = L"Sans fumée, explosions, feuilles ni gouttes. Les coups et potions restent.",
+        .cardTitle = L"Choisir la carte graphique",
+        .cardDetails = L"Ouvre les réglages de Windows. Utile sur les PC portables qui en ont deux.",
+        .measure = L"Pour mesurer le gain : le plugin FPS Test, dans le menu du jeu. Ces réglages s'appliquent au prochain lancement de Minecraft.",
+
         .home = L"Accueil",
         .cosmetics = L"Cosmétiques",
+        .performance = L"Performances",
         .settings = L"Réglages",
 
         .nothing = L"Aucun",

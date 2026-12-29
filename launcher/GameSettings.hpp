@@ -15,12 +15,15 @@ namespace GameSettings {
     /// options.txt, for the account that played last. Empty when the game has never been started.
     std::filesystem::path findOptions();
 
-    /// True when the light settings are in place.
-    bool areLight();
+    /// What makes the game faster. Everything else keeps the settings of the player, which come back when nothing is wanted any more.
+    struct Wanted {
+        bool light = false;
+        int chunks = 0; ///< No more than this distance. 0 for the one of the game
 
-    /// Uses the light settings, and remembers the ones of the player.
-    Result useLight();
+        bool operator==(const Wanted&) const = default;
+    };
+    constexpr int smallestDistance = 5, largestDistance = 32;
 
-    /// Puts back the settings that the player had.
-    Result restore();
+    Wanted wanted(); ///< What is in place
+    Result apply(const Wanted& wanted);
 }

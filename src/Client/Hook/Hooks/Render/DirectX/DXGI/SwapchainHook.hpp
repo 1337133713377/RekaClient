@@ -53,6 +53,7 @@ public:
     static inline std::atomic<bool> init{false};      ///< The client is ready to draw
     static inline std::atomic<bool> initImgui{false}; ///< ImGui exists. Input goes through feedImGui()
     static inline bool isDX12 = false;
+    static inline std::atomic<int> backgroundFps{0};  ///< No more than this while another window is in front. 0 for no limit
     static inline IDXGISwapChain3* swapchain = nullptr; ///< Belongs to the game, no reference is held
 
     /// The device of the game with DirectX 11. With DirectX 12, a layer that only exists after useDirect3D11().
@@ -203,6 +204,7 @@ private:
                                                       const DXGI_PRESENT_PARAMETERS* parameters);
     template <typename Present>
     static HRESULT aroundPresent(IDXGISwapChain* target, UINT syncInterval, UINT flags, Present&& present);
+    static void restInBackground();
     static void attachTo(IDXGISwapChain1* created);
     static bool refuseIncompatibleOverlays();
 

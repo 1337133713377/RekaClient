@@ -99,6 +99,7 @@ namespace {
                 lines({at(12.6f, 8.4f), at(12, 11), at(21, 17), at(20, 19.5f), at(4, 19.5f), at(3, 17), at(12, 11)});
                 break;
             }
+            case Bolt: lines({at(13.5f, 2.5f), at(4.5f, 13.5f), at(11, 13.5f), at(9.5f, 21.5f), at(19, 10), at(12.5f, 10)}, true); break;
             case Gear: {
                 std::vector<PointF> points;
                 for (int i = 0; i < 32; i++) {
