@@ -28,6 +28,17 @@ namespace Cosmetics {
         std::array<FaceUv, 6> faces;
     };
 
+    /// Triangles, for the shapes that boxes cannot make. The game keeps them for old models: they still work, but its documentation
+    /// asks not to use them in new ones, so they are only for what needs them.
+    struct Mesh {
+        struct Point {
+            Vec3 position, normal;
+            float u, v; ///< From 0 to 1, from the top left corner of the texture
+        };
+        std::vector<Point> points;
+        std::vector<std::array<uint16_t, 3>> triangles;
+    };
+
     /// base + amplitude × sin(speed × time + phase) + rate × (time, which starts again at the end of each period)
     /// The angles are in degrees and the time in seconds.
     struct Wave {
@@ -44,6 +55,7 @@ namespace Cosmetics {
         std::string name, parent;
         Vec3 pivot, rotation;
         std::vector<Cube> cubes;
+        Mesh mesh;
         std::array<Wave, 3> turn, move;
         bool staysLevel = false; ///< Does not tilt with the head
         std::string binding;     ///< In Molang, the bone of the player that holds this one. Things in the hand need it.
@@ -88,5 +100,5 @@ namespace Cosmetics {
     };
 
     /// A number for JSON and Molang: without useless digits, and with a dot whatever the language of Windows.
-    std::string number(float value);
+    std::string number(float value, int digits = 3);
 }

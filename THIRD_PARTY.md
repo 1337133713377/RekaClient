@@ -20,6 +20,7 @@ It also contains the work of other people. Thank you!
 | [Lua](https://www.lua.org) | Copyright (C) 1994-2024 Lua.org, PUC-Rio | [MIT](#mit-license) |
 | [LuaBridge3](https://github.com/kunitoki/LuaBridge3) | Copyright 2020, Lucio Asnaghi, and the authors of LuaBridge | [MIT](#mit-license) |
 | [magic_enum](https://github.com/Neargye/magic_enum) | Copyright (c) 2019 - 2024 Daniil Goncharov | [MIT](#mit-license) |
+| [miniz](https://github.com/richgel999/miniz) | Copyright 2013-2014 RAD Game Tools and Valve Software, Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC | [MIT](#mit-license) |
 | [MinHook](https://github.com/TsudaKageyu/minhook) | Copyright (C) 2009-2017 Tsuda Kageyu; Hacker Disassembler Engine: Copyright (c) 2008-2009, Vyacheslav Patkov | [BSD 2-Clause](#bsd-2-clause-license) |
 | [miniaudio](https://miniaud.io) | David Reid | Public domain |
 | [safetyhook](https://github.com/cursey/safetyhook) | cursey | [Boost Software License 1.0](https://www.boost.org/LICENSE_1_0.txt) |
@@ -33,7 +34,15 @@ It also contains the work of other people. Thank you!
 | Minecraft (font) | Copyright 2017 by Jacob Debono | "Free for Commercial Use" |
 | Various icons | Flaticon ([www.flaticon.com](https://www.flaticon.com)) | See their website |
 
-The models and the pictures of the cosmetics are drawn by the code of the `cosmetics` folder. One file there is not ours: `VanillaPlayer.cpp` contains the definition of the player from [bedrock-samples](https://github.com/Mojang/bedrock-samples), (c) Mojang AB, which Mojang publishes for the people who make packs. It stays subject to the [Minecraft EULA](https://www.minecraft.net/eula), not to the license of Rekaclient.
+| 3D model | Author | License |
+| --- | --- | --- |
+| [Butterfly knife](https://sketchfab.com/3d-models/butterfly-knife-b25e6886da224169b733edcb9aae1600) (modified) | [小明一米七 (2251387929a)](https://sketchfab.com/2251387929a) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [Karambit](https://sketchfab.com/3d-models/karambit-b3d7b23c4b834c3891030085ae3d001c) (modified) | [abbyrobb1417](https://sketchfab.com/abbyrobb1417) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [M9 - army bayonet knife](https://sketchfab.com/3d-models/m9-army-bayonet-knife-b1d4e3823eb247a19dad7da85cece1f2) (modified) | [Maxim Lukyanov (Kakobychno)](https://sketchfab.com/Kakobychno) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+
+What we changed: [cosmetics/models](cosmetics/models/README.md). These three models stay under their own license, not under the one of Rekaclient.
+
+The other models and pictures of the cosmetics are drawn by the code of the `cosmetics` folder. One file there is not ours: `VanillaPlayer.cpp` contains the definition of the player from [bedrock-samples](https://github.com/Mojang/bedrock-samples), (c) Mojang AB, which Mojang publishes for the people who make packs. It stays subject to the [Minecraft EULA](https://www.minecraft.net/eula), not to the license of Rekaclient.
 
 ## Only in the source code
 
@@ -43,7 +52,6 @@ These came with the source code of Flarial Client. They are not part of `Rekacli
 - [Crow](https://github.com/CrowCpp/Crow), BSD 3-Clause
 - [doomgeneric](https://github.com/ozkl/doomgeneric), GNU GPL 2.0 or later: see [its notice](src/Client/Module/Modules/Doom/README.md)
 - [HTTPRequest](https://github.com/elnormous/HTTPRequest), public domain
-- [miniz](https://github.com/richgel999/miniz), MIT
 - [xorstr](https://github.com/JustasMasiulis/xorstr), Apache License 2.0
 
 ## License texts

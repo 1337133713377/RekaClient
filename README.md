@@ -26,7 +26,7 @@ Dans le menu, « Move the HUD » (ou la touche **L**) sert à déplacer les modu
 
 Ouvre la page **Cosmétiques** de Rekaclient, choisis ce que tu veux, puis clique sur **Jouer**. Il y en a plus de 130 :
 
-- **Couteaux** à la place des épées : karambit, papillon, baïonnette M9… avec 19 skins. Un point de couleur montre toujours en quoi est faite l'épée. Accroupis-toi pour inspecter le couteau.
+- **Couteaux** à la place des épées, avec 19 skins. Le **karambit**, le **papillon** et la **baïonnette M9** sont de vrais modèles 3D, chacun avec ses animations : sortie, inspection et coups. Accroupis-toi pour inspecter le couteau. Une pièce de couleur montre toujours en quoi est faite l'épée.
 - **Ailes** qui battent plus vite quand tu cours ou que tu planes, **objets qui tournent autour de la tête**, **chapeaux**, **capes**, **auras** et **compagnons**.
 - Un **écran titre** avec notre nom et un paysage de nuit. Il est activé au départ : tu peux le couper dans les réglages de Rekaclient.
 

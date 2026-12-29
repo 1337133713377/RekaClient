@@ -26,7 +26,7 @@ In the menu, "Move the HUD" (or the **L** key) lets you move the modules with th
 
 Open the **Cosmetics** page of Rekaclient, choose what you like, then click **Play**. There are more than 130 of them:
 
-- **Knives** instead of the swords: karambit, butterfly, M9 bayonet… with 19 skins. A colored dot always shows what the sword is made of. Sneak to inspect the knife.
+- **Knives** instead of the swords, with 19 skins. The **karambit**, the **butterfly** and the **M9 bayonet** are real 3D models, each with its animations: taking it out, looking at it and striking. Sneak to inspect the knife. A colored part always shows what the sword is made of.
 - **Wings** that beat faster when you run or glide, **objects that turn around your head**, **hats**, **capes**, **auras** and **companions**.
 - A **title screen** with our name and a night landscape. It is on by default: you can turn it off in the settings of Rekaclient.
 
