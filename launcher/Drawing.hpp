@@ -46,7 +46,7 @@ namespace Drawing {
         bool chosen;
     };
 
-    enum class Icon { None, Home, Hanger, Gear, Folder, Code, Dice, Cross, Play };
+    enum class Icon { None, Home, Hanger, Gear, Folder, Code, Dice, Cross, Play, Download };
 
     struct Fonts {
         HFONT title, heading, button, text, details;
@@ -63,6 +63,8 @@ namespace Drawing {
     void navigation(const Canvas& canvas, Icon icon, const ButtonState& state, int dpi);
     void playButton(const Canvas& canvas, const wchar_t* label, HFONT font, const ButtonState& state, int dpi);
     void button(const Canvas& canvas, Icon icon, const wchar_t* label, HFONT font, const ButtonState& state, int dpi);
+    /// The progress goes from 0 to 1, and fills the button.
+    void updateButton(const Canvas& canvas, const wchar_t* label, float progress, HFONT font, const ButtonState& state, int dpi);
     void category(const Canvas& canvas, const wchar_t* label, bool isUsed, HFONT font, const ButtonState& state, int dpi);
     void card(const Canvas& canvas, const Cosmetics::Image* image, const wchar_t* label, const wchar_t* above, const Fonts& fonts, const ButtonState& state, int dpi);
     void option(const Canvas& canvas, const wchar_t* title, const wchar_t* details, const Fonts& fonts, bool hasSwitch, const ButtonState& state, int dpi);

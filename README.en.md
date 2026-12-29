@@ -14,6 +14,8 @@
 
 In the menu, "Move the HUD" (or the **L** key) lets you move the modules with the mouse. The wheel changes their size, a right click opens their settings.
 
+**Updates:** when a newer version is published, an **Update** button appears under "Play". Nothing is installed without you, and your settings are kept. This button does not exist before 1.2.0: download the new version by hand one last time.
+
 **Does Windows show a warning?** That is expected: the program is not signed, because signatures cost money. Some antivirus programs are also wary of clients, since they load into a running game. The code is public: you can read it and [build it yourself](#build).
 
 **To remove it**, delete `Rekaclient.exe` and the folder `%LOCALAPPDATA%\Rekaclient`. In the game, also delete the "Rekaclient" packs (**Settings → Storage → Resource Packs**).
@@ -65,7 +67,7 @@ If a game update changes too much, Rekaclient notices it and only keeps the basi
 
 ## Privacy
 
-No account, no ads, no statistics. Crash reports stay in `%LOCALAPPDATA%\Rekaclient\logs`. The client only uses the Internet for the modules of The Hive (`api.playhive.com`), which only exist on older versions of the game. A Lua script can use it too.
+No account, no ads, no statistics. Crash reports stay in `%LOCALAPPDATA%\Rekaclient\logs`. When it opens, the launcher asks GitHub whether there is a newer version. GitHub sees your IP address, like any website, and nothing else is sent. You can turn this off in its settings. In the game, the client only uses the Internet for the modules of The Hive (`api.playhive.com`), which only exist on older versions of the game. A Lua script can use it too.
 
 ## Build
 
@@ -78,6 +80,15 @@ cd RekaClient
 ```
 
 The result is `build\Rekaclient.exe`. The first build takes about 3 minutes on a recent PC, longer on an older one: the libraries are downloaded from GitHub.
+
+### Publish a version
+
+The **Update** button of the players reads the [releases](../../releases). It offers a version as soon as:
+
+- its tag is a larger number, such as `v1.2.0`, the same as in `CMakeLists.txt`;
+- it has a file called exactly `Rekaclient.exe`.
+
+A release without this file is not offered to anybody. To withdraw a bad version, delete its `Rekaclient.exe`.
 
 ## License
 

@@ -14,6 +14,8 @@
 
 Dans le menu, « Move the HUD » (ou la touche **L**) sert à déplacer les modules à la souris. La molette change leur taille, le clic droit ouvre leurs réglages.
 
+**Mises à jour :** quand une version plus récente est publiée, un bouton **Mettre à jour** apparaît sous « Jouer ». Rien ne s'installe sans toi, et tes réglages sont gardés. Avant la 1.2.0, ce bouton n'existe pas : télécharge la nouvelle version à la main une dernière fois.
+
 **Windows affiche un avertissement ?** C'est normal : le programme n'est pas signé, car une signature est payante. Certains antivirus se méfient aussi des clients, parce qu'ils se chargent dans un jeu en cours. Le code est public : tu peux le lire et [le compiler toi-même](#compiler).
 
 **Pour l'enlever**, supprime `Rekaclient.exe` et le dossier `%LOCALAPPDATA%\Rekaclient`. Dans le jeu, supprime aussi les packs « Rekaclient » (**Paramètres → Stockage → Packs de ressources**).
@@ -65,7 +67,7 @@ Si une mise à jour du jeu change trop de choses, Rekaclient le voit et ne garde
 
 ## Vie privée
 
-Pas de compte, pas de publicité, pas de statistiques. Les rapports de plantage restent dans `%LOCALAPPDATA%\Rekaclient\logs`. Le client ne va sur Internet que pour les modules de The Hive (`api.playhive.com`), qui n'existent que sur les anciennes versions du jeu. Un script Lua peut aussi le faire.
+Pas de compte, pas de publicité, pas de statistiques. Les rapports de plantage restent dans `%LOCALAPPDATA%\Rekaclient\logs`. À l'ouverture, le lanceur demande à GitHub s'il existe une version plus récente. GitHub voit ton adresse IP, comme pour n'importe quel site, et rien d'autre n'est envoyé. Tu peux le couper dans ses réglages. Dans le jeu, le client ne va sur Internet que pour les modules de The Hive (`api.playhive.com`), qui n'existent que sur les anciennes versions du jeu. Un script Lua peut aussi le faire.
 
 ## Compiler
 
@@ -78,6 +80,15 @@ cd RekaClient
 ```
 
 Le résultat est `build\Rekaclient.exe`. La première fois, compte environ 3 minutes sur un PC récent, davantage sur un ancien : les bibliothèques sont téléchargées depuis GitHub.
+
+### Publier une version
+
+Le bouton **Mettre à jour** des joueurs lit les [versions publiées](../../releases). Il propose une version dès qu'elle remplit ces conditions :
+
+- son étiquette est un numéro plus grand, comme `v1.2.0`, le même que dans `CMakeLists.txt` ;
+- elle contient un fichier appelé exactement `Rekaclient.exe`.
+
+Une version sans ce fichier n'est proposée à personne. Pour retirer une version ratée, supprime son `Rekaclient.exe`.
 
 ## Licence
 
