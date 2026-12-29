@@ -1,6 +1,8 @@
 #include "Worn.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace Cosmetics {
     namespace {

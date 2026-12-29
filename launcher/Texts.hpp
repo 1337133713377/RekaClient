@@ -24,9 +24,32 @@ struct Texts {
     const wchar_t* lightNeverStarted;
     const wchar_t* lightFailed;
 
+    const wchar_t* home;
+    const wchar_t* cosmetics;
+    const wchar_t* settings;
+
+    const wchar_t* nothing;         ///< Shown for a kind of cosmetics that the player does not use
+    const wchar_t* swordColor;      ///< The knife skin that nobody chose
+    const wchar_t* random;
+    const wchar_t* removeAll;
+    const wchar_t* dragToTurn;
+    const wchar_t* restartGame;
+    const wchar_t* cosmeticsFailed;
+
+    const wchar_t* everyoneTitle;
+    const wchar_t* everyoneDetails;
+    const wchar_t* inspectTitle;
+    const wchar_t* inspectDetails;
+    const wchar_t* titleScreenTitle;
+    const wchar_t* titleScreenDetails;
+
     const wchar_t* folder;
+    const wchar_t* folderDetails;
     const wchar_t* source;
+    const wchar_t* sourceDetails;
     const wchar_t* notice;
+
+    bool isFrench;
 
     static const Texts& get();
 };

@@ -2,13 +2,13 @@
 
 #include <windows.h>
 
+#include <cosmetics/Image.hpp>
+
 /// The look of the launcher.
 namespace Drawing {
     constexpr COLORREF background = RGB(15, 14, 18);
     constexpr COLORREF text = RGB(255, 255, 255);
-    constexpr COLORREF faintText = RGB(150, 142, 166);
-
-    HBRUSH backgroundBrush();
+    constexpr COLORREF faintText = RGB(160, 152, 178);
 
     /// Must exist for as long as something is drawn.
     class Library {
@@ -22,19 +22,18 @@ namespace Drawing {
         ULONG_PTR token = 0;
     };
 
-    /// A picture of the whole window, shown in one go when it is destroyed: this way nothing blinks.
-    class Buffer {
+    /// A picture in memory. What is drawn there is shown in one go: this way nothing blinks.
+    class Canvas {
     public:
-        Buffer(HDC target, HWND window);
-        ~Buffer();
-        Buffer(const Buffer&) = delete;
-        Buffer& operator=(const Buffer&) = delete;
+        Canvas(HDC like, int width, int height);
+        ~Canvas();
+        Canvas(const Canvas&) = delete;
+        Canvas& operator=(const Canvas&) = delete;
 
         HDC dc = nullptr;
         RECT area{};
 
     private:
-        HDC target;
         HBITMAP picture = nullptr;
         HGDIOBJ previous = nullptr;
     };
@@ -44,11 +43,28 @@ namespace Drawing {
         bool pressed;
         bool disabled;
         bool focused; ///< And the player uses the keyboard
+        bool chosen;
     };
 
-    void header(const Buffer& buffer, int dpi);
-    void button(const Buffer& buffer, const wchar_t* label, HFONT font, const ButtonState& state, int radius);
-    void link(const Buffer& buffer, const wchar_t* label, HFONT font, const ButtonState& state);
-    void option(const Buffer& buffer, const wchar_t* title, const wchar_t* details, HFONT titleFont, HFONT detailsFont,
-                bool checked, const ButtonState& state, int dpi);
+    enum class Icon { None, Home, Hanger, Gear, Folder, Code, Dice, Cross, Play };
+
+    struct Fonts {
+        HFONT title, heading, button, text, small;
+    };
+
+    /// Everything below draws on the whole area of the canvas, unless a place is given. The sizes are the ones of a screen at 100 %.
+    void fill(const Canvas& canvas, const RECT& area, COLORREF color, int opacity = 255, float radius = 0);
+    void fade(const Canvas& canvas, const RECT& area, COLORREF color, int opacityAtTop, int opacityAtBottom);
+    /// Keeps the proportions, in the middle of the area. Smooth, or with square pixels.
+    void picture(const Canvas& canvas, const RECT& area, const Cosmetics::Image& image, bool isPixelArt = false);
+    void write(const Canvas& canvas, const wchar_t* text, RECT area, HFONT font, COLORREF color, UINT format);
+
+    void logo(const Canvas& canvas, float x, float y, float size);
+    void navigation(const Canvas& canvas, Icon icon, const ButtonState& state, int dpi);
+    void playButton(const Canvas& canvas, const wchar_t* label, HFONT font, const ButtonState& state, int dpi);
+    void button(const Canvas& canvas, Icon icon, const wchar_t* label, HFONT font, const ButtonState& state, int dpi);
+    void category(const Canvas& canvas, const wchar_t* label, bool isUsed, HFONT font, const ButtonState& state, int dpi);
+    void card(const Canvas& canvas, const Cosmetics::Image* image, const wchar_t* label, const wchar_t* above, const Fonts& fonts, const ButtonState& state, int dpi);
+    void option(const Canvas& canvas, const wchar_t* title, const wchar_t* details, const Fonts& fonts, bool hasSwitch, const ButtonState& state, int dpi);
+    void scrollBar(const Canvas& canvas, const RECT& track, const RECT& thumb, bool isHeld);
 }

@@ -138,7 +138,7 @@ namespace Cosmetics {
 
     Image Preview::player(const Selection& selection, const int width, const int height, const float yaw, const float time) {
         Preview preview(width, height);
-        preview.look({0, 19, 0}, yaw, 8, static_cast<float>(std::min(height, width * 5 / 4)) / 52);
+        preview.look({0, 19, 0}, yaw, 8, static_cast<float>(std::min(height, width * 5 / 4)) / 58);
         preview.draw(mannequin());
         for (const Slot slot : {Slot::Wings, Slot::Orbit, Slot::Hat, Slot::Cape, Slot::Aura, Slot::Companion})
             if (const Item* item = selection.get(slot)) preview.draw(cachedModel(*item), time);

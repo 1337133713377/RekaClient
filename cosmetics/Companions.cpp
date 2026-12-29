@@ -1,5 +1,7 @@
 #include "Worn.hpp"
 
+#include <utility>
+
 namespace Cosmetics {
     namespace {
         constexpr Vec3 place{14, 28, 5}; // Next to the left shoulder

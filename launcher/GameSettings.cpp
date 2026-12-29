@@ -33,27 +33,6 @@ namespace {
 
     std::filesystem::path savedValues() { return Files::dataFolder() / L"game-settings.txt"; }
 
-    /// The game keeps one file per account: the last one written is the one of the player.
-    std::filesystem::path findOptions() {
-        const std::filesystem::path tail = L"games/com.mojang/minecraftpe/options.txt";
-        std::vector<std::filesystem::path> candidates{
-            Files::localAppData() / L"Packages/Microsoft.MinecraftUWP_8wekyb3d8bbwe/LocalState" / tail};
-
-        std::error_code error;
-        for (const auto& user : std::filesystem::directory_iterator(Files::roamingAppData() / L"Minecraft Bedrock/Users", error))
-            candidates.push_back(user.path() / tail);
-
-        std::filesystem::path newest;
-        std::filesystem::file_time_type newestTime = std::filesystem::file_time_type::min();
-        for (const auto& candidate : candidates) {
-            const auto time = std::filesystem::last_write_time(candidate, error);
-            if (error || time <= newestTime) continue;
-            newest = candidate;
-            newestTime = time;
-        }
-        return newest;
-    }
-
     /// Splits "name:value". The value of some settings contains the separator, so only the first one counts.
     bool parse(std::string_view line, std::string_view& name, std::string_view& value) {
         if (line.ends_with('\r')) line.remove_suffix(1);
@@ -110,7 +89,7 @@ namespace {
         using enum GameSettings::Result;
         if (Game::getState() != Game::State::Closed) return GameOpen;
 
-        const std::filesystem::path options = findOptions();
+        const std::filesystem::path options = GameSettings::findOptions();
         if (options.empty()) return NeverStarted;
         try {
             change(options);
@@ -119,6 +98,27 @@ namespace {
             return Failed;
         }
     }
+}
+
+/// The game keeps one file per account: the last one written is the one of the player.
+std::filesystem::path GameSettings::findOptions() {
+    const std::filesystem::path tail = L"games/com.mojang/minecraftpe/options.txt";
+    std::vector<std::filesystem::path> candidates{
+        Files::localAppData() / L"Packages/Microsoft.MinecraftUWP_8wekyb3d8bbwe/LocalState" / tail};
+
+    std::error_code error;
+    for (const auto& user : std::filesystem::directory_iterator(Files::roamingAppData() / L"Minecraft Bedrock/Users", error))
+        candidates.push_back(user.path() / tail);
+
+    std::filesystem::path newest;
+    std::filesystem::file_time_type newestTime = std::filesystem::file_time_type::min();
+    for (const auto& candidate : candidates) {
+        const auto time = std::filesystem::last_write_time(candidate, error);
+        if (error || time <= newestTime) continue;
+        newest = candidate;
+        newestTime = time;
+    }
+    return newest;
 }
 
 bool GameSettings::areLight() {

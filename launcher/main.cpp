@@ -1,61 +1,147 @@
 // Rekaclient is a modified version of Flarial Client (https://github.com/flarialmc/dll-oss).
 // Both are free software under the GNU Affero General Public License v3.0, see the LICENSE file.
 
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <exception>
+#include <map>
+#include <memory>
 #include <optional>
+#include <random>
 #include <string>
 #include <thread>
+#include <tuple>
 
 #include <windows.h>
 #include <commctrl.h>
 #include <dwmapi.h>
 #include <shellapi.h>
+#include <windowsx.h>
+
+#include <cosmetics/Preview.hpp>
+#include <cosmetics/Scenery.hpp>
 
 #include "Drawing.hpp"
 #include "Files.hpp"
 #include "Game.hpp"
 #include "GameSettings.hpp"
 #include "Texts.hpp"
+#include "Wardrobe.hpp"
 #include "resource.h"
 
 using namespace std::chrono_literals;
 using Clock = std::chrono::steady_clock;
+using Cosmetics::Image;
+using Cosmetics::Item;
+using Cosmetics::Preview;
+using Cosmetics::Slot;
 
 namespace {
     constexpr const wchar_t* windowClass = L"RekaclientLauncher";
-    constexpr UINT messageLoaded = WM_APP + 1; ///< The client has been loaded, or not (wParam)
+    constexpr const wchar_t* gridClass = L"RekaclientGrid";
+    constexpr UINT messageLoaded = WM_APP + 1;   ///< The client has been loaded, or not (wParam)
+    constexpr UINT messagePrepared = WM_APP + 2; ///< The cosmetics are in the game, or not (wParam): it can start
     constexpr UINT_PTR refreshTimer = 1;
+    constexpr UINT_PTR previewTimer = 2;
     constexpr const wchar_t* sourceUrl = L"" CLIENT_SOURCE_URL; // From CMakeLists.txt
 
-    constexpr int windowWidth = 440; // In pixels at 100 %, like every size below
-    constexpr int windowHeight = 486;
+    // In pixels at 100 %, like every size below
+    constexpr int windowWidth = 960;
+    constexpr int windowHeight = 600;
+    constexpr int sideWidth = 76;
 
-    enum Control { PlayButton = 100, LightBox, FolderLink, SourceLink, StatusLabel, NoticeLabel };
+    enum class Page { Home, Cosmetics, Settings };
+
+    enum Control {
+        PlayButton = 100, StatusLabel, NoticeLabel,
+        NavigationHome, NavigationCosmetics, NavigationSettings,
+        PreviewBox, HintLabel, Grid, RandomButton, ClearButton, EveryoneBox, InspectBox,
+        LightBox, TitleScreenBox, FolderLink, SourceLink,
+        FirstOutfit = 200,  ///< The four cards of the first page
+        FirstCategory = 220,
+        FirstCard = 1000    ///< "None", then the cosmetics of the category
+    };
+
+    /// The kinds that the first page shows.
+    constexpr std::array outfitSlots{Slot::Knife, Slot::Wings, Slot::Orbit, Slot::Hat};
+
+    struct Place {
+        Control id;
+        Page page;
+        int x, y, width, height;
+    };
+    constexpr std::array places{
+        Place{StatusLabel, Page::Home, 218, 226, 600, 26}, Place{PlayButton, Page::Home, 368, 262, 300, 64},
+        Place{NoticeLabel, Page::Home, 96, 572, 844, 20},
+        Place{PreviewBox, Page::Cosmetics, 676, 24, 260, 390}, Place{HintLabel, Page::Cosmetics, 676, 418, 260, 34},
+        Place{Grid, Page::Cosmetics, 268, 84, 392, 492}, Place{RandomButton, Page::Cosmetics, 96, 492, 156, 38},
+        Place{ClearButton, Page::Cosmetics, 96, 538, 156, 38}, Place{EveryoneBox, Page::Cosmetics, 676, 456, 260, 56},
+        Place{InspectBox, Page::Cosmetics, 676, 520, 260, 56},
+        Place{LightBox, Page::Settings, 100, 90, 560, 70}, Place{TitleScreenBox, Page::Settings, 100, 170, 560, 70},
+        Place{FolderLink, Page::Settings, 100, 250, 560, 70}, Place{SourceLink, Page::Settings, 100, 330, 560, 70},
+    };
 
     const Texts& texts = Texts::get();
 
     HWND window = nullptr;
+    HWND grid = nullptr;
     int dpi = USER_DEFAULT_SCREEN_DPI;
-    HFONT buttonFont = nullptr, textFont = nullptr, smallFont = nullptr;
+    Drawing::Fonts fonts{};
+    std::unique_ptr<Drawing::Canvas> backdrop; ///< What is behind the controls of the page
+
+    // ---- What the player sees
+
+    Page page = Page::Home;
+    Cosmetics::Selection selection;
+    Slot category = Slot::Knife;
+    int gridScroll = 0;
+    int gridContent = 0;                  ///< Height of all the cards
+    std::optional<int> gridGrab;          ///< The scroll bar is held there
+    float previewYaw = -28;
+    std::optional<POINT> previewGrab;     ///< The preview is being turned
+    std::wstring hint;                    ///< Shown under the preview for a few seconds
+    Clock::time_point hintEnd;
+
+    // ---- What the game does
 
     std::optional<Clock::time_point> askedToStart; ///< The player pressed the button, and the game is not ready yet
     std::optional<Clock::time_point> readySince;
-    std::jthread loader;
-    std::atomic<bool> loading{false};
+    std::jthread worker;
+    bool preparing = false;
+    bool loading = false;
     const wchar_t* problem = nullptr;        ///< Shown until something changes
+    Game::State gameState = Game::State::Closed;
     Game::State problemState{};
     const wchar_t* lightMessage = nullptr;   ///< Why the last change of the settings was refused
     Clock::time_point lightMessageEnd;
 
     int scaled(const int size) { return MulDiv(size, dpi, USER_DEFAULT_SCREEN_DPI); }
-    HWND control(const Control id) { return GetDlgItem(window, id); }
+    RECT scaledRect(const int x, const int y, const int width, const int height) { return {scaled(x), scaled(y), scaled(x + width), scaled(y + height)}; }
+    HWND control(const int id) { return GetDlgItem(window, id); }
+    void redraw(const int id) { InvalidateRect(control(id), nullptr, FALSE); }
+
+    std::wstring toWide(const std::string_view text) {
+        std::wstring wide(MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0), L'\0');
+        MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), wide.data(), static_cast<int>(wide.size()));
+        return wide;
+    }
+    std::wstring nameOf(const Cosmetics::Text& name) { return toWide(name.in(texts.isFrench)); }
+
+    /// What is written on the card of the thing that the player has, or does not have.
+    std::wstring nameOf(const Slot slot, const Item* item) {
+        if (item) return nameOf(item->name);
+        return slot == Slot::Finish ? texts.swordColor : texts.nothing;
+    }
 
     void setText(const HWND target, const std::wstring& text) {
         std::wstring current(GetWindowTextLengthW(target) + 1, L'\0');
         current.resize(GetWindowTextW(target, current.data(), static_cast<int>(current.size())));
-        if (current != text) SetWindowTextW(target, text.c_str()); // Otherwise it would blink at each refresh
+        if (current == text) return; // Otherwise it would blink at each refresh
+        SetWindowTextW(target, text.c_str());
+        InvalidateRect(target, nullptr, FALSE);
     }
 
     void writeError(const std::wstring& error) {
@@ -70,14 +156,15 @@ namespace {
         }
     }
 
+    // ---- The game
+
     /// In a thread of its own, because the game may take a few seconds to answer.
     void loadClient() {
         std::optional<std::wstring> error;
         try {
             error = Game::inject(Files::extractClient());
         } catch (const std::exception& e) {
-            const std::string text = e.what();
-            error = std::wstring(text.begin(), text.end());
+            error = toWide(e.what());
         }
         if (error) writeError(*error);
         PostMessageW(window, messageLoaded, !error.has_value(), 0);
@@ -87,7 +174,19 @@ namespace {
         askedToStart.reset();
         problem = nullptr;
         loading = true;
-        loader = std::jthread(&loadClient);
+        worker = std::jthread(&loadClient);
+    }
+
+    /// The pictures of the packs take a moment to draw.
+    void prepareCosmetics(const Cosmetics::Selection wanted) {
+        bool isDone = true;
+        try {
+            Wardrobe::giveToGame(wanted);
+        } catch (const std::exception& e) {
+            writeError(toWide(e.what()));
+            isDone = false;
+        }
+        PostMessageW(window, messagePrepared, isDone, 0);
     }
 
     void showProblem(const wchar_t* text, const Game::State state) {
@@ -96,8 +195,13 @@ namespace {
         problemState = state;
     }
 
+    void showHint(const std::wstring& text) {
+        hint = text;
+        hintEnd = Clock::now() + 6s;
+    }
+
     void refresh() {
-        const Game::State state = Game::getState();
+        const Game::State state = gameState = Game::getState();
         const auto now = Clock::now();
 
         // The game opens its window a little before it is able to answer
@@ -105,7 +209,7 @@ namespace {
         else if (!readySince) readySince = now;
 
         if (problem && state != problemState) problem = nullptr;
-        if (askedToStart) {
+        if (askedToStart && !preparing) {
             if (state == Game::State::Ready && now - *readySince > 2s) startLoading();
             else if (state == Game::State::Closed && now - *askedToStart > 60s) showProblem(texts.cannotStart, state);
             else if (state != Game::State::Closed && state != Game::State::Starting && state != Game::State::Ready) askedToStart.reset();
@@ -135,20 +239,36 @@ namespace {
 
         setText(control(StatusLabel), status);
         setText(control(PlayButton), action);
-        EnableWindow(control(PlayButton), canAct);
+        if ((IsWindowEnabled(control(PlayButton)) != FALSE) != canAct) {
+            EnableWindow(control(PlayButton), canAct);
+            redraw(PlayButton);
+        }
 
+        if (now > hintEnd) hint = texts.dragToTurn;
+        setText(control(HintLabel), hint);
         if (lightMessage && now > lightMessageEnd) {
             lightMessage = nullptr;
-            InvalidateRect(control(LightBox), nullptr, FALSE);
+            redraw(LightBox);
         }
     }
 
     void play() {
-        const Game::State state = Game::getState();
         problem = nullptr;
         askedToStart = Clock::now(); // The client is loaded by refresh(), once the game is ready
-        if (state == Game::State::Closed && !Game::start()) showProblem(texts.cannotStart, state);
+        if (Game::getState() == Game::State::Closed) {
+            preparing = true;
+            worker = std::jthread(&prepareCosmetics, selection);
+        }
         refresh();
+    }
+
+    void startGame(const bool hasCosmetics) {
+        preparing = false;
+        askedToStart = Clock::now();
+        if (!Game::start()) showProblem(texts.cannotStart, Game::getState());
+        else if (!hasCosmetics) showHint(texts.cosmeticsFailed);
+        refresh();
+        if (!hasCosmetics && !problem) setText(control(StatusLabel), texts.cosmeticsFailed);
     }
 
     void toggleLightSettings() {
@@ -162,7 +282,7 @@ namespace {
                                                 : texts.lightFailed;
         lightMessageEnd = Clock::now() + 6s;
         SendMessageW(control(LightBox), BM_SETCHECK, GameSettings::areLight() ? BST_CHECKED : BST_UNCHECKED, 0);
-        InvalidateRect(control(LightBox), nullptr, FALSE);
+        redraw(LightBox);
     }
 
     void openFolder() {
@@ -172,73 +292,404 @@ namespace {
         ShellExecuteW(window, L"open", folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     }
 
+    // ---- Pictures
+
+    /// The small picture of a cosmetic. A knife has its skin, and a skin is shown on the knife.
+    const Image& thumbnail(const Slot slot, const Item& item, const int size) {
+        static std::map<std::tuple<const Item*, const Item*, int>, Image> known;
+        const Item* other = slot == Slot::Knife ? selection.get(Slot::Finish) : slot == Slot::Finish ? selection.get(Slot::Knife) : nullptr;
+        const auto [place, isNew] = known.try_emplace({&item, other, size});
+        if (isNew) place->second = Preview::item(slot, item, selection, size, slot == Slot::Wings || slot == Slot::Cape ? 160.f : -30.f);
+        return place->second;
+    }
+
+    float animationTime() {
+        static const auto start = Clock::now();
+        return std::chrono::duration<float>(Clock::now() - start).count();
+    }
+
+    void drawPreview(const Drawing::Canvas& canvas) {
+        Drawing::fill(canvas, canvas.area, RGB(23, 21, 30), 255, static_cast<float>(scaled(12)));
+        RECT area = canvas.area;
+        const int margin = scaled(8);
+        if (category == Slot::Knife || category == Slot::Finish) {
+            // As the player sees it in the game
+            const RECT view{margin, margin, area.right - margin, margin + (area.right - 2 * margin) * 5 / 8};
+            const int width = view.right - view.left, height = view.bottom - view.top;
+            static Image scenery;
+            if (scenery.width != width / 2) scenery = Cosmetics::landscape(width / 2, height / 2 + 1, -40, 0.52f);
+            Drawing::picture(canvas, view, scenery, true);
+            Drawing::picture(canvas, view, Preview::firstPerson(selection, width, height, animationTime()));
+            const int middleX = (view.left + view.right) / 2, middleY = (view.top + view.bottom) / 2, arm = scaled(5), half = std::max(1, scaled(1));
+            Drawing::fill(canvas, {middleX - arm, middleY - half, middleX + arm, middleY + half}, RGB(255, 255, 255), 210);
+            Drawing::fill(canvas, {middleX - half, middleY - arm, middleX + half, middleY + arm}, RGB(255, 255, 255), 210);
+            area.top = view.bottom;
+        }
+        Drawing::picture(canvas, area, Preview::player(selection, area.right, area.bottom - area.top, previewYaw, animationTime()));
+    }
+
+    /// What does not move: the bar on the side and the titles.
+    void drawBackdrop() {
+        const HDC screen = GetDC(window);
+        backdrop = std::make_unique<Drawing::Canvas>(screen, scaled(windowWidth), scaled(windowHeight));
+        ReleaseDC(window, screen);
+        const Drawing::Canvas& canvas = *backdrop;
+        Drawing::fill(canvas, canvas.area, Drawing::background);
+
+        if (page == Page::Home) {
+            const RECT area{scaled(sideWidth), 0, canvas.area.right, canvas.area.bottom};
+            static Image scenery;
+            const int width = (area.right - area.left) / 2 + 1, height = area.bottom / 2 + 1;
+            if (scenery.width != width) scenery = Cosmetics::landscape(width, height, -17, 0.68f);
+            Drawing::picture(canvas, {area.left, 0, area.left + 2 * width, 2 * height}, scenery, true);
+            Drawing::fade(canvas, area, Drawing::background, 40, 225);
+
+            static const Image name = Cosmetics::title();
+            Drawing::picture(canvas, scaledRect(258, 118, 520, 92), name);
+            Drawing::write(canvas, L"Minecraft Bedrock  •  Rekaclient " CLIENT_VERSION, scaledRect(sideWidth, 334, windowWidth - sideWidth, 22), fonts.small, Drawing::faintText, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+        } else {
+            const wchar_t* title = page == Page::Cosmetics ? texts.cosmetics : texts.settings;
+            Drawing::write(canvas, title, scaledRect(100, 24, 500, 44), fonts.title, Drawing::text, DT_SINGLELINE | DT_VCENTER);
+        }
+
+        Drawing::fill(canvas, scaledRect(0, 0, sideWidth, windowHeight), RGB(18, 16, 23));
+        Drawing::logo(canvas, static_cast<float>(scaled(16)), static_cast<float>(scaled(18)), static_cast<float>(scaled(44)));
+    }
+
+    // ---- The cards of the cosmetics
+
+    int cardCount() { return static_cast<int>(info(category).items.size()) + 1; }
+    const Item* cardItem(const int index) { return index == 0 ? nullptr : &info(category).items[static_cast<size_t>(index) - 1]; }
+
+    constexpr int cardWidth = 120, cardHeight = 118, cardGap = 9, cardColumns = 3;
+
+    RECT scrollTrack() {
+        RECT area;
+        GetClientRect(grid, &area);
+        return {area.right - scaled(6), 0, area.right, area.bottom};
+    }
+    int scrollLimit() { return std::max(0, gridContent - static_cast<int>(scrollTrack().bottom)); }
+    RECT scrollThumb() {
+        RECT thumb = scrollTrack();
+        const int room = thumb.bottom;
+        const int size = std::max(scaled(30), room * room / std::max(gridContent, 1));
+        thumb.top = scrollLimit() > 0 ? (room - size) * gridScroll / scrollLimit() : 0;
+        thumb.bottom = thumb.top + size;
+        return thumb;
+    }
+
+    void placeCards() {
+        gridScroll = std::clamp(gridScroll, 0, scrollLimit());
+        HDWP moves = BeginDeferWindowPos(cardCount());
+        for (int i = 0; i < cardCount() && moves; i++) {
+            const int x = i % cardColumns * (cardWidth + cardGap), y = i / cardColumns * (cardHeight + cardGap);
+            moves = DeferWindowPos(moves, GetDlgItem(grid, FirstCard + i), nullptr, scaled(x), scaled(y) - gridScroll, scaled(cardWidth), scaled(cardHeight), SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+        if (moves) EndDeferWindowPos(moves);
+        InvalidateRect(grid, nullptr, FALSE);
+    }
+
+    void scrollTo(const int position) {
+        const int wanted = std::clamp(position, 0, scrollLimit());
+        if (wanted == gridScroll) return;
+        gridScroll = wanted;
+        placeCards();
+        UpdateWindow(grid);
+    }
+
+    void createCards() {
+        SendMessageW(grid, WM_SETREDRAW, FALSE, 0);
+        while (const HWND card = GetWindow(grid, GW_CHILD)) DestroyWindow(card);
+        for (int i = 0; i < cardCount(); i++) {
+            CreateWindowExW(0, L"BUTTON", nameOf(category, cardItem(i)).c_str(), WS_CHILD | WS_VISIBLE | (i == 0 ? WS_GROUP | WS_TABSTOP : 0) | BS_PUSHBUTTON | BS_NOTIFY, 0, 0, 0, 0, grid,
+                            reinterpret_cast<HMENU>(static_cast<INT_PTR>(FirstCard + i)), GetModuleHandleW(nullptr), nullptr);
+        }
+        gridScroll = 0;
+        const int rows = (cardCount() + cardColumns - 1) / cardColumns;
+        gridContent = scaled(rows * (cardHeight + cardGap) - cardGap);
+        placeCards();
+        SendMessageW(grid, WM_SETREDRAW, TRUE, 0);
+        RedrawWindow(grid, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
+    }
+
+    /// Called after each change of what the player wears.
+    void saveSelection() {
+        try {
+            Wardrobe::save(selection);
+        } catch (const std::exception& e) {
+            writeError(toWide(e.what()));
+            showHint(texts.cosmeticsFailed);
+            return;
+        }
+        if (gameState != Game::State::Closed) showHint(texts.restartGame);
+        RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
+        refresh();
+    }
+
+    void chooseRandomly() {
+        static std::mt19937 generator(std::random_device{}());
+        for (size_t slot = 0; slot < Cosmetics::slotCount; slot++) {
+            const auto& items = Cosmetics::allSlots()[slot].items;
+            selection.set(static_cast<Slot>(slot), &items[std::uniform_int_distribution<size_t>(0, items.size() - 1)(generator)]);
+        }
+        saveSelection();
+    }
+
+    void removeAll() {
+        for (size_t slot = 0; slot < Cosmetics::slotCount; slot++) selection.set(static_cast<Slot>(slot), nullptr);
+        saveSelection();
+    }
+
+    // ---- The window
+
+    void showPage(const Page wanted) {
+        page = wanted;
+        drawBackdrop();
+        const auto show = [](const int id, const bool isVisible) { ShowWindow(control(id), isVisible ? SW_SHOWNA : SW_HIDE); };
+        for (const Place& place : places) show(place.id, place.page == page && (place.id != SourceLink || *sourceUrl));
+        for (size_t i = 0; i < outfitSlots.size(); i++) show(FirstOutfit + static_cast<int>(i), page == Page::Home);
+        for (size_t i = 0; i < Cosmetics::slotCount; i++) show(FirstCategory + static_cast<int>(i), page == Page::Cosmetics);
+        if (page == Page::Cosmetics) SetTimer(window, previewTimer, 40, nullptr);
+        else KillTimer(window, previewTimer);
+        RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
+    }
+
+    void showCategory(const Slot slot) {
+        category = slot;
+        previewYaw = slot == Slot::Wings || slot == Slot::Cape ? 155.f : -28.f;
+        createCards();
+        if (page != Page::Cosmetics) showPage(Page::Cosmetics);
+        for (size_t i = 0; i < Cosmetics::slotCount; i++) redraw(FirstCategory + static_cast<int>(i));
+        redraw(PreviewBox);
+    }
+
+    /// Copies what is behind a control, so that it seems transparent.
+    void startFromBackdrop(const Drawing::Canvas& canvas, const HWND target) {
+        POINT corner{};
+        MapWindowPoints(target, window, &corner, 1);
+        BitBlt(canvas.dc, 0, 0, canvas.area.right, canvas.area.bottom, backdrop->dc, corner.x, corner.y, SRCCOPY);
+    }
+
+    void drawButton(const Drawing::Canvas& canvas, const int id, const wchar_t* text, Drawing::ButtonState state) {
+        using Drawing::Icon;
+        switch (id) {
+            case PlayButton: return Drawing::playButton(canvas, text, fonts.button, state, dpi);
+            case NavigationHome: state.chosen = page == Page::Home; return Drawing::navigation(canvas, Icon::Home, state, dpi);
+            case NavigationCosmetics: state.chosen = page == Page::Cosmetics; return Drawing::navigation(canvas, Icon::Hanger, state, dpi);
+            case NavigationSettings: state.chosen = page == Page::Settings; return Drawing::navigation(canvas, Icon::Gear, state, dpi);
+            case RandomButton: return Drawing::button(canvas, Icon::Dice, text, fonts.text, state, dpi);
+            case ClearButton: return Drawing::button(canvas, Icon::Cross, text, fonts.text, state, dpi);
+            case LightBox: return Drawing::option(canvas, text, lightMessage ? lightMessage : state.chosen ? texts.lightOn : texts.lightOff, fonts, true, state, dpi);
+            case EveryoneBox: return Drawing::option(canvas, text, texts.everyoneDetails, fonts, true, state, dpi);
+            case InspectBox: return Drawing::option(canvas, text, texts.inspectDetails, fonts, true, state, dpi);
+            case TitleScreenBox: return Drawing::option(canvas, text, texts.titleScreenDetails, fonts, true, state, dpi);
+            case FolderLink: return Drawing::option(canvas, text, texts.folderDetails, fonts, false, state, dpi);
+            case SourceLink: return Drawing::option(canvas, text, texts.sourceDetails, fonts, false, state, dpi);
+            default: break;
+        }
+        if (id >= FirstCard) {
+            const Item* item = cardItem(id - FirstCard);
+            state.chosen = selection.get(category) == item;
+            Drawing::card(canvas, item ? &thumbnail(category, *item, scaled(84)) : nullptr, text, nullptr, fonts, state, dpi);
+        } else if (id >= FirstCategory) {
+            const Slot slot = static_cast<Slot>(id - FirstCategory);
+            state.chosen = slot == category;
+            Drawing::category(canvas, text, selection.get(slot) != nullptr, fonts.text, state, dpi);
+        } else if (id >= FirstOutfit) {
+            const Slot slot = outfitSlots[static_cast<size_t>(id - FirstOutfit)];
+            const Item* item = selection.get(slot);
+            Drawing::card(canvas, item ? &thumbnail(slot, *item, scaled(96)) : nullptr, nameOf(slot, item).c_str(), text, fonts, state, dpi);
+        }
+    }
+
     /// Everything is a control of Windows with our own look: the keyboard and the screen readers work with them.
     LRESULT drawControl(const NMCUSTOMDRAW& draw) {
         if (draw.dwDrawStage != CDDS_PREPAINT) return CDRF_DODEFAULT;
 
-        const auto id = static_cast<Control>(draw.hdr.idFrom);
+        const HWND target = draw.hdr.hwndFrom;
         const Drawing::ButtonState state{
             .hovered = (draw.uItemState & CDIS_HOT) != 0,
             .pressed = (draw.uItemState & CDIS_SELECTED) != 0,
-            .disabled = (draw.uItemState & CDIS_DISABLED) != 0 || !IsWindowEnabled(draw.hdr.hwndFrom),
-            .focused = GetFocus() == draw.hdr.hwndFrom
-                       && (SendMessageW(draw.hdr.hwndFrom, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS) == 0,
+            .disabled = (draw.uItemState & CDIS_DISABLED) != 0 || !IsWindowEnabled(target),
+            .focused = GetFocus() == target && (SendMessageW(target, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS) == 0,
+            .chosen = SendMessageW(target, BM_GETCHECK, 0, 0) == BST_CHECKED,
         };
 
         wchar_t text[128]{};
-        GetWindowTextW(draw.hdr.hwndFrom, text, static_cast<int>(std::size(text)));
+        GetWindowTextW(target, text, static_cast<int>(std::size(text)));
 
-        Drawing::Buffer buffer(draw.hdc, draw.hdr.hwndFrom);
-        if (id == PlayButton) {
-            Drawing::button(buffer, text, buttonFont, state, scaled(12));
-        } else if (id == LightBox) {
-            const bool checked = SendMessageW(draw.hdr.hwndFrom, BM_GETCHECK, 0, 0) == BST_CHECKED;
-            const wchar_t* details = lightMessage ? lightMessage : checked ? texts.lightOn : texts.lightOff;
-            Drawing::option(buffer, text, details, textFont, smallFont, checked, state, dpi);
-        } else {
-            Drawing::link(buffer, text, smallFont, state);
-        }
+        RECT area;
+        GetClientRect(target, &area);
+        const Drawing::Canvas canvas(draw.hdc, area.right, area.bottom);
+        startFromBackdrop(canvas, target);
+        drawButton(canvas, static_cast<int>(draw.hdr.idFrom), text, state);
+        BitBlt(draw.hdc, 0, 0, area.right, area.bottom, canvas.dc, 0, 0, SRCCOPY);
         return CDRF_SKIPDEFAULT;
     }
 
+    void drawLabel(const DRAWITEMSTRUCT& draw) {
+        const Drawing::Canvas canvas(draw.hDC, draw.rcItem.right, draw.rcItem.bottom);
+        startFromBackdrop(canvas, draw.hwndItem);
+        if (draw.CtlID == PreviewBox) {
+            drawPreview(canvas);
+        } else {
+            wchar_t text[256]{};
+            GetWindowTextW(draw.hwndItem, text, static_cast<int>(std::size(text)));
+            const bool isStatus = draw.CtlID == StatusLabel;
+            Drawing::write(canvas, text, canvas.area, isStatus ? fonts.text : fonts.small, isStatus ? Drawing::text : Drawing::faintText,
+                           DT_CENTER | (draw.CtlID == HintLabel ? DT_WORDBREAK : DT_SINGLELINE | DT_VCENTER));
+        }
+        BitBlt(draw.hDC, 0, 0, canvas.area.right, canvas.area.bottom, canvas.dc, 0, 0, SRCCOPY);
+    }
+
     void createFonts() {
-        for (const HFONT font : {buttonFont, textFont, smallFont}) if (font) DeleteObject(font);
+        for (const HFONT font : {fonts.title, fonts.heading, fonts.button, fonts.text, fonts.small}) if (font) DeleteObject(font);
         const auto create = [](const int size, const int weight) {
             return CreateFontW(-scaled(size), 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
                                CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
         };
-        buttonFont = create(18, FW_SEMIBOLD);
-        textFont = create(14, FW_SEMIBOLD);
-        smallFont = create(12, FW_NORMAL);
+        fonts = {.title = create(28, FW_BOLD), .heading = create(18, FW_SEMIBOLD), .button = create(24, FW_BOLD), .text = create(14, FW_SEMIBOLD), .small = create(12, FW_NORMAL)};
     }
 
     void layout() {
         createFonts();
-        const auto place = [](const Control id, const int x, const int y, const int width, const int height, const HFONT font) {
+        const auto place = [](const int id, const int x, const int y, const int width, const int height) {
             SetWindowPos(control(id), nullptr, scaled(x), scaled(y), scaled(width), scaled(height), SWP_NOZORDER | SWP_NOACTIVATE);
-            SendMessageW(control(id), WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
         };
-        place(StatusLabel, 32, 186, windowWidth - 64, 40, textFont);
-        place(PlayButton, 70, 236, windowWidth - 140, 54, buttonFont);
-        place(LightBox, 24, 318, windowWidth - 48, 78, textFont);
-        place(FolderLink, 24, 414, (windowWidth - 48) / 2, 24, smallFont);
-        place(SourceLink, windowWidth / 2, 414, (windowWidth - 48) / 2, 24, smallFont);
-        place(NoticeLabel, 12, 446, windowWidth - 24, 32, smallFont);
-        InvalidateRect(window, nullptr, TRUE);
+        for (const Place& item : places) place(item.id, item.x, item.y, item.width, item.height);
+        for (int i = 0; i < 3; i++) place(NavigationHome + i, 12, 92 + 62 * i, 52, 52);
+        for (int i = 0; i < static_cast<int>(outfitSlots.size()); i++) place(FirstOutfit + i, 100 + 213 * i, 412, 197, 148);
+        for (int i = 0; i < static_cast<int>(Cosmetics::slotCount); i++) place(FirstCategory + i, 96, 84 + 44 * i, 156, 38);
+        createCards();
+        showPage(page);
     }
 
     void createControls() {
-        const auto create = [](const wchar_t* type, const wchar_t* text, const DWORD style, const Control id) {
-            CreateWindowExW(0, type, text, WS_CHILD | WS_VISIBLE | style, 0, 0, 0, 0, window,
-                            reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), GetModuleHandleW(nullptr), nullptr);
+        const auto create = [](const wchar_t* type, const wchar_t* text, const DWORD style, const int id) {
+            return CreateWindowExW(type == gridClass ? WS_EX_CONTROLPARENT : 0, type, text, WS_CHILD | style, 0, 0, 0, 0, window,
+                                   reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), GetModuleHandleW(nullptr), nullptr);
         };
-        create(L"STATIC", texts.closed, SS_CENTER | SS_NOPREFIX, StatusLabel);
+        constexpr DWORD button = WS_TABSTOP | BS_PUSHBUTTON, box = WS_TABSTOP | BS_CHECKBOX, label = SS_OWNERDRAW | SS_NOPREFIX;
+        create(L"BUTTON", texts.home, button | WS_VISIBLE, NavigationHome);
+        create(L"BUTTON", texts.cosmetics, button | WS_VISIBLE, NavigationCosmetics);
+        create(L"BUTTON", texts.settings, button | WS_VISIBLE, NavigationSettings);
+
+        create(L"STATIC", texts.closed, label, StatusLabel);
         create(L"BUTTON", texts.play, WS_TABSTOP | BS_DEFPUSHBUTTON, PlayButton);
-        create(L"BUTTON", texts.lightTitle, WS_TABSTOP | BS_CHECKBOX, LightBox);
-        create(L"BUTTON", texts.folder, WS_TABSTOP | BS_PUSHBUTTON, FolderLink);
-        if (*sourceUrl) create(L"BUTTON", texts.source, WS_TABSTOP | BS_PUSHBUTTON, SourceLink);
-        create(L"STATIC", texts.notice, SS_CENTER | SS_NOPREFIX, NoticeLabel);
-        SendMessageW(control(LightBox), BM_SETCHECK, GameSettings::areLight() ? BST_CHECKED : BST_UNCHECKED, 0);
+        for (size_t i = 0; i < outfitSlots.size(); i++) create(L"BUTTON", nameOf(info(outfitSlots[i]).name).c_str(), button, FirstOutfit + static_cast<int>(i));
+        create(L"STATIC", texts.notice, label, NoticeLabel);
+
+        for (size_t i = 0; i < Cosmetics::slotCount; i++) create(L"BUTTON", nameOf(Cosmetics::allSlots()[i].name).c_str(), button, FirstCategory + static_cast<int>(i));
+        create(L"BUTTON", texts.random, button, RandomButton);
+        create(L"BUTTON", texts.removeAll, button, ClearButton);
+        grid = create(gridClass, L"", WS_CLIPCHILDREN, Grid);
+        create(L"STATIC", L"", label, PreviewBox);
+        create(L"STATIC", texts.dragToTurn, label, HintLabel);
+        create(L"BUTTON", texts.everyoneTitle, box, EveryoneBox);
+        create(L"BUTTON", texts.inspectTitle, box, InspectBox);
+
+        create(L"BUTTON", texts.lightTitle, box, LightBox);
+        create(L"BUTTON", texts.titleScreenTitle, box, TitleScreenBox);
+        create(L"BUTTON", texts.folder, button, FolderLink);
+        create(L"BUTTON", texts.source, button, SourceLink);
+
+        const auto check = [](const Control id, const bool isChecked) { SendMessageW(control(id), BM_SETCHECK, isChecked ? BST_CHECKED : BST_UNCHECKED, 0); };
+        check(LightBox, GameSettings::areLight());
+        check(EveryoneBox, selection.onEveryone);
+        check(InspectBox, selection.inspects);
+        check(TitleScreenBox, selection.titleScreen);
+    }
+
+    void onButton(const int id) {
+        const auto toggle = [&](bool& value) {
+            value = !value;
+            SendMessageW(control(id), BM_SETCHECK, value ? BST_CHECKED : BST_UNCHECKED, 0);
+            saveSelection();
+        };
+        switch (id) {
+            case PlayButton: return play();
+            case NavigationHome: return showPage(Page::Home);
+            case NavigationCosmetics: return showPage(Page::Cosmetics);
+            case NavigationSettings: return showPage(Page::Settings);
+            case RandomButton: return chooseRandomly();
+            case ClearButton: return removeAll();
+            case EveryoneBox: return toggle(selection.onEveryone);
+            case InspectBox: return toggle(selection.inspects);
+            case TitleScreenBox: return toggle(selection.titleScreen);
+            case LightBox: return toggleLightSettings();
+            case FolderLink: return openFolder();
+            case SourceLink: ShellExecuteW(window, L"open", sourceUrl, nullptr, nullptr, SW_SHOWNORMAL); return;
+            default: break;
+        }
+        if (id >= FirstCard) {
+            const Item* item = cardItem(id - FirstCard);
+            selection.set(category, item);
+            // A skin needs a knife to be seen
+            if (category == Slot::Finish && item && !selection.get(Slot::Knife)) selection.set(Slot::Knife, &info(Slot::Knife).items.front());
+            saveSelection();
+        } else if (id >= FirstCategory) {
+            showCategory(static_cast<Slot>(id - FirstCategory));
+        } else if (id >= FirstOutfit) {
+            showCategory(outfitSlots[static_cast<size_t>(id - FirstOutfit)]);
+        }
+    }
+
+    LRESULT CALLBACK gridProcedure(const HWND target, const UINT message, const WPARAM wParam, const LPARAM lParam) {
+        switch (message) {
+            case WM_COMMAND:
+                if (HIWORD(wParam) == BN_CLICKED) onButton(LOWORD(wParam));
+                if (HIWORD(wParam) == BN_SETFOCUS) { // Reached with the keyboard: it must be visible
+                    const int row = (LOWORD(wParam) - FirstCard) / cardColumns * scaled(cardHeight + cardGap);
+                    if (row < gridScroll) scrollTo(row);
+                    else if (row + scaled(cardHeight) > gridScroll + scrollTrack().bottom) scrollTo(row + scaled(cardHeight) - scrollTrack().bottom);
+                }
+                return 0;
+
+            case WM_NOTIFY:
+                return SendMessageW(window, message, wParam, lParam);
+
+            case WM_LBUTTONDOWN: {
+                const POINT place{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+                if (scrollLimit() == 0 || place.x < scrollTrack().left - scaled(4)) return 0;
+                const RECT thumb = scrollThumb();
+                gridGrab = place.y >= thumb.top && place.y < thumb.bottom ? place.y - thumb.top : (thumb.bottom - thumb.top) / 2;
+                SetCapture(target);
+                [[fallthrough]];
+            }
+            case WM_MOUSEMOVE:
+                if (gridGrab) {
+                    const RECT thumb = scrollThumb();
+                    const int room = scrollTrack().bottom - (thumb.bottom - thumb.top);
+                    scrollTo((GET_Y_LPARAM(lParam) - *gridGrab) * scrollLimit() / std::max(room, 1));
+                }
+                return 0;
+            case WM_LBUTTONUP:
+                ReleaseCapture();
+                return 0;
+            case WM_CAPTURECHANGED:
+                gridGrab.reset();
+                InvalidateRect(target, nullptr, FALSE);
+                return 0;
+
+            case WM_ERASEBKGND:
+                return TRUE;
+            case WM_PAINT: {
+                PAINTSTRUCT paint;
+                BeginPaint(target, &paint);
+                {
+                    RECT area;
+                    GetClientRect(target, &area);
+                    const Drawing::Canvas canvas(paint.hdc, area.right, area.bottom);
+                    startFromBackdrop(canvas, target);
+                    if (scrollLimit() > 0) Drawing::scrollBar(canvas, scrollTrack(), scrollThumb(), gridGrab.has_value());
+                    BitBlt(paint.hdc, 0, 0, area.right, area.bottom, canvas.dc, 0, 0, SRCCOPY);
+                }
+                EndPaint(target, &paint);
+                return 0;
+            }
+            default:
+                return DefWindowProcW(target, message, wParam, lParam);
+        }
     }
 
     LRESULT CALLBACK procedure(const HWND target, const UINT message, const WPARAM wParam, const LPARAM lParam) {
@@ -246,6 +697,7 @@ namespace {
             case WM_CREATE:
                 window = target;
                 dpi = static_cast<int>(GetDpiForWindow(window));
+                selection = Wardrobe::load();
                 createControls();
                 layout();
                 refresh();
@@ -253,7 +705,8 @@ namespace {
                 return 0;
 
             case WM_TIMER:
-                refresh();
+                if (wParam == refreshTimer) refresh();
+                else if (!IsIconic(window)) redraw(PreviewBox);
                 return 0;
 
             case messageLoaded:
@@ -262,27 +715,53 @@ namespace {
                 refresh();
                 return 0;
 
+            case messagePrepared:
+                startGame(wParam != FALSE);
+                return 0;
+
             case WM_COMMAND:
                 if (HIWORD(wParam) != BN_CLICKED) break;
-                switch (LOWORD(wParam)) {
-                    case PlayButton: play(); return 0;
-                    case LightBox: toggleLightSettings(); return 0;
-                    case FolderLink: openFolder(); return 0;
-                    case SourceLink: ShellExecuteW(window, L"open", sourceUrl, nullptr, nullptr, SW_SHOWNORMAL); return 0;
-                    default: break;
-                }
-                break;
+                onButton(LOWORD(wParam));
+                return 0;
 
             case WM_NOTIFY:
                 if (const auto* header = reinterpret_cast<const NMHDR*>(lParam); header->code == NM_CUSTOMDRAW)
                     return drawControl(*reinterpret_cast<const NMCUSTOMDRAW*>(lParam));
                 break;
 
-            case WM_CTLCOLORSTATIC:
-                SetBkColor(reinterpret_cast<HDC>(wParam), Drawing::background);
-                SetTextColor(reinterpret_cast<HDC>(wParam),
-                             reinterpret_cast<HWND>(lParam) == control(NoticeLabel) ? Drawing::faintText : Drawing::text);
-                return reinterpret_cast<LRESULT>(Drawing::backgroundBrush());
+            case WM_DRAWITEM:
+                drawLabel(*reinterpret_cast<const DRAWITEMSTRUCT*>(lParam));
+                return TRUE;
+
+            case WM_LBUTTONDOWN: {
+                const POINT place{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+                RECT area;
+                GetWindowRect(control(PreviewBox), &area);
+                MapWindowPoints(nullptr, window, reinterpret_cast<POINT*>(&area), 2);
+                if (page == Page::Cosmetics && PtInRect(&area, place)) {
+                    previewGrab = place;
+                    SetCapture(window);
+                }
+                return 0;
+            }
+            case WM_MOUSEMOVE:
+                if (previewGrab) {
+                    const int x = GET_X_LPARAM(lParam);
+                    previewYaw = std::fmod(previewYaw + static_cast<float>(x - previewGrab->x) * 0.8f * USER_DEFAULT_SCREEN_DPI / static_cast<float>(dpi), 360.f);
+                    previewGrab->x = x;
+                    redraw(PreviewBox);
+                }
+                return 0;
+            case WM_LBUTTONUP:
+                ReleaseCapture();
+                return 0;
+            case WM_CAPTURECHANGED:
+                previewGrab.reset();
+                return 0;
+
+            case WM_MOUSEWHEEL:
+                if (page == Page::Cosmetics) scrollTo(gridScroll - GET_WHEEL_DELTA_WPARAM(wParam) * scaled(cardHeight + cardGap) / WHEEL_DELTA / 2);
+                return 0;
 
             case WM_ERASEBKGND:
                 return TRUE;
@@ -290,10 +769,7 @@ namespace {
             case WM_PAINT: {
                 PAINTSTRUCT paint;
                 BeginPaint(window, &paint);
-                {
-                    Drawing::Buffer buffer(paint.hdc, window);
-                    Drawing::header(buffer, dpi);
-                }
+                BitBlt(paint.hdc, 0, 0, backdrop->area.right, backdrop->area.bottom, backdrop->dc, 0, 0, SRCCOPY);
                 EndPaint(window, &paint);
                 return 0;
             }
@@ -324,6 +800,9 @@ namespace {
         type.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(IDI_REKACLIENT));
         type.hCursor = LoadCursorW(nullptr, IDC_ARROW);
         type.lpszClassName = windowClass;
+        RegisterClassExW(&type);
+        type.lpfnWndProc = &gridProcedure;
+        type.lpszClassName = gridClass;
         RegisterClassExW(&type);
 
         constexpr DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
@@ -373,5 +852,6 @@ int WINAPI wWinMain(const HINSTANCE instance, HINSTANCE, wchar_t*, const int sho
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }
+    backdrop.reset();
     return 0;
 }

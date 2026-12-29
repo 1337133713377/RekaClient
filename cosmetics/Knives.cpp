@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <map>
 #include <mutex>
+#include <ranges>
 
 namespace Cosmetics {
     namespace {
@@ -356,6 +357,8 @@ namespace Cosmetics {
             const Matrix wanted{{-a.x, -b.x, c.x, 0, -a.y, -b.y, c.y, 0, -a.z, -b.z, c.z, 0}};
             const Matrix r = frame * wanted;
             constexpr float toDegrees = 180 / 3.14159265f;
+            if (std::abs(r.m[2]) > 0.9999f) // Turned by 90° around y, the two other axes are the same one
+                return {std::copysign(1.f, r.m[2]) * std::atan2(r.m[4], r.m[5]) * toDegrees, std::copysign(90.f, r.m[2]), 0};
             return {std::atan2(-r.m[6], r.m[10]) * toDegrees, std::asin(std::clamp(r.m[2], -1.f, 1.f)) * toDegrees, std::atan2(-r.m[1], r.m[0]) * toDegrees};
         }
 

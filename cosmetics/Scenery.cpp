@@ -54,10 +54,10 @@ namespace Cosmetics {
             if (level < land(turns, 13, 0.1f, 0.34f)) return level + step >= land(turns, 13, 0.1f, 0.34f) ? hex(0x8a63d6) : hex(0x553a92);
 
             // The moon is a square, a little to the right of the middle
-            const float moonX = (turns > 0.5f ? turns - 1 : turns) * 2 * std::numbers::pi_v<float> - 0.32f, moonY = elevation - 0.62f;
+            const float moonX = (turns > 0.5f ? turns - 1 : turns) * 2 * std::numbers::pi_v<float> - 0.32f, moonY = elevation - 0.47f;
             const float distance = std::max(std::abs(moonX), std::abs(moonY));
-            const int spotX = static_cast<int>(std::floor((moonX + 0.1f) / 0.025f)), spotY = static_cast<int>(std::floor((moonY + 0.1f) / 0.025f));
-            if (distance < 0.1f) return noise(spotX, spotY, 3) > 0.72f ? hex(0xd9c9f2) : hex(0xf6efff);
+            const int spotX = static_cast<int>(std::floor((moonX + 0.08f) / 0.02f)), spotY = static_cast<int>(std::floor((moonY + 0.08f) / 0.02f));
+            if (distance < 0.08f) return noise(spotX, spotY, 3) > 0.72f ? hex(0xd9c9f2) : hex(0xf6efff);
 
             const float height = std::clamp((elevation + 0.1f) / (std::numbers::pi_v<float> / 2 + 0.1f), 0.f, 1.f);
             Rgba sky = gradient({hex(0xe08ad0), hex(0x8d5bd6), hex(0x4a2f9a), hex(0x271a5e), hex(0x150f38)}, std::pow(height, 0.7f));
@@ -132,8 +132,8 @@ namespace Cosmetics {
         const float turn = angle * std::numbers::pi_v<float> / 180;
         const float s = std::sin(turn), c = std::cos(turn);
         image.fill([&](const int column, const int row) {
-            const float u = (static_cast<float>(column) + 0.5f - static_cast<float>(width) / 2) / static_cast<float>(height) * 1.5f;
-            const float v = (horizon - (static_cast<float>(row) + 0.5f) / static_cast<float>(height)) * 1.5f;
+            const float u = (static_cast<float>(column) + 0.5f - static_cast<float>(width) / 2) / static_cast<float>(height) * 1.2f;
+            const float v = (horizon - (static_cast<float>(row) + 0.5f) / static_cast<float>(height)) * 1.2f;
             return scene(u * c + s, v, c - u * s);
         });
         return image;
