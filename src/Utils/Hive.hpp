@@ -4,10 +4,8 @@
 #include <unordered_map>
 #include <vector>
 #include <algorithm>
-#include <curl/curl/curl.h>
-#include <curl/curl/easy.h>
-#define IMGUI_DEFINE_MATH_OPERATORS
 #include <lib/json/json.hpp>
+#include <Utils/Http.hpp>
 #include <Utils/Logger/Logger.hpp>
 
 
@@ -119,14 +117,6 @@ static const std::vector<int> xpTable = {
 
 namespace Hive
 {
-    inline size_t CurlWriteCallback(void* contents, const size_t size, const size_t nmemb, void* userdata)
-    {
-        const size_t totalSize = size * nmemb;
-        auto* output = static_cast<std::string*>(userdata);
-        output->append(static_cast<char*>(contents), totalSize);
-        return totalSize;
-    }
-
     struct httpResponse
     {
         std::string response;
@@ -249,49 +239,8 @@ namespace Hive
 
     inline httpResponse GetString(const std::string& URL)
     {
-        static const bool curlInitialized = []()
-        {
-            return curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK;
-        }();
-
-        if (!curlInitialized)
-        {
-            Logger::error("Hive API request failed: curl_global_init failed");
-            return {"", 0};
-        }
-
-        CURL* curl = curl_easy_init();
-        if (!curl)
-        {
-            Logger::error("Hive API request failed: curl_easy_init failed");
-            return {"", 0};
-        }
-
-        std::string responseBody;
-        long statusCode = 0;
-
-        curl_easy_setopt(curl, CURLOPT_URL, URL.c_str());
-        curl_easy_setopt(curl, CURLOPT_USERAGENT, "FlarialClient/1.0");
-        curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");
-        curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
-        curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);
-        curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 5L);
-        curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
-        curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, CurlWriteCallback);
-        curl_easy_setopt(curl, CURLOPT_WRITEDATA, &responseBody);
-
-        const CURLcode curlResult = curl_easy_perform(curl);
-        if (curlResult == CURLE_OK)
-        {
-            curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &statusCode);
-        }
-        else
-        {
-            Logger::warn("Hive API request failed: {}", curl_easy_strerror(curlResult));
-        }
-
-        curl_easy_cleanup(curl);
-        return {responseBody, static_cast<int>(statusCode)};
+        Http::Response answer = Http::send({.url = URL});
+        return {std::move(answer.body), static_cast<int>(answer.status)};
     }
 
     inline std::string replaceAll(std::string subject, const std::string& search,

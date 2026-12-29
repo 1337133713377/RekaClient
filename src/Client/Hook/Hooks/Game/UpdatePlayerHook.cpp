@@ -2,7 +2,7 @@
 #include "../../../../Utils/Memory/Game/SignatureAndOffsetManager.hpp"
 
 void UpdatePlayerHook::callback(void* a1, void* a2, void* a3) {
-    auto event = nes::make_holder<UpdatePlayerEvent>();
+    auto event = makeEvent<UpdatePlayerEvent>();
 
     if (SDK::clientInstance && SDK::clientInstance->getLocalPlayer() != nullptr) {
         eventMgr.trigger(event);

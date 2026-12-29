@@ -5,12 +5,24 @@
 #include "../../../Events/Listener.hpp"
 #include "../Module.hpp"
 #include "../../../GUI/Engine/Engine.hpp"
+#include <array>
 #include <windows.h>
 #include <unknwn.h>
 
 #include "Events/Render/RenderEvent.hpp"
 
 class Keystrokes : public Module {
+
+private:
+
+	int forwardKey = 'W';
+	int leftKey = 'A';
+	int backKey = 'S';
+	int rightKey = 'D';
+	int jumpKey = VK_SPACE;
+
+	/// State of every key, in the order they are drawn: forward, left, back, right, the two buttons, jump.
+	[[nodiscard]] std::array<bool, 7> getPressed() const;
 
 public:
 

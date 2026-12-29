@@ -1,11 +1,11 @@
 #include "HiveMaps.hpp"
-#include "APIUtils.hpp"
+#include "BackgroundTasks.hpp"
+#include "Http.hpp"
 #include "Utils.hpp"
 #include "Logger/Logger.hpp"
 #include <fstream>
 #include <filesystem>
 #include <set>
-#include <thread>
 
 namespace HiveMaps {
 
@@ -20,7 +20,7 @@ namespace HiveMaps {
     static std::mutex refreshMutex;
 
     std::string getCacheFilePath() {
-        return Utils::getRoamingPath() + "\\Flarial\\hive_maps_cache.json";
+        return Utils::getClientPath() + "\\hive_maps_cache.json";
     }
 
     std::vector<MapInfo> fetchMapsFromApi(const std::string& gameId) {
@@ -32,7 +32,7 @@ namespace HiveMaps {
         Logger::info("Fetching maps from Hive API: {}", url);
 
         try {
-            auto [statusCode, response] = APIUtils::Request(url, "GET");
+            const auto [statusCode, response] = Http::send({.url = url});
 
             if (statusCode != 200) {
                 Logger::warn("Hive API returned status {}: {}", statusCode, response);
@@ -158,8 +158,7 @@ namespace HiveMaps {
             refreshesInProgress.insert(apiGameId);
         }
 
-        // Start background thread for fetching
-        std::thread([apiGameId]() {
+        BackgroundTasks::run([apiGameId]() {
             auto maps = fetchMapsFromApi(apiGameId);
 
             if (!maps.empty()) {
@@ -173,7 +172,7 @@ namespace HiveMaps {
                 std::lock_guard<std::mutex> lock(refreshMutex);
                 refreshesInProgress.erase(apiGameId);
             }
-        }).detach();
+        });
     }
 
     bool isRefreshInProgress(const std::string& gameId) {

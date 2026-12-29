@@ -4,6 +4,36 @@
 #include <Utils/Logger/Logger.hpp>
 #include <Utils/Memory/Game/SignatureAndOffsetManager.hpp>
 
+void OffsetInit::init2670() {
+    Logger::custom(fg(fmt::color::golden_rod), "Offsets", "Loading offsets for 1.26.7X");
+
+    ADD_OFFSET("ClientInstance::getLocalPlayer", 13); // Virtual function
+    ADD_OFFSET("ClientInstance::minecraftGame", 0x1D0);
+    ADD_OFFSET("ClientInstance::levelRenderer", 0x1F0);
+    ADD_OFFSET("ClientInstance::guiData", 0x678);
+
+    ADD_OFFSET("GuiData::ScreenSize", 0x40);
+    ADD_OFFSET("GuiData::screenResRounded", 0x48);
+    ADD_OFFSET("GuiData::ScreenSizeScaled", 0x50);
+    ADD_OFFSET("GuiData::GuiScale", 0x5C);
+    ADD_OFFSET("GuiData::scalingMultiplier", 0x60);
+
+    ADD_OFFSET("MinecraftUIRenderContext::clientInstance", 0x8);
+    ADD_OFFSET("MinecraftUIRenderContext::screenContext", 0x10);
+    ADD_OFFSET("ScreenView::VisualTree", 0x50);
+    ADD_OFFSET("VisualTree::root", 0x8);
+    ADD_OFFSET("UIControl::LayerName", 0x20);
+
+    ADD_OFFSET("LevelRender::getLevelRendererPlayer", 0x488);
+    ADD_OFFSET("LevelRendererPlayer::cameraPos", 0x660);
+
+    ADD_OFFSET("Actor::hurtTime", 0x1C4);
+    ADD_OFFSET("Actor::level", 0x200);
+    ADD_OFFSET("Player::playerInventory", 0x5F8);
+    ADD_OFFSET("PlayerInventory::SelectedSlot", 0x10);
+    ADD_OFFSET("PlayerInventory::inventory", 0xB8);
+}
+
 void OffsetInit::init260() {
     Logger::custom(fg(fmt::color::golden_rod), "Offsets", "Loading offsets for 1.26.X");
 

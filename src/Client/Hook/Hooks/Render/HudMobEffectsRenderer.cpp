@@ -14,7 +14,7 @@ void *HudMobEffectsRendererHook::HudMobEffectsRenderer_renderCallback(struct Hud
                                                                       struct RectangleArea *renderAABB) {
 
 
-    auto event = nes::make_holder<RenderPotionHUDEvent>();
+    auto event = makeEvent<RenderPotionHUDEvent>();
     eventMgr.trigger(event);
 
     if(event->isCancelled()) return nullptr;

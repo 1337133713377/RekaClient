@@ -6,7 +6,7 @@
 class RenderChunkCoordinatorHandleVisibilityUpdatesHook : public Hook {
 private:
     static void RenderChunkCoordinator_handleVisibilityUpdates(void *_this) {
-        auto event = nes::make_holder<HandleVisibilityUpdatesEvent>();
+        auto event = makeEvent<HandleVisibilityUpdatesEvent>();
         eventMgr.trigger(event);
         if(!event->isCancelled())
             funcOriginal(_this);

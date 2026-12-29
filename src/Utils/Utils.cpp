@@ -11,27 +11,18 @@
 #include <Psapi.h>
 #include <regex>
 #include <shared_mutex>
-#include <wininet.h>
-#include <miniz/miniz.h>
 #include <winrt/Windows.UI.Popups.h>
 #include <winrt/Windows.ApplicationModel.Core.h>
 #include <winrt/Windows.UI.Core.h>
 
 
-std::string Utils::getRoamingPath() {
-    return PlatformUtils::getRoamingPath();
-}
-
 std::string Utils::getClientPath() {
-    std::string ClientDir = "\\Flarial";
-    if (PlatformUtils::isGDK()) ClientDir += "\\Client";
-    std::filesystem::path path(Utils::getRoamingPath() + ClientDir);
-    return path.string();
+    static const std::string path = PlatformUtils::getRoamingPath() + "\\Rekaclient";
+    return path;
 }
 
 std::string Utils::getConfigsPath() {
-    std::filesystem::path path(Utils::getClientPath() + "\\Config");
-    return path.string();
+    return getClientPath() + "\\Config";
 }
 
 void Utils::MessageDialogW(PCWSTR pText, PCWSTR pTitle) {
@@ -57,13 +48,11 @@ void Utils::MessageDialogW(PCWSTR pText, PCWSTR pTitle) {
 }
 
 std::string Utils::getAssetsPath() {
-    std::filesystem::path path(Utils::getClientPath() + "\\assets");
-    return path.string();
+    return getClientPath() + "\\assets";
 }
 
 std::string Utils::getLogsPath() {
-    std::filesystem::path path(Utils::getClientPath() + "\\logs");
-    return path.string();
+    return getClientPath() + "\\logs";
 }
 
 std::string Utils::getMouseAsString(int key) {
@@ -358,82 +347,6 @@ uint64_t Utils::getCurrentMs() {
             .count();
 }
 
-void Utils::extractFromFile(const std::string &zipFilePath, const std::string &destinationFolder) {
-    mz_zip_archive zip_archive = {};
-
-    if (!mz_zip_reader_init_file(&zip_archive, zipFilePath.c_str(), 0)) {
-        LOG_ERROR("Failed to open zip file: {}", zipFilePath);
-        return;
-    }
-
-    std::string baseDir = destinationFolder;
-    if (!baseDir.empty() && baseDir.back() != '\\') {
-        baseDir.push_back('\\');
-    }
-
-    int file_count = static_cast<int>(mz_zip_reader_get_num_files(&zip_archive));
-    for (int i = 0; i < file_count; i++) {
-        mz_zip_archive_file_stat file_stat;
-        if (!mz_zip_reader_file_stat(&zip_archive, i, &file_stat)) {
-            // Could not get file info for this entry, skip it
-            continue;
-        }
-
-        std::string filename(file_stat.m_filename);
-
-        if (mz_zip_reader_is_file_a_directory(&zip_archive, i)) {
-            std::filesystem::create_directories(baseDir + filename);
-        } else {
-            // Not a directory aka a file
-            std::filesystem::path fullPath = baseDir + filename;
-            std::filesystem::create_directories(fullPath.parent_path());
-
-            mz_zip_reader_extract_to_file(&zip_archive, i, fullPath.string().c_str(), 0);
-        }
-    }
-    mz_zip_reader_end(&zip_archive);
-}
-
-std::string Utils::downloadFile(const std::string &url) {
-    auto internetCloser = [](HINTERNET handle) { if (handle) InternetCloseHandle(handle); };
-
-    std::unique_ptr<void, decltype(internetCloser)> interwebs(
-        InternetOpenA("Mozilla/5.0", INTERNET_OPEN_TYPE_DIRECT, NULL, NULL, NULL),
-        internetCloser
-    );
-
-    if (!interwebs) {
-        return "";
-    }
-
-    DWORD flags = INTERNET_FLAG_RELOAD | INTERNET_FLAG_NO_CACHE_WRITE | INTERNET_FLAG_NO_UI | INTERNET_FLAG_SECURE;
-    std::unique_ptr<void, decltype(internetCloser)> urlFile(
-        InternetOpenUrlA(interwebs.get(), url.c_str(), NULL, 0, flags, 0),
-        internetCloser
-    );
-
-    if (!urlFile) {
-        return "";
-    }
-
-    DWORD statusCode = 0;
-    DWORD statusCodeSize = sizeof(statusCode);
-    if (!HttpQueryInfo(urlFile.get(), HTTP_QUERY_STATUS_CODE | HTTP_QUERY_FLAG_NUMBER, &statusCode, &statusCodeSize, NULL) || statusCode != 200) {
-        return "";
-    }
-
-    std::string rtn;
-    rtn.reserve(8192);
-    char buffer[8192];
-    DWORD bytesRead;
-
-    while (InternetReadFile(urlFile.get(), buffer, sizeof(buffer), &bytesRead) && bytesRead > 0) {
-        rtn.append(buffer, bytesRead);
-    }
-
-    return rtn;
-}
-
 std::string Utils::sanitizeName(const std::string &name) {
     std::string cleanedName = String::removeNonAlphanumeric(String::removeColorCodes(name));
     if (cleanedName.empty()) {
@@ -472,6 +385,13 @@ std::string String::replaceAll(std::string &string, std::string_view c1, std::st
         pos += c2.length();
     }
     return string;
+}
+
+void String::replaceIgnoringCase(std::string &string, std::string_view word, std::string_view replacement) {
+    const auto found = std::ranges::search(string, word, [](char a, char b) {
+        return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
+    });
+    if (!found.empty()) string.replace(found.begin(), found.end(), replacement);
 }
 
 bool String::find(const std::string &string, const std::string &find) {

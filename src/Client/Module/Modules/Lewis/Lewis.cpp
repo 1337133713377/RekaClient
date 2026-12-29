@@ -72,12 +72,9 @@ void Lewis::onRender(RenderEvent& event)
         {
             if ((NextLewisScream - std::chrono::system_clock::now()).count() < 0)
             {
-                std::thread thread([&]()
-                {
-                    Audio::play(Utils::getAssetsPath() + "\\lewis.mp3");
-                });
-
-                thread.detach();
+                const std::string file = Utils::getAssetsPath() + "\\lewis.mp3";
+                if (!std::filesystem::exists(file)) FlarialGUI::ExtractResource(IDR_LEWIS_MP3, "lewis.mp3", "MP3");
+                Audio::play(file);
 
                 std::random_device rd;  // Seed
                 std::mt19937 gen(rd()); // Mersenne Twister engine

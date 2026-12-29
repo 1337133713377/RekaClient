@@ -1,0 +1,68 @@
+<p align="center"><img src="docs/logo.png" width="128" alt=""></p>
+<h1 align="center">Rekaclient</h1>
+<p align="center">A free client for Minecraft Bedrock on Windows: information on the screen, settings for more FPS and a menu inside the game.<br><a href="README.md">Version française</a></p>
+
+> [!NOTE]
+> Rekaclient is a **modified version of [Flarial Client](https://github.com/flarialmc/dll-oss)**, changed since 27 December 2026. The Flarial team did not make it and does not support it: please do not report the problems of Rekaclient to them.
+> This is not an official Minecraft product. It is not approved by or associated with Mojang or Microsoft.
+
+## Install
+
+1. Download `Rekaclient.exe` from the [releases](../../releases).
+2. Open it and click **Play**: the game starts and the client loads by itself.
+3. Once you are in a world, press **K** to open the menu.
+
+In the menu, the pencil (or the **L** key) lets you move the modules with the mouse. The wheel changes their size, a right click opens their settings.
+
+**Does Windows show a warning?** That is expected: the program is not signed, because signatures cost money. Some antivirus programs are also wary of clients, since they load into a running game. The code is public: you can read it and [build it yourself](#build).
+
+**To remove it**, delete `Rekaclient.exe` and the folder `%LOCALAPPDATA%\Rekaclient`.
+
+## Get more FPS
+
+- **Light graphics**, in the window of Rekaclient: turns off Vibrant Visuals, V-Sync and the expensive effects of the game. This helps the most, because these effects are hard work for the graphics card. Your own settings come back when you untick the box.
+- **Unlimited FPS**, in the settings of the menu (on by default): ignores V-Sync. Turn it off if the picture tears or if your PC gets too hot.
+- **High Priority**, in the same place (on by default): the game goes before the other open programs.
+
+## Game versions
+
+| Version | What works |
+| --- | --- |
+| 1.26.70 to 1.26.79 | The basic modules and those of the "also" list, adapted to this version. Tried in the game with 1.26.71, but not yet module by module |
+| Older, from 1.20 | Every module, with the data of Flarial Client. Not tried with Rekaclient yet |
+| Newer or unknown | The basic modules, which read nothing from the game |
+
+- **Basic modules:** FPS, CPS, Keystrokes, Clock, Memory, Stopwatch, Motion Blur, Saturation, Cinematic Camera, Meds, DVD Screen, Deepfry, Lewis.
+- **Also on 1.26.7x:** FOV Changer, Zoom, Fullbright, Toggle Sprint, Toggle Sneak, Coordinates, DirectionHUD, Speed Display, Pitch Display, Time Changer, Fog Color, SnapLook, Auto Perspective, Java Dynamic FOV, Mouse Strokes, CPS Limiter, Null Movement, Modern Handling, Sens Multiplier, Disable Mouse Wheel, Upside Down.
+
+If a game update changes too much, Rekaclient notices it and only keeps the basic modules.
+
+## Good to know
+
+- The menu opens in a world, not in the main menu of the game.
+- With the basic modules alone, the game still receives the clicks while the menu is open.
+- Lua scripts and chat commands do not work on 1.26.7x. Only install scripts you trust: they can act on the whole computer.
+- Use one client at a time: Rekaclient does not load if Flarial, Latite or Onix is already in the game. It does not work with MSI Afterburner / RivaTuner either.
+- Every server has its own rules. Some forbid clients, or modules such as Null Movement and CPS Limiter: check before you play.
+
+## Privacy
+
+No account, no ads, no statistics. Crash reports stay in `%LOCALAPPDATA%\Rekaclient\logs`. The client only uses the Internet for the modules of The Hive (`api.playhive.com`), which only exist on older versions of the game. A Lua script can use it too.
+
+## Build
+
+You need Windows 10 or 11, [Git](https://git-scm.com) and [Visual Studio 2022](https://visualstudio.microsoft.com/downloads/) (or its "Build Tools") with "Desktop development with C++".
+
+```bat
+git clone https://github.com/1337133713377/RekaClient.git
+cd RekaClient
+.\build.bat
+```
+
+The result is `build\Rekaclient.exe`. The first build takes about 3 minutes on a recent PC, longer on an older one: the libraries are downloaded from GitHub.
+
+## License
+
+[GNU AGPL 3.0](LICENSE), like Flarial Client: you can use, change and share this program, as long as you also give its source code under the same license. It comes without any warranty.
+
+Thank you to everyone who made [Flarial Client](https://github.com/flarialmc/dll-oss), and to the authors of the [software, fonts and icons used here](THIRD_PARTY.md).

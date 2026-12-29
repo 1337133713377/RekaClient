@@ -10,9 +10,13 @@
 #include "../../../Client/GUI/Engine/Engine.hpp"
 #include "Components/OnGroundFlagComponent.hpp"
 #include "EntityContext.hpp"
+#include "VerifiedComponents.hpp"
+#include "Utils/GameSupport.hpp"
 
 template<typename Component>
 Component *Actor::tryGet(uintptr_t addr) {
+    if (GameSupport::isVerifiedBuild()) return VerifiedComponents::tryGet<Component>(GetEntityContextV1_20_50());
+
     if (VersionUtils::checkAboveOrEqual(21, 00) || addr == 0) {
         auto& ctx = GetEntityContextV1_20_50();
         if(!ctx.isValid()) return nullptr;
@@ -42,6 +46,8 @@ Component *Actor::tryGetOld(uintptr_t addr) {
 
 template<typename Component>
 bool Actor::hasComponent(uintptr_t addr) {
+    if (GameSupport::isVerifiedBuild()) return VerifiedComponents::has<Component>(GetEntityContextV1_20_50());
+
     if (VersionUtils::checkAboveOrEqual(21, 00) || addr == 0) {
         auto ctx = this->GetEntityContextV1_20_50();
         return ctx.hasComponent<Component>();
@@ -59,7 +65,7 @@ void Actor::setHurtTime(int16_t hurtTime) {
 }
 
 Level *Actor::getLevel() {
-    return hat::member_at<Level*>(this, GET_OFFSET("Actor::level"));
+    return Memory::getPointer<Level>(this, GET_OFFSET("Actor::level"));
 }
 
 std::string Actor::getAlias() {
@@ -80,6 +86,7 @@ bool Actor::canSee(const Actor& actor) {
             sig = Memory::offsetFromSig(GET_SIG_ADDRESS("Actor::canSee"), 1);
         }
     }
+    if (sig == NULL) return false;
     static auto canSee = reinterpret_cast<canSeeFunc>(sig);
     return canSee(this, actor);
 }
@@ -280,6 +287,7 @@ void Actor::setNametag(std::string *name) {
 
     if (sig == NULL) {
         sig = GET_SIG_ADDRESS("Actor::setNametag");
+        if (sig == NULL) return;
     }
 
     auto fn = reinterpret_cast<void (__thiscall *)(Actor *, std::string *)>(sig);
@@ -291,10 +299,16 @@ std::string *Actor::getNametag() {
 
     if (sig == NULL) {
         sig = GET_SIG_ADDRESS("Actor::getNametag");
+        if (sig == NULL) return nullptr;
     }
 
     auto fn = reinterpret_cast<std::string *(__thiscall *)(Actor *)>(sig);
     return fn(this);
+}
+
+std::string Actor::getNametagText() {
+    const std::string* nametag = getNametag();
+    return nametag ? *nametag : std::string();
 }
 
 bool Actor::hasCategory(ActorCategory category) {
@@ -302,12 +316,9 @@ bool Actor::hasCategory(ActorCategory category) {
 }
 
 bool Actor::isValid() {
+    if (!SDK::clientInstance) return false;
     auto lp = SDK::clientInstance->getLocalPlayer();
-    if(!lp) return false;
-    auto level = lp->getLevel();
-    if(!level) return false;
-    //if(!this->GetEntityContextV1_20_50().isValid()) return false;
-    return true;
+    return lp != nullptr && lp->getLevel() != nullptr;
 }
 
 RenderPositionComponent *Actor::getRenderPositionComponent() { //??$try_get@URenderPositionComponent
@@ -420,8 +431,12 @@ float Actor::getApproximateReach(Actor *target) {
 }
 
 bool Actor::IsOnSameTeam(Actor *actor) {
-    std::string playerName = *this->getNametag();
-    std::string actorName = *actor->getNametag();
+    const std::string* playerTag = this->getNametag();
+    const std::string* actorTag = actor->getNametag();
+    if (!playerTag || !actorTag) return false;
+
+    std::string playerName = *playerTag;
+    std::string actorName = *actorTag;
 
     if (playerName.empty() || actorName.empty()) return false;
 

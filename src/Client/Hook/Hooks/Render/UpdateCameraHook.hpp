@@ -8,7 +8,7 @@ class UpdateCameraHook : public Hook
 private:
     static void* updateCameraCallback(MinecraftCamera::CameraComponent* cam, void* idk, void* idk2)
     {
-        auto event = nes::make_holder<SomeCameraRelatedEvent>(
+        auto event = makeEvent<SomeCameraRelatedEvent>(
             cam->mOrientation, cam->mPosition,
             cam->mAspectRatio, cam->mFieldOfView,
             cam->mNearPlane, cam->mFarPlane,

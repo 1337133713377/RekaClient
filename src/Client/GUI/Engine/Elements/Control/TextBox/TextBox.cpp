@@ -58,7 +58,7 @@ std::string FlarialGUI::TextBoxVisual(int index, std::string& text, int limit, f
 
 	TextBoxes[index].curBgCol = FlarialGUI::LerpColor(TextBoxes[index].curBgCol, CursorInRect(x, y + (isInScrollView ? scrollpos: 0), Constraints::SpacingConstraint(1.85, textWidth), percHeight) ? D2D1::ColorF(bgCol.r * 0.8, bgCol.g * 0.8, bgCol.b * 0.8, bgCol.a) : bgCol, 0.10f * FlarialGUI::frameFactor);
 
-	TextBoxes[index].curBgCol.a = clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value;
+	TextBoxes[index].curBgCol.a = FlarialGUI::overriddenAlpha;
 
 	if (CursorInRect(x, y + (isInScrollView ? scrollpos : 0), Constraints::SpacingConstraint(1.85, textWidth), percHeight) && !TextBoxes[index].isHovering) {
 		TextBoxes[index].isHovering = true;
@@ -181,19 +181,17 @@ std::string FlarialGUI::TextBox(int index, std::string& text, int limit, float x
 
 	if (CursorInRect(x, y, width, height) && FlarialGUI::TextBoxes[index].isActive && MC::mouseButton == MouseButton::Right && !MC::held) {
 		bool resettableSettingsEnabled = Client::settings.getSettingByName<bool>("resettableSettings")->value;
-		if (resettableSettingsEnabled && moduleName != "" && settingName != "") {
-			auto mod = ModuleManager::getModule(moduleName);
-			mod->settings.deleteSetting(settingName);
-			mod->defaultConfig();
-			if (special == 2) text = std::to_string(mod->settings.getSettingByName<float>(settingName)->value);
-			else if (special == 4) text = std::to_string(mod->settings.getSettingByName<int>(settingName)->value);
-			else text = mod->settings.getSettingByName<std::string>(settingName)->value;
+		auto mod = ModuleManager::getModule(moduleName);
+		if (resettableSettingsEnabled && mod != nullptr && settingName != "") {
+			if (special == 2) text = std::to_string(mod->resetSetting<float>(settingName));
+			else if (special == 4) text = std::to_string(mod->resetSetting<int>(settingName));
+			else text = mod->resetSetting<std::string>(settingName);
 			FlarialGUI::TextBoxes[index].text = text;
 		}
 	}
 
 	if (CursorInRect(x, y, width, height) && MC::mouseAction == MouseAction::Press &&
-		MC::mouseButton == MouseButton::Left && !activeColorPickerWindows && clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value > 0.95f) {
+		MC::mouseButton == MouseButton::Left && !activeColorPickerWindows && FlarialGUI::overriddenAlpha > 0.95f) {
 
 		FlarialGUI::TextBoxes[index].isActive = true;
 		FlarialGUI::TextCursorPosition = 0;
@@ -201,12 +199,12 @@ std::string FlarialGUI::TextBox(int index, std::string& text, int limit, float x
 
 	}
 	else if (!CursorInRect(x, y, width, height) && MC::mouseAction == MouseAction::Press &&
-		MC::mouseButton == MouseButton::Left && clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value > 0.95f) {
+		MC::mouseButton == MouseButton::Left && FlarialGUI::overriddenAlpha > 0.95f) {
 		FlarialGUI::TextBoxes[index].isActive = false;
 		FlarialGUI::TextBoxes[index].text = text;
 		FlarialGUI::TextCursorPosition = 0;
 	}
-	else if (!FlarialGUI::TextBoxes[index].isActive && !activeColorPickerWindows && clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value > 0.95f) {
+	else if (!FlarialGUI::TextBoxes[index].isActive && !activeColorPickerWindows && FlarialGUI::overriddenAlpha > 0.95f) {
 		FlarialGUI::TextBoxes[index].text = text;
 	}
 

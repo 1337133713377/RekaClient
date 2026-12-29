@@ -1,5 +1,4 @@
 #include "Module.hpp"
-#include "Utils/UserActionLogger.hpp"
 
 #include "../../Client.hpp"
 
@@ -7,9 +6,10 @@
 
 #include "ClickGUI/ClickGUI.hpp"
 #include "Scripting/ScriptManager.hpp"
-#include "../../../Utils/Telemetry.hpp"
 #include <vector>
+#include <charconv>
 #include <cmath>
+#include <ranges>
 
 
 // Additional includes for moved implementations
@@ -113,18 +113,15 @@ namespace {
     }
 }
 
-D2D_COLOR_F Module::getColor(const std::string &text) {
-    D2D_COLOR_F col = this->getOps<bool>(text + "RGB") ? FlarialGUI::rgbColor : FlarialGUI::HexToColorF(this->getOps<std::string>(text + "Col"));
-    col.a = this->getOps<float>(text + "Opacity");
+D2D_COLOR_F Module::getColor(const std::string_view text) {
+    D2D_COLOR_F col = getOps<bool>({text, "RGB"}) ? FlarialGUI::rgbColor : FlarialGUI::HexToColorF(getOps<std::string>({text, "Col"}));
+    col.a = getOps<float>({text, "Opacity"});
     return col;
-};
+}
 
-D2D_COLOR_F Module::getColor(const std::string& text, const std::string& mod) {
-    // ???????????????????????
-    auto lol = ModuleManager::getModule(mod);
-    D2D_COLOR_F col = lol->getOps<bool>(text + "RGB") ? FlarialGUI::rgbColor : FlarialGUI::HexToColorF(lol->getOps<std::string>(text + "Col"));
-    col.a = lol->getOps<float>(text + "Opacity");
-    return col;
+D2D_COLOR_F Module::getColor(const std::string_view text, const std::string& mod) {
+    const auto module = ModuleManager::getModule(mod);
+    return module != nullptr ? module->getColor(text) : D2D1::ColorF(D2D1::ColorF::White);
 }
 
 void Module::initSettingsPage() {
@@ -193,6 +190,8 @@ void Module::normalRenderCore(int index, std::string &text) {
             : (textMetrics.x + Constraints::SpacingConstraint(2.0, realspacing)) * getOps<float>("rectwidth")
     );
     float rectHeight = textHeight * getOps<float>("rectheight");
+    if (const auto lines = std::ranges::count(text, '\n') + 1; lines > 1) // One line has room enough
+        rectHeight += textMetrics.y * static_cast<float>(lines - 1) / static_cast<float>(lines);
 
     Vec2<float> topleft;
 
@@ -238,14 +237,11 @@ void Module::normalRenderCore(int index, std::string &text) {
     if (getOps<bool>("glow"))
         FlarialGUI::ShadowRect(
             Vec2<float>(topleft.x, topleft.y),
-            Vec2<float>(rectWidth, textHeight * getOps<float>("rectheight")),
+            Vec2<float>(rectWidth, rectHeight),
             getColor("glow"), rounde.x,
             (getOps<float>("glowAmount") / 100.f) * Constraints::PercentageConstraint(0.1f, "top"));
 
-    float blur = Client::settings.getSettingByName<float>("blurintensity")->value;
     if (getOps<bool>("BlurEffect")) FlarialGUI::BlurRect(D2D1::RoundedRect(D2D1::RectF(topleft.x, topleft.y, topleft.x + rectWidth, topleft.y + rectHeight), rounde.x, rounde.x));
-    //Blur::RenderBlur(SwapchainHook::mainRenderTargetView, 3, blur, topleft.x, topleft.y, rectWidth, rectHeight, rounde.x);
-
 
     if (getOps<bool>("rectShadow"))
         FlarialGUI::RoundedRect(
@@ -285,36 +281,18 @@ void Module::normalRenderCore(int index, std::string &text) {
         );
     }
 
-    if (false) {
-        auto txtCol = getColor("text");
-        float guiScale = SDK::clientInstance->getGuiData()->getGuiScale();
-
-        SDK::pushDrawTextQueueEntry(DrawTextQueueEntry(
-            text,
-            RectangleArea(
-                (topleft.x + Constraints::SpacingConstraint(paddingX, textWidth)) / guiScale,
-                0,
-                (topleft.y + Constraints::SpacingConstraint(paddingY, textWidth)) / guiScale,
-                0),
-            MCCColor(txtCol.r, txtCol.g, txtCol.b, txtCol.a),
-            static_cast<ui::TextAlignment>(alignment),
-            TextMeasureData(getOps<float>("textscale") * 2.f, getOps<bool>("textShadow"), false),
-            CaretMeasureData{-1, 0}
-        ));
-    } else {
-        // Use formatted text rendering to support color tags like {red}, {green}, {#ff00ff}, {reset}
-        FlarialGUI::FlarialTextWithFontFormatted(
-            topleft.x + Constraints::SpacingConstraint(paddingX, textWidth),
-            topleft.y + Constraints::SpacingConstraint(paddingY, textWidth),
-            text,
-            rectWidth,
-            rectHeight,
-            alignment,
-            textSize, DWRITE_FONT_WEIGHT_NORMAL,
-            getColor("text"),
-            true
-        );
-    }
+    // Use formatted text rendering to support color tags like {red}, {green}, {#ff00ff}, {reset}
+    FlarialGUI::FlarialTextWithFontFormatted(
+        topleft.x + Constraints::SpacingConstraint(paddingX, textWidth),
+        topleft.y + Constraints::SpacingConstraint(paddingY, textWidth),
+        text,
+        rectWidth,
+        rectHeight,
+        alignment,
+        textSize, DWRITE_FONT_WEIGHT_NORMAL,
+        getColor("text"),
+        true
+    );
 
 
     if (getOps<bool>("border"))
@@ -324,7 +302,7 @@ void Module::normalRenderCore(int index, std::string &text) {
             Constraints::RelativeConstraint((getOps<float>("borderWidth") * getOps<float>("uiscale")) / 100.0f, "height", true),
             getColor("border"),
             rectWidth,
-            textHeight * getOps<float>("rectheight"),
+            rectHeight,
             rounde.x,
             rounde.x
         );
@@ -366,24 +344,15 @@ void Module::normalRender(int index, std::string &value) {
     if (!isEnabled() || SDK::getCurrentScreen() != "hud_screen") return;
     if (value.empty()) return;
 
-    std::string text{};
-    if (this->settings.getSettingByName<std::string>("text") != nullptr) text = getOps<std::string>("text");
+    // Labels such as "{colorRange(value, 30, 60)}" need a number, but values like "11:45 PM" are not one.
+    double number = 0.0;
+    const char* end = value.data() + value.size();
+    const auto parsed = std::from_chars(value.data(), end, number);
+    const bool isNumber = parsed.ec == std::errc{} && parsed.ptr == end;
 
-    // Convert value to numeric for expression math (colorRange, colorGradient, etc.)
-    double numericValue = 0.0;
-    try {
-        size_t pos = 0;
-        numericValue = std::stod(value, &pos);
-        // Only accept if the entire string was consumed (not partial like "11:45 PM" → 11)
-        if (pos != value.size()) numericValue = 0.0;
-    } catch (...) {}
-
-    // Process rift expressions if present
-    // Always pass the original string so {value} preserves the module's formatting
-    // (e.g., "0.00" stays "0.00", "11:45 PM" stays "11:45 PM")
-    if (ExpressionFormat::hasExpressions(text)) {
-        text = ExpressionFormat::format(text, numericValue, value);
-    }
+    std::string text;
+    if (const auto* format = this->settings.getSettingByName<std::string>("text"))
+        text = ExpressionFormat::format(format->value, isNumber ? number : 0.0, value, isNumber);
 
     normalRenderCore(index, text);
 }
@@ -435,25 +404,32 @@ void Module::addHeader(const std::string& text) {
     padding += Constraints::RelativeConstraint(0.055f, "height", true);
 }
 
+/// Writes the lines that explain a setting, under its name. Returns the height of the lines after the first one.
+static float drawSubtext(const std::string& subtext, const float x, float y, const D2D1_COLOR_F& color) {
+    const float fontSize = Constraints::RelativeConstraint(0.12f, "height", true);
+    const float lineHeight = Constraints::RelativeConstraint(0.0185f, "height", true);
+
+    y += Constraints::RelativeConstraint(0.0205f, "height", true);
+    int lines = 0;
+    for (const auto line : std::views::split(std::string_view(subtext), '\n')) {
+        const std::string text(line.begin(), line.end());
+        FlarialGUI::FlarialTextWithFont(x, y + lineHeight * static_cast<float>(lines++), FlarialGUI::to_wide(text).c_str(), 200, 0,
+                                        DWRITE_TEXT_ALIGNMENT_LEADING, fontSize, DWRITE_FONT_WEIGHT_MEDIUM, color, false);
+    }
+    return lineHeight * static_cast<float>(lines - 1);
+}
+
 void Module::addElementText(const std::string& text, const std::string& subtext) {
     float x = Constraints::PercentageConstraint(0.019, "left");
     float y = Constraints::PercentageConstraint(0.10, "top") + padding;
 
-    float subtextY;
-    float fontSize = Constraints::RelativeConstraint(0.140f, "height", true);
-    float fontSize2 = Constraints::RelativeConstraint(0.12f, "height", true);
-
-    if (!subtext.empty()) {
-        y -= Constraints::RelativeConstraint(0.009f, "height", true);
-        subtextY = y;
-    } else {
-        y += Constraints::RelativeConstraint(0.0015f, "height", true);
-    }
+    const float fontSize = Constraints::RelativeConstraint(0.140f, "height", true);
+    y += Constraints::RelativeConstraint(subtext.empty() ? 0.0015f : -0.0105f, "height", true);
 
     D2D1_COLOR_F textCol = clickgui->getColor("settingsText", "ClickGUI");
     D2D1_COLOR_F subtextCol = clickgui->getColor("settingsSubtext", "ClickGUI");
-    textCol.a *= clickgui->getOps<float>("_overrideAlphaValues_");
-    subtextCol.a *= clickgui->getOps<float>("_overrideAlphaValues_");
+    textCol.a *= FlarialGUI::overriddenAlpha;
+    subtextCol.a *= FlarialGUI::overriddenAlpha;
 
     if (ClickGUI::settingsOpacity != 1) {
         textCol.a = ClickGUI::settingsOpacity;
@@ -462,41 +438,20 @@ void Module::addElementText(const std::string& text, const std::string& subtext)
 
     FlarialGUI::FlarialTextWithFont(x, y, FlarialGUI::to_wide(text).c_str(), 200, 0, DWRITE_TEXT_ALIGNMENT_LEADING, fontSize, DWRITE_FONT_WEIGHT_MEDIUM, textCol, false);
 
-    if (!subtext.empty()) {
-        std::vector<std::string> lines;
-        std::stringstream ss(subtext);
-        std::string line;
-
-        while (std::getline(ss, line, '\n')) lines.push_back(line);
-
-        for (std::string t: lines) {
-            subtextY += Constraints::RelativeConstraint(0.017f, "height", true);
-            FlarialGUI::FlarialTextWithFont(x, subtextY, FlarialGUI::to_wide(t).c_str(), 200, 0, DWRITE_TEXT_ALIGNMENT_LEADING, fontSize2, DWRITE_FONT_WEIGHT_MEDIUM, subtextCol, false);
-        }
-
-        padding += Constraints::RelativeConstraint(0.018f, "height", true) * (lines.size() - 1.f);
-    }
+    if (!subtext.empty()) padding += drawSubtext(subtext, x, y, subtextCol);
 }
 
 void Module::addElementTextWithBackground(const std::string& text, const std::string& subtext) {
     float x = Constraints::PercentageConstraint(0.019, "left");
     float y = Constraints::PercentageConstraint(0.10, "top") + padding;
 
-    float subtextY;
-    float fontSize = Constraints::RelativeConstraint(0.140f, "height", true);
-    float fontSize2 = Constraints::RelativeConstraint(0.12f, "height", true);
-
-    if (!subtext.empty()) {
-        y -= Constraints::RelativeConstraint(0.009f, "height", true);
-        subtextY = y;
-    } else {
-        y += Constraints::RelativeConstraint(0.0015f, "height", true);
-    }
+    const float fontSize = Constraints::RelativeConstraint(0.140f, "height", true);
+    y += Constraints::RelativeConstraint(subtext.empty() ? 0.0015f : -0.0105f, "height", true);
 
     D2D1_COLOR_F textCol = clickgui->getColor("settingsText", "ClickGUI");
     D2D1_COLOR_F subtextCol = clickgui->getColor("settingsSubtext", "ClickGUI");
-    textCol.a *= clickgui->getOps<float>("_overrideAlphaValues_");
-    subtextCol.a *= clickgui->getOps<float>("_overrideAlphaValues_");
+    textCol.a *= FlarialGUI::overriddenAlpha;
+    subtextCol.a *= FlarialGUI::overriddenAlpha;
 
     if (ClickGUI::settingsOpacity != 1) {
         textCol.a = ClickGUI::settingsOpacity;
@@ -529,20 +484,7 @@ void Module::addElementTextWithBackground(const std::string& text, const std::st
 
     FlarialGUI::FlarialTextWithFont(x * 1.015f, y + textHeight * 0.08f * (lines.size() - 1.f), FlarialGUI::to_wide(text).c_str(), 200, 0, DWRITE_TEXT_ALIGNMENT_LEADING, fontSize, DWRITE_FONT_WEIGHT_MEDIUM, textCol, false);
 
-    if (!subtext.empty()) {
-        std::vector<std::string> subtextLines;
-        std::stringstream ss(subtext);
-        std::string subtextLine;
-
-        while (std::getline(ss, subtextLine, '\n')) subtextLines.push_back(subtextLine);
-
-        for (std::string t: subtextLines) {
-            subtextY += Constraints::RelativeConstraint(0.017f, "height", true);
-            FlarialGUI::FlarialTextWithFont(x, subtextY, FlarialGUI::to_wide(t).c_str(), 200, 0, DWRITE_TEXT_ALIGNMENT_LEADING, fontSize2, DWRITE_FONT_WEIGHT_MEDIUM, subtextCol, false);
-        }
-
-        padding += Constraints::RelativeConstraint(0.018f, "height", true) * (subtextLines.size() - 1.f);
-    }
+    if (!subtext.empty()) padding += drawSubtext(subtext, x, y, subtextCol);
 }
 
 void Module::addButton(const std::string &text, const std::string &subtext, const std::string &buttonText, std::function<void()> action) {
@@ -1043,10 +985,7 @@ void Module::postLoad(bool softLoad) {
     this->totalmaps = 0;
     keybindActions.clear();
 
-    if (Client::hasLegacySettings) this->loadLegacySettings();
-
-    if (!isScripting()) this->defaultConfig();
-    else this->defaultConfig();
+    this->defaultConfig();
 
     keybindActions.push_back([this](std::vector<std::any> args)-> std::any {
         if (SDK::getCurrentScreen() != "hud_screen" &&
@@ -1078,27 +1017,6 @@ void Module::postLoad(bool softLoad) {
     this->onSetup();
 }
 
-void Module::loadLegacySettings() {
-    if (isScripting() || !Client::legacySettings.getSettingByName<std::string>("currentConfig")) return;
-    if (Client::legacySettings.getSettingByName<std::string>("currentConfig")->value != "default") legacySettingsPath = std::filesystem::path(Client::legacyDir) / Client::legacySettings.getSettingByName<std::string>("currentConfig")->value / (name + ".flarial");
-    else if (std::filesystem::exists(Client::legacyDir + "\\default") && std::filesystem::is_directory(Client::legacyDir + "\\default")) legacySettingsPath = std::filesystem::path(Client::legacyDir) / "default" / (name + ".flarial");
-    else legacySettingsPath = std::filesystem::path(Client::legacyDir) / (name + ".flarial");
-
-    if (!std::filesystem::exists(legacySettingsPath)) return;
-
-    std::ifstream inputFile(legacySettingsPath);
-    if (!inputFile.is_open()) {
-        Logger::error("Failed to open legacy settings file: {}", legacySettingsPath.string());
-        return;
-    }
-
-    std::stringstream ss;
-    ss << inputFile.rdbuf();
-    inputFile.close();
-
-    if (!ss.str().empty() && ss.str() != "null") this->settings.AppendFromJson(ss.str(), true);
-}
-
 void Module::loadSettings(bool softLoad) {
     if (this->isScripting()) {
         if (!std::filesystem::exists(settingspath)) {
@@ -1122,7 +1040,9 @@ void Module::loadSettings(bool softLoad) {
         if (!ss.str().empty() && ss.str() != "null") this->settings.FromJson(ss.str());
         else this->defaultConfig("all");
     } else {
-        try { settings.FromJson(Client::globalSettings[name].dump()); } catch (std::exception &e) { Logger::error("Couldn't load module settings: {}", e.what()); }
+        // Without saved settings, postLoad gives every setting its default value
+        const auto& saved = Client::globalSettings;
+        if (const auto it = saved.find(name); it != saved.end() && it->is_object()) settings.FromJson(it->dump());
     }
 
 
@@ -1137,8 +1057,7 @@ void Module::toggle() {
 }
 
 void Module::setup() {
-    if (!isScripting()) this->defaultConfig();
-    else this->defaultConfig();
+    this->defaultConfig();
 
     keybindActions.push_back([this](std::vector<std::any> args)-> std::any {
         this->active = !this->active;
@@ -1153,24 +1072,16 @@ void Module::onSetup() {
 
 // TODO: rename to Enable/Disable?
 void Module::onEnable() {
-    Telemetry::sendModuleEvent(this->name, "enable");
-    UserActionLogger::logModuleToggle(this->name, true, "enable");
-
     enabledState = true;
     if (settings.getSettingByName<bool>("enabled")) getOps<bool>("enabled") = true;
-    // Client::SaveSettings();
 }
 
 void Module::onDisable() {
-    Telemetry::sendModuleEvent(this->name, "disable");
-    UserActionLogger::logModuleToggle(this->name, false, "disable");
-
     enabledState = false;
     active = false;
     if (!terminating) {
         if (settings.getSettingByName<bool>("enabled")) getOps<bool>("enabled") = false;
     }
-    // Client::SaveSettings();
 }
 
 void Module::terminate() {
@@ -1182,7 +1093,7 @@ void Module::terminate() {
 // TODO: find all getSettingByName<bool>("enabled")->value and replace!!!
 bool Module::isEnabled() const {
     if (isScripting() && !ScriptManager::initialized) return false;
-    return enabledState;
+    return enabledState && GameSupport::has(requiredLevel);
 }
 
 void Module::setEnabled(bool enabled) {
@@ -1198,18 +1109,15 @@ void Module::setKeybind(const std::string &newKeybind) {
 }
 
 std::string &Module::getKeybind(const int keybindCount) {
-    std::string count;
-    if (keybindCount > 0) count = "-" + FlarialGUI::cached_to_string(keybindCount);
-    auto key = settings.getSettingByName<std::string>("keybind" + count);
-    if (key == nullptr) settings.addSetting("keybind", defaultKeybind);
-    return key->value;
-}
+    if (keybindCount == 0) return settings.getOrAddSettingByName<std::string>("keybind", defaultKeybind)->value;
 
-std::string &Module::getKeybind(const int keybindCount, bool whoCaresIfItsZeroOrNotTf) {
-    std::string count = "-" + FlarialGUI::cached_to_string(keybindCount);
-    auto key = settings.getSettingByName<std::string>("keybind" + count);
-    if (key == nullptr) settings.addSetting("keybind", defaultKeybind);
-    return key->value;
+    // The other keys have defaults of their own, which the module adds itself
+    auto* keybind = settings.getSettingByName<std::string>("keybind-" + FlarialGUI::cached_to_string(keybindCount));
+    if (keybind) return keybind->value;
+
+    static std::string none;
+    none.clear();
+    return none;
 }
 
 void Module::defaultAddSettings(std::string type) {
@@ -1230,7 +1138,7 @@ void Module::defaultAddSettings(std::string type) {
             "Colors: {red}, {green}, {blue}, {yellow}, {#ff8800}\n"
             "Dynamic: {colorRangeInverse(value, 30, 60)} for FPS-like\n"
             "Math: {percent(value, max)}, {round(value, 2)}, {clamp(value, 0, 100)}\n"
-            "Conditionals: {if(value, 50, GOOD, LOW)}, {ifgt}, {iflt}",
+            "Conditionals: {if(value >= 50, \"GOOD\", \"LOW\")}",
             0, "text");
         addSlider("Text Scale", "", "textscale", 2.0f);
         addDropdown("Text Alignment", "", std::vector<std::string>{"Left", "Center", "Right"}, "textalignment", true);

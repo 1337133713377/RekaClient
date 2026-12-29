@@ -20,7 +20,6 @@ public:
                 })
                 .addStaticFunction("image", [](const std::string& file, const LuaRef& rectTable) {
                     D2D1_RECT_F rect = toD2D1Rect(rectTable);
-                    if (!std::filesystem::exists(Utils::getClientPath() + "\\" + file)) return;
                     FlarialGUI::image(file, rect);
                 })
                 .addStaticFunction("text", [](const LuaRef& posTable, const std::string& text, float width, float height, const LuaRef& fontSizeRef) {

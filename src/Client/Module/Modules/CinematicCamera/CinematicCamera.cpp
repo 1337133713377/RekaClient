@@ -11,6 +11,7 @@ void CinematicCamera::onEnable() {
 
 void CinematicCamera::onDisable() {
     Deafen(this, KeyEvent, &CinematicCamera::onKey)
+    Deafen(this, TurnDeltaEvent, &CinematicCamera::onTurnDelta)
     Deafen(this, RenderEvent, &CinematicCamera::onRender)
     Module::onDisable();
 }

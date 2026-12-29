@@ -1,5 +1,11 @@
 #pragma once
 
+#include <atomic>
+#include <memory>
+#include <string>
+#include <vector>
+#include <Windows.h>
+
 #include "Client/Core/ClientInstance.hpp"
 #include "Client/GUI/RectangleArea.hpp"
 #include "Client/Render/ScreenView/ScreenView.hpp"
@@ -7,10 +13,6 @@
 #include "Client/Render/ScreenContext.hpp"
 #include "Client/Render/bgfx/Context.hpp"
 
-// New code should use these context classes directly:
-//   GameContext::instance()
-//   RenderContext::instance()
-// The SDK namespace below is maintained for backward compatibility.
 
 namespace ui {
     enum class TextAlignment {
@@ -63,8 +65,8 @@ struct DrawTextQueueEntry {
     }
 };
 
-// Legacy SDK namespace - maintained for backward compatibility
-// New code should use GameContext and RenderContext instead
+/// Entry points into the running game. The pointers are nullptr until the first frame has been drawn, and stay so on
+/// the versions of the game that only have basic support.
 namespace SDK {
     // Draw text queues
     extern std::vector<DrawTextQueueEntry> drawTextQueue;
@@ -76,9 +78,15 @@ namespace SDK {
     extern ScreenView *screenView;
     extern ScreenContext* scn;
     extern bool hasInstanced;
-    extern std::string currentScreen;
     extern uint64_t serverPing;
     extern uint64_t lastPing;
+
+    /// Thread that runs the game loop, and the player it saw during the last frame.
+    extern std::atomic<DWORD> gameThreadId;
+    extern std::atomic<LocalPlayer*> localPlayer;
+
+    /// Forgets every game object, for when they turn out not to be what we expect.
+    void resetGamePointers();
 
     // Utility functions
     bool containsIgnoreCase(const std::string &mainString, const std::string &searchString);
@@ -87,9 +95,13 @@ namespace SDK {
     extern int getServerPing();
     extern int getLastPing();
     extern void setCurrentScreen(const std::string &layer);
-    extern std::string getCurrentScreen();
+    /// Name of the screen on top. The reference stays valid forever, on every thread.
+    extern const std::string& getCurrentScreen();
+    /// "none" outside a world, "world" in a local one, "realm" on a Realm or LAN game, else the address of the server.
+    /// "unknown" in a world when this game version does not let us tell which kind it is.
     extern std::string getServerIP();
     extern std::string getServerPort();
+    /// Returns an empty pointer when packets are not available for this game version.
     extern std::shared_ptr<Packet> createPacket(int id);
     extern bool isHovered(Vec4<float> box, Vec2<float> mouse);
 }

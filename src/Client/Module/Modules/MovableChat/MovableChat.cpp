@@ -1,7 +1,6 @@
 #include "MovableChat.hpp"
 
 #include "Modules/ClickGUI/ClickGUI.hpp"
-#include "SDK/Client/Network/Packet/TextPacket.hpp"
 #include "Utils/Render/PositionUtils.hpp"
 
 
@@ -11,7 +10,6 @@ void MovableChat::onEnable()
     Listen(this, SetupAndRenderEvent, &MovableChat::onSetupAndRender)
     Listen(this, RenderEvent, &MovableChat::onRender)
     Listen(this, UIControlGetPositionEvent, &MovableChat::onUIControlGetPosition)
-    Listen(this, PacketEvent, &MovableChat::onPacket)
     Module::onEnable();
 }
 
@@ -26,7 +24,6 @@ void MovableChat::onDisable()
     Deafen(this, SetupAndRenderEvent, &MovableChat::onSetupAndRender)
     Deafen(this, RenderEvent, &MovableChat::onRender)
     Deafen(this, UIControlGetPositionEvent, &MovableChat::onUIControlGetPosition)
-    Deafen(this, PacketEvent, &MovableChat::onPacket)
 }
 
 void MovableChat::defaultConfig()
@@ -34,45 +31,14 @@ void MovableChat::defaultConfig()
     Module::defaultConfig("core");
     setDef("percentageX", 0.f);
     setDef("percentageY", 0.12658389f);
-    setDef("here", true);
-    setDef("pingsound", true);
-    setDef("mode", (std::string)"Xp Orb");
 }
 
 void MovableChat::settingsRender(float settingsOffset)
 {
     initSettingsPage();
 
-    this->addHeader("Movable Chat");
-    this->addToggle("Ping Sound", "Plays a sound when you're mentioned in the chat.", "pingsound");
-    if (settings.getSettingByName<bool>("pingsound"))
-        if (getOps<bool>("pingsound"))
-        {
-            this->addHeader("Ping Sound");
-            this->addDropdown("Sound", "Choose which sound to play",
-                              std::vector<std::string>{"Xp Orb", "Custom"}, "mode", true);
-
-            this->addButton("Choose Sound", "Choose a custom sound", "Choose", [this]
-            {
-                WinrtUtils::pickAndCopyFiles(L"*", "\\assets");
-            });
-            this->addToggle("@here", "Plays the sound when you are mentioned via @here", "here");
-        }
     FlarialGUI::UnsetScrollView();
     this->resetPadding();
-}
-
-void MovableChat::onPacket(PacketEvent& event)
-{
-    if (!this->isEnabled() && !delayDisable) return;
-    Packet* packet = event.getPacket();
-    if (packet->getId() != MinecraftPacketIds::Text) return;
-
-    auto pktOpt = getTextPacket(packet);
-    if (!pktOpt) return;
-    auto& pkt = *pktOpt;
-    std::string msg{pkt.message};
-    if (msg.empty() || !pkt.isChat()) return;
 }
 
 void MovableChat::onRender(RenderEvent& event)

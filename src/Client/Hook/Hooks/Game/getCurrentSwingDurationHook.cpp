@@ -6,7 +6,7 @@
 int getCurrentSwingDurationHook::callback(void* mob) {
     int originalDuration = funcOriginal(mob);
 
-    auto event = nes::make_holder<SwingDurationEvent>(originalDuration);
+    auto event = makeEvent<SwingDurationEvent>(originalDuration);
     eventMgr.trigger(event);
     return event->getDuration();
 }

@@ -1,6 +1,6 @@
-# Doom in Flarial
+# Doom in the client
 
-Uses [ozkl/doomgeneric](https://github.com/ozkl/doomgeneric) with some [modifications](#modifications) to make it work on Flarial, it is "*absolutely*" [buggy](#problems)
+Uses [ozkl/doomgeneric](https://github.com/ozkl/doomgeneric) with some [modifications](#modifications) to make it work on Flarial Client, the project this client comes from. It is "*absolutely*" [buggy](#problems),
 made by [rasp](https://github.com/EpiclyRaspberry) with some vibe coding (dont hate me) and manual coding
 ---
 
@@ -27,9 +27,9 @@ since this module is hella new, it may have some bugs and stuff that isnt suppos
    - hexen.wad (Hexen)
    - strife1.wad (Strife)
     </details>
-4. Rename the downloaded `.wad` file to `doom.wad` and place it on `%localappdata%\Packages\MicrosoftUWP_8wekyb3d8bbwe\RoamingState\Flarial`
+4. Rename the downloaded `.wad` file to `doom.wad` and place it in `%localappdata%\Rekaclient`
 5. Open Minecraft and inject the compiled `.dll`
-6. (If you haven't) Enable BetterFrames in the client settings (this doesn't run on dx12) and restart/reinject
+6. The game must run on DirectX 11 (this does not run on DirectX 12): see "Better Frames" in the settings of the client, only offered on some versions of the game
 7. Enable Doom's Module in the ClickGUI!
 
 ---

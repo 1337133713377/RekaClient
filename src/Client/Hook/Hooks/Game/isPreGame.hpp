@@ -8,7 +8,7 @@ private:
     static bool ClientInstance_isPreGame(ClientInstance* _this) {
         bool state = funcOriginal(_this);
 
-        auto event = nes::make_holder<isPreGameEvent>(state);
+        auto event = makeEvent<isPreGameEvent>(state);
         eventMgr.trigger(event);
 
         return event->getState();

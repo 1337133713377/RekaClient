@@ -20,22 +20,10 @@ private:
     static inline std::unordered_map<UINT32, Option*> options;
     static inline bool initialized = false;
 
-    static void initVsync(){
-        auto vsyncsetting = Client::settings.getSettingByName<bool>("vsync");
-        auto vsyncOption = Options::getOption("vsync");
-
-        if(vsyncOption == nullptr) return;
-
-        if (vsyncsetting->value && vsyncOption->getvalue())
-            vsyncOption->setvalue(false);
-        else if (!vsyncsetting->value && !vsyncOption->getvalue())
-            vsyncOption->setvalue(true);
-    }
 public:
     static void initialize(const uintptr_t optionsEntryPtr){
         optionsBaseEntry = (uintptr_t **) optionsEntryPtr;
         initialized = true;
-        initVsync();
     };
 
     static bool isInitialized() {

@@ -6,12 +6,10 @@
 #include "../../Hook/Hooks/Render/DirectX/DXGI/SwapchainHook.hpp"
 #include "../../Module/Manager.hpp"
 #include "../../Module/Modules/ClickGUI/ClickGUI.hpp"
+#include "Utils/BuildInfo.hpp"
+#include "Utils/GameSupport.hpp"
 #include "Utils/PlatformUtils.hpp"
 #include <kiero/kiero.h>
-
-// These are defined in SwapchainHook.cpp / SwapchainHook_DX12.cpp with external linkage
-extern bool dx12DeviceRemoved;
-extern bool dx11FallbackComplete;
 
 static std::string kieroRenderTypeString(kiero::RenderType::Enum type) {
     switch (type) {
@@ -28,11 +26,12 @@ void DiagCommand::execute(const std::vector<std::string>& args) {
     std::vector<std::string> lines;
 
     // Header
-    lines.emplace_back("=== Flarial Diagnostic Dump ===");
+    lines.emplace_back("=== Rekaclient diagnostic ===");
 
     // Version / Platform
-    lines.emplace_back(fmt::format("Flarial commit: {}", COMMIT_HASH));
+    lines.emplace_back(fmt::format("Rekaclient commit: {}", BuildInfo::commit));
     lines.emplace_back(fmt::format("MC version: {}", Client::version));
+    lines.emplace_back(fmt::format("Support of this version: {}", GameSupport::levelName()));
     lines.emplace_back(fmt::format("Platform: {}", PlatformUtils::getPlatformString()));
     lines.emplace_back(fmt::format("GPU: {}", MC::GPU));
 
@@ -41,11 +40,9 @@ void DiagCommand::execute(const std::vector<std::string>& args) {
     const bool kieroSaysDX12 = kiero::getRenderType() == kiero::RenderType::D3D12;
     lines.emplace_back(fmt::format("kiero render type: {}", kieroRenderTypeString(kiero::getRenderType())));
     lines.emplace_back(fmt::format("SwapchainHook::isDX12: {}", SwapchainHook::isDX12));
-    if (kieroSaysDX12 != SwapchainHook::isDX12) lines.emplace_back("*** API MISMATCH: kiero and runtime disagree! Phase 2 rehook should have fixed this. ***");
+    if (kieroSaysDX12 != SwapchainHook::isDX12) lines.emplace_back("The game does not draw with the DirectX version that was expected at the start");
     lines.emplace_back(fmt::format("SwapchainHook::init: {}", SwapchainHook::init.load()));
     lines.emplace_back(fmt::format("SwapchainHook::initImgui: {}", SwapchainHook::initImgui.load()));
-    lines.emplace_back(fmt::format("dx12DeviceRemoved: {}", dx12DeviceRemoved));
-    lines.emplace_back(fmt::format("dx11FallbackComplete: {}", dx11FallbackComplete));
     lines.emplace_back(fmt::format("D2D::context exists: {}", D2D::context != nullptr));
     lines.emplace_back(fmt::format("D3D11 device exists: {}", SwapchainHook::d3d11Device != nullptr));
     lines.emplace_back(fmt::format("D3D11 context exists: {}", SwapchainHook::context != nullptr));
@@ -54,10 +51,6 @@ void DiagCommand::execute(const std::vector<std::string>& args) {
     bool killdx = false;
     if (const auto* setting = Client::settings.getSettingByName<bool>("killdx")) killdx = setting->value;
     lines.emplace_back(fmt::format("Better Frames (killdx): {}", killdx));
-
-    bool recreateAtStart = false;
-    if (const auto* setting = Client::settings.getSettingByName<bool>("recreateAtStart")) recreateAtStart = setting->value;
-    lines.emplace_back(fmt::format("recreateAtStart: {}", recreateAtStart));
 
     // Window / Rendering
     lines.emplace_back("--- Window / Rendering ---");
@@ -69,8 +62,8 @@ void DiagCommand::execute(const std::vector<std::string>& args) {
     // Screen state
     lines.emplace_back("--- Screen State ---");
     lines.emplace_back(fmt::format("currentScreen: {}", SDK::getCurrentScreen()));
-    lines.emplace_back(fmt::format("Client::init: {}", Client::init));
-    lines.emplace_back(fmt::format("Client::disable: {}", Client::disable));
+    lines.emplace_back(fmt::format("Client::init: {}", Client::init.load()));
+    lines.emplace_back(fmt::format("Client::disable: {}", Client::disable.load()));
 
     // ClickGUI state — key diagnostic for invisible GUI
     lines.emplace_back("--- ClickGUI State ---");
@@ -118,17 +111,13 @@ void DiagCommand::execute(const std::vector<std::string>& args) {
 
     // Write abbreviated info to chat (full dump is in log)
     addCommandMessage("§aDiagnostic dump written to log file.");
-    addCommandMessage("§7Flarial §f{} §7| MC §f{} §7| §f{}", COMMIT_HASH, Client::version, PlatformUtils::getPlatformString());
+    addCommandMessage("§7Rekaclient §f{} §7| MC §f{} §7| §f{}", BuildInfo::commit, Client::version, PlatformUtils::getPlatformString());
     addCommandMessage("§7DX: kiero=§f{} §7isDX12=§f{} §7init=§f{} §7imgui=§f{}",
         kieroRenderTypeString(kiero::getRenderType()),
         SwapchainHook::isDX12,
         SwapchainHook::init.load(),
         SwapchainHook::initImgui.load());
-    addCommandMessage("§7D2D=§f{} §7killdx=§f{} §7dxRemoved=§f{} §7dx11Fallback=§f{}",
-        D2D::context != nullptr,
-        killdx,
-        dx12DeviceRemoved,
-        dx11FallbackComplete);
+    addCommandMessage("§7D2D=§f{} §7killdx=§f{}", D2D::context != nullptr, killdx);
     addCommandMessage("§7Screen: §f{} §7| FPS: §f{} §7| Window: §f{}x{}",
         SDK::getCurrentScreen(), MC::fps,
         static_cast<int>(MC::windowSize.x), static_cast<int>(MC::windowSize.y));
@@ -138,6 +127,5 @@ void DiagCommand::execute(const std::vector<std::string>& args) {
             clickgui->active, clickgui->getKeybind(), ClickGUI::baseHeightActual);
 
     addCommandMessage("§7Modules: §f{} §7registered, §f{} §7enabled", ModuleManager::moduleMap.size(), enabledCount);
-    addCommandMessage("§eLog path: §f%localappdata%\\Flarial\\Client\\logs\\latest.log");
-    addCommandMessage("§cSend your log file when requested to.");
+    addCommandMessage("§eOpen the log folder with §f.path logs");
 }

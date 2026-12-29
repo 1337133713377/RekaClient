@@ -1,65 +1,38 @@
 #pragma once
 
-#include <vector>
-#include <string>
+#include <atomic>
 #include <filesystem>
+#include <shared_mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
 #include <lib/json/json_fwd.hpp>
 #include <windows.h>
 
-// Forward declarations
 class Settings;
-class ConfigManager;
-class ClientSettingsManager;
-class WindowManager;
-class InitializationManager;
-
-#define ADD_SETTING(setting, value) \
-if (Client::settings.getSettingByName<decltype(value)>(setting) == nullptr) \
-Client::settings.addSetting(setting, value);
+class LocalPlayer;
 
 namespace fs = std::filesystem;
 
-// Legacy Client class - forwards to new managers for backward compatibility
-// New code should use the manager classes directly:
-//   ConfigManager::instance()
-//   ClientSettingsManager::instance()
-//   WindowManager::instance()
-//   InitializationManager::instance()
+/// What the whole client shares: its state, its settings and the window of the game.
 class Client {
 public:
-    // Thread ID - forwards to WindowManager
+    static std::atomic<bool> init;    ///< Everything is ready
+    static std::atomic<bool> disable; ///< The client is being ejected: hooks must only call the game
+
+    static std::string version; ///< Version of the game, such as "1.26.71"
+    static HMODULE currentModule;
+    static HWND window;
     static std::thread::id g_mainThreadId;
 
-    // Version info - forwards to InitializationManager
-    static std::string current_commit;
-    static float elapsed;
-    static uint64_t start;
-    static std::string version;
-
-    // Config - forwards to ConfigManager
-    static std::vector<std::string> availableConfigs;
-    static std::string activeConfig;
-    static std::string path;
-    static std::string legacyPath;
-    static std::string legacyDir;
-
-    // Window - forwards to WindowManager
-    static HWND window;
-    static HMODULE currentModule;
-
-    // Settings - forwards to ClientSettingsManager
+    /// Settings of the client itself. Those of the modules are in the modules.
     static Settings settings;
-    static Settings legacySettings;
+    /// The active config as it was read from the disk: the settings of every module, by name.
     static nlohmann::json globalSettings;
-    static bool hasLegacySettings;
-    static bool softLoadLegacy;
-    static bool privateInit;
-    static bool savingSettings;
-    static bool savingPrivate;
 
-    // Initialization state - forwards to InitializationManager
-    static bool init;
-    static bool disable;
+    /// The config that the menu shows. When the player chooses another one there, the menu switches to it.
+    static std::string activeConfig;
 
     class LocalPlayerState {
     private:
@@ -73,36 +46,28 @@ public:
         const std::string getUserName();
         const std::string getServerIP();
 
-        void update(ClientInstance* client);
+        /// Called by the game thread for each frame, with nullptr outside a world.
+        void update(LocalPlayer* player);
     };
 
     static LocalPlayerState& getPlayerState();
 
-    // Helper functions
-    static std::vector<std::string> getPlayersVector(const nlohmann::json& data);
+    static void initialize();
 
-    // Protocol handler
-    static void UnregisterActivationHandler();
+    // Configs are named after their file, such as "default.json". The modules restart when the config changes.
+    static bool createConfig(const std::string& name);
+    static bool switchConfig(const std::string& name);
+    static bool deleteConfig(const std::string& name);
+    static void reloadConfig();
+    /// The configs of the folder. Only for the thread that draws the menu.
+    static const std::vector<std::string>& getConfigs();
+    /// Makes getConfigs read the folder again.
+    static void refreshConfigs();
 
-    // Config operations - forward to ConfigManager
-    static void createConfig(std::string name);
-    static void switchConfig(std::string name, bool deleting = false);
-    static void deleteConfig(std::string name);
-    static void loadAvailableConfigs();
-
-    // Settings operations - forward to ClientSettingsManager
-    static void LoadLegacySettings();
     static void SavePrivate();
     static void LoadPrivate();
     static void SaveSettings();
     static void LoadSettings();
-    static void CheckSettingsFile();
 
-    // Window operations - forward to WindowManager
-    static void setWindowTitle(std::string title);
     static void centerCursor();
-
-    // Initialization - forward to InitializationManager
-    static void PerformPostLegacySetup();
-    static void initialize();
 };

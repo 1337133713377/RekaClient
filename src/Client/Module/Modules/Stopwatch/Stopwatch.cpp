@@ -47,8 +47,8 @@ void Stopwatch::onEnable() {
 
 void Stopwatch::onDisable() {
 	Deafen(this, KeyEvent, &Stopwatch::onKey)
-	Listen(this, RenderEvent, &Stopwatch::onRender)
-		Module::onDisable();
+	Deafen(this, RenderEvent, &Stopwatch::onRender)
+	Module::onDisable();
 }
 
 void Stopwatch::defaultConfig() {
@@ -206,10 +206,7 @@ void Stopwatch::normalRenderCore(int index, std::string &text) {
             getColor("glow"), rounde.x,
             (getOps<float>("glowAmount") / 100.f) * Constraints::PercentageConstraint(0.1f, "top"));
 
-    float blur = Client::settings.getSettingByName<float>("blurintensity")->value;
     if (getOps<bool>("BlurEffect")) FlarialGUI::BlurRect(D2D1::RoundedRect(D2D1::RectF(topleft.x, topleft.y, topleft.x + rectWidth, topleft.y + rectHeight), rounde.x, rounde.x));
-    //Blur::RenderBlur(SwapchainHook::mainRenderTargetView, 3, blur, topleft.x, topleft.y, rectWidth, rectHeight, rounde.x);
-
 
     if (getOps<bool>("rectShadow"))
         FlarialGUI::RoundedRect(
@@ -306,7 +303,6 @@ std::string Stopwatch::getFormattedTime(double seconds) {
 }
 
 void Stopwatch::onKey(KeyEvent& event) {
-	if (!SDK::clientInstance || !SDK::clientInstance->getLocalPlayer()) return;
 	if (this->isEnabled() && SDK::getCurrentScreen() == "hud_screen") {
 		this->keybindActions[0]({ std::any(event) });
 	}

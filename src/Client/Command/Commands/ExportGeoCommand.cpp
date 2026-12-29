@@ -22,7 +22,7 @@ void ExportGeoCommand::execute(const std::vector<std::string>& args) {
     std::string targetName;
     if (args.empty()) {
         targetName = String::removeNonAlphanumeric(
-            String::removeColorCodes(String::toLower(*player->getNametag())));
+            String::removeColorCodes(String::toLower(player->getNametagText())));
     } else {
         targetName = String::toLower(args[0]);
     }
@@ -47,7 +47,7 @@ void ExportGeoCommand::execute(const std::vector<std::string>& args) {
         }
 
         // Ensure output directory exists
-        std::filesystem::path folder(Utils::getRoamingPath() + "\\Flarial\\Geometry");
+        std::filesystem::path folder(Utils::getClientPath() + "\\Geometry");
         if (!exists(folder)) create_directories(folder);
 
         std::string filename = String::removeNonAlphanumeric(entry.name) + "_geometry.json";

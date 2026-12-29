@@ -41,7 +41,6 @@
 #include "Render/RenderOrderExecuteEvent.hpp"
 #include "Render/HandleVisibilityUpdatesEvent.hpp"
 #include "Render/UIControlGetPositionEvent.hpp"
-#include "Misc/ProtocolEvent.hpp"
 #include "Game/RenderItemInHandEvent.hpp"
 #include "Render/RenderOutlineSelectionEvent.hpp"
 #include "Game/ReadFileEvent.hpp"

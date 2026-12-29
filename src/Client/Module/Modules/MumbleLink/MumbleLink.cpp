@@ -1,148 +1,125 @@
+#include <winsock2.h>
+#include <ws2tcpip.h>
+
 #include "MumbleLink.hpp"
 
+#include <chrono>
+#include <condition_variable>
 
-void MumbleLink::onEnable()
-{
-    Module::onEnable();
-    std::thread serverthread([&]() {
-        while (this->isEnabled()) {
-            SendDataToServer();
-            Sleep(5000);
-        }
-    });
-    std::thread datathread([&]() {
-        while (this->isEnabled()) {
-            if (SDK::clientInstance and SDK::clientInstance->getLocalPlayer()) {
-                Pos = *SDK::clientInstance->getLocalPlayer()->getPosition();
-                auto rot = SDK::clientInstance->getLocalPlayer()->getActorRotationComponent()->rot;
-                yaw = rot.x;
-                pitch = rot.y;
-                PlayerName = SDK::clientInstance->getLocalPlayer()->getPlayerName();
-                Context = getOps<std::string>("context").empty() ? SDK::getServerIP() : getOps<std::string>("context");
-            }
-            else {
+#include "Client.hpp"
+#include "GUI/Engine/Engine.hpp"
+#include "SDK/SDK.hpp"
 
-            }
+#pragma comment(lib, "Ws2_32.lib")
 
-            Sleep(20);
-        }
-    });
+using namespace std::chrono_literals;
 
-    serverthread.detach();
-    datathread.detach();
+namespace {
+    constexpr u_short pluginPort = 5080;
 
+    /// Waits, but not longer than the module stays enabled.
+    void waitFor(std::chrono::milliseconds duration, const std::stop_token& stop) {
+        std::mutex mutex;
+        std::unique_lock lock(mutex);
+        std::condition_variable_any().wait_for(lock, stop, duration, [] { return false; });
+    }
+
+    void append(std::string& message, const std::string& text) {
+        const auto length = static_cast<uint32_t>(text.length());
+        message.append(reinterpret_cast<const char*>(&length), sizeof(length));
+        message += text;
+    }
+
+    void append(std::string& message, float value) {
+        message.append(reinterpret_cast<const char*>(&value), sizeof(value));
+    }
 }
 
-void MumbleLink::onDisable()
-{
+void MumbleLink::onEnable() {
+    Listen(this, TickEvent, &MumbleLink::onTick)
+    Module::onEnable();
+    sender = std::jthread([this](const std::stop_token& stop) { run(stop); });
+}
+
+void MumbleLink::onDisable() {
+    sender.request_stop();
+    Deafen(this, TickEvent, &MumbleLink::onTick)
     Module::onDisable();
 }
 
-void MumbleLink::defaultConfig()
-{
+void MumbleLink::defaultConfig() {
     Module::defaultConfig("core");
-    setDef("context", (std::string)"");
-    
+    setDef("context", (std::string) "");
 }
 
-void MumbleLink::settingsRender(float settingsOffset)
-{
+void MumbleLink::settingsRender(float settingsOffset) {
     initSettingsPage();
 
     addTextBox("Channel/Room", "Keep empty to use the Server IP.", getOps<std::string>("context"));
 
     FlarialGUI::UnsetScrollView();
-
     resetPadding();
 }
 
-void MumbleLink::SendDataToServer()
-{
-    WSADATA wsaData;
-    SOCKET ConnectSocket = INVALID_SOCKET;
-    struct sockaddr_in serverAddr;
+void MumbleLink::onTick(TickEvent& event) {
+    auto* player = SDK::clientInstance->getLocalPlayer();
+    if (player == nullptr) return;
 
-    // Initialize Winsock
-    WSAStartup(MAKEWORD(2, 2), &wsaData);
-
-    // Create socket
-    ConnectSocket = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (ConnectSocket == INVALID_SOCKET) {
-        std::cout << "Socket creation failed." << std::endl;
-        WSACleanup();
-        return;
+    State current;
+    if (const auto* position = player->getPosition()) current.position = *position;
+    if (const auto* rotation = player->getActorRotationComponent()) {
+        current.yaw = rotation->rot.x;
+        current.pitch = rotation->rot.y;
     }
+    current.player = player->getPlayerName();
+    current.room = getOps<std::string>("context");
+    if (current.room.empty()) current.room = SDK::getServerIP();
 
-    // Setup server address
-    serverAddr.sin_family = AF_INET;
-    serverAddr.sin_port = htons(5080);
-    inet_pton(AF_INET, "127.0.0.1", &serverAddr.sin_addr);
+    const std::lock_guard lock(mutex);
+    state = std::move(current);
+}
 
-    // Connect to server
-    if (connect(ConnectSocket, (struct sockaddr*)&serverAddr, sizeof(serverAddr)) == SOCKET_ERROR) {
-        std::cout << "Connection failed. Error: " << WSAGetLastError() << std::endl;
-        closesocket(ConnectSocket);
-        WSACleanup();
-        return;
+void MumbleLink::run(const std::stop_token& stop) {
+    WSADATA data;
+    if (WSAStartup(MAKEWORD(2, 2), &data) != 0) return;
+
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(pluginPort);
+    inet_pton(AF_INET, "127.0.0.1", &address.sin_addr);
+
+    while (!stop.stop_requested()) {
+        const SOCKET connection = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        if (connection != INVALID_SOCKET) {
+            if (connect(connection, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == 0) {
+                Logger::info("Connected to the plugin of Mumble");
+                sendState(connection, stop);
+            }
+            closesocket(connection);
+        }
+        waitFor(5s, stop); // Mumble may start later
     }
-
-    std::cout << "Connected to Mumble link!" << std::endl;
-
-    // Data to send
-
-
-    // Send data continuously
-    while (ModuleManager::getModule("Mumble Link")->getOps<bool>("enabled")) {
-        // Send floats
-        if (send(ConnectSocket, (char*)&Pos.x, sizeof(Pos.x), 0) == SOCKET_ERROR) {
-            std::cout << "Send failed. Error: " << WSAGetLastError() << std::endl;
-            break;
-        }
-
-        if (send(ConnectSocket, (char*)&Pos.y, sizeof(Pos.y), 0) == SOCKET_ERROR) {
-            std::cout << "Send failed. f2" << std::endl;
-            break;
-        }
-        if (send(ConnectSocket, (char*)&Pos.z, sizeof(Pos.z), 0) == SOCKET_ERROR) {
-            std::cout << "Send failed. f3" << std::endl;
-            break;
-        }
-
-        if (send(ConnectSocket, (char*)&yaw, sizeof(yaw), 0) == SOCKET_ERROR) {
-            std::cout << "Send failed. yaw" << std::endl;
-            break;
-        }
-        if (send(ConnectSocket, (char*)&pitch, sizeof(pitch), 0) == SOCKET_ERROR) {
-            std::cout << "Send failed. pitch" << std::endl;
-            break;
-        }
-
-        // Send first string length and data
-        uint32_t len1 = PlayerName.length();
-        if (send(ConnectSocket, (char*)&len1, sizeof(len1), 0) == SOCKET_ERROR) {
-            std::cout << "Send failed. s1" << std::endl;
-            break;
-        }
-        if (send(ConnectSocket, PlayerName.c_str(), len1, 0) == SOCKET_ERROR) {
-            std::cout << "Send failed. s11" << std::endl;
-            break;
-        }
-
-        // Send second string length and data
-        uint32_t len2 = Context.length();
-        if (send(ConnectSocket, (char*)&len2, sizeof(len2), 0) == SOCKET_ERROR) {
-            std::cout << "Send failed. s2" << std::endl;
-            break;
-        }
-        if (send(ConnectSocket, Context.c_str(), len2, 0) == SOCKET_ERROR) {
-            std::cout << "Send failed. s22" << std::endl;
-            break;
-        }
-
-        Sleep(20);
-    }
-
-    // Close connection
-    closesocket(ConnectSocket);
     WSACleanup();
+}
+
+void MumbleLink::sendState(uintptr_t connection, const std::stop_token& stop) {
+    while (!stop.stop_requested()) {
+        State current;
+        {
+            const std::lock_guard lock(mutex);
+            current = state;
+        }
+
+        std::string message;
+        for (const float value : {current.position.x, current.position.y, current.position.z, current.yaw, current.pitch}) append(message, value);
+        append(message, current.player);
+        append(message, current.room);
+
+        for (size_t sent = 0; sent < message.size();) {
+            const int count = send(connection, message.data() + sent, static_cast<int>(message.size() - sent), 0);
+            if (count <= 0) return;
+            sent += count;
+        }
+        waitFor(20ms, stop);
+    }
 }

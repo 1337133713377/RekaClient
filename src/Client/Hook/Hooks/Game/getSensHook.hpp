@@ -14,7 +14,7 @@ private:
 
         float sensitivity = funcOriginal(options, a2, a3, a4, a5);
 
-        auto event = nes::make_holder<SensitivityEvent>(sensitivity);
+        auto event = makeEvent<SensitivityEvent>(sensitivity);
         eventMgr.trigger(event);
 
         sensitivity = event->getSensitivity();

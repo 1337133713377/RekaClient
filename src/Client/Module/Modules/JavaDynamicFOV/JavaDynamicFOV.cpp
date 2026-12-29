@@ -33,21 +33,19 @@ void JavaDynamicFOV::settingsRender(float settingsOffset) {
 
 void JavaDynamicFOV::onGetFOV(FOVEvent &event) {
     if (!this->isEnabled()) return;
+    if (event.isHandPass()) return;
     auto fov = event.getFOV();
-    if (fov == 70) return;
     realFov = fov;
 
-    if (ModuleManager::getModule("Zoom").get()->active || !Zoom::animationFinished)
-    {
-        return;
-    }
+    const auto zoom = ModuleManager::getModule("Zoom");
+    if ((zoom != nullptr && zoom->active) || !Zoom::animationFinished) return;
     if (firstTime) { // so that it doesn't unzoom on module load
         currentFOVVal = fov;
         firstTime = false;
         return;
     }
 
-    auto player = SDK::clientInstance->getLocalPlayer();
+    auto player = SDK::localPlayer.load();
     if (!player) return;
 
     auto fovTarget = getOps<float>("fov_target");

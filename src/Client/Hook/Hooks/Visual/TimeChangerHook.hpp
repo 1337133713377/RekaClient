@@ -1,23 +1,20 @@
 #pragma once
 
 #include "../Hook.hpp"
-#include "../../../../Utils/Memory/Memory.hpp"
-#include "../../../../Utils/Utils.hpp"
-#include "../../../Module/Manager.hpp"
 
+/// Lets modules change the time of day the sky is drawn for.
 class TimeChangerHook : public Hook {
 private:
+    using GetTimeOfDay = float(__fastcall *)(void *dimension, int time, float alpha);
 
-    static float TimeChangerCallback(void *a1, void *a2, void *a3);
+    static inline GetTimeOfDay dimensionOriginal = nullptr;
+    static inline GetTimeOfDay overworldOriginal = nullptr;
+
+    static float dimensionCallback(void *dimension, int time, float alpha);
+    static float overworldCallback(void *dimension, int time, float alpha);
 
 public:
-    typedef float(__thiscall *TimeChangerOriginal)(void *a1, void *color, void *a3);
-
-    static inline TimeChangerOriginal func_original = nullptr;
-
     TimeChangerHook();
 
     void enableHook() override;
 };
-
-

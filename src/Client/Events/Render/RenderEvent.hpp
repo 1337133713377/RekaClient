@@ -1,14 +1,7 @@
-
 #pragma once
 
 #include "../Event.hpp"
-#include "../Cancellable.hpp"
-#include <d2d1_3.h>
-#include <d3d12.h>
-#include <d3d11.h>
-#include <d3d11on12.h>
 
-class RenderEvent : public Event {
-public:
-	ID3D11RenderTargetView* RTV;
-};
+/// Raised once per frame, over the finished picture of the game.
+/// Draw with ImGui, or with Direct3D 11 / Direct2D after SwapchainHook::useDirect3D11() / useDirect2D().
+class RenderEvent : public Event {};

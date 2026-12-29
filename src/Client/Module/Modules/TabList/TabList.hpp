@@ -47,7 +47,6 @@ private:
     {static_cast<int>(BuildPlatform::Xbox), IDR_XBOX_LOGO_PNG},
     {static_cast<int>(BuildPlatform::Linux), IDR_CHROMEOS_LOGO_PNG}
     };
-    std::map<std::string, int> roleLogos = {{"Dev", IDR_CYAN_LOGO_PNG}, {"Staff", IDR_WHITE_LOGO_PNG}, {"Gamer", IDR_GAMER_LOGO_PNG}, {"Media", IDR_MEDIA_LOGO_PNG}, {"Booster", IDR_BOOSTER_LOGO_PNG}, {"Supporter", IDR_SUPPORTER_LOGO_PNG}, {"Default", IDR_RED_LOGO_PNG}};
     static inline std::unordered_map<mcUUID, PlayerListEntry> pmap_cache;
     static inline auto lastPlayerMapUpdate = std::chrono::steady_clock::now();
 
@@ -101,9 +100,7 @@ public:
 
     void settingsRender(float settingsOffset) override;
 
-    static int getRolePriority(const std::string &name);
-
-    static std::vector<PlayerListEntry> sortVecmap(const std::unordered_map<mcUUID, PlayerListEntry> &sourceMap, bool flarialFirst, bool sort);
+    static std::vector<PlayerListEntry> sortVecmap(const std::unordered_map<mcUUID, PlayerListEntry> &sourceMap, bool sort);
 
     int getPingImage(int ping);
 
@@ -116,7 +113,6 @@ public:
     // PlayerHead descriptor management functions
     static bool AllocatePlayerHeadDescriptor(const std::string& playerName, D3D12_CPU_DESCRIPTOR_HANDLE* out_cpu_handle, D3D12_GPU_DESCRIPTOR_HANDLE* out_gpu_handle, UINT* out_descriptor_id);
     static void FreePlayerHeadDescriptor(UINT descriptorId);
-    static void CleanupOldPlayerHeads(size_t maxCached = 50);
 
     // Reset all TabList descriptor state - called during swapchain recreation
     static void ResetDescriptorState();
@@ -125,7 +121,6 @@ public:
     static void CleanupDX12Uploader();
     static void CleanupPlayerHeadTextures();
     static void InitializeAsyncLoading();
-    static void ReinitializeAfterResize();
 
     // PlayerHead descriptor management data
     struct PlayerHeadDescriptorInfo {

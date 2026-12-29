@@ -1,30 +1,37 @@
 #pragma once
 
 #include "../Hook.hpp"
+#include "../../../Client.hpp"
 #include "../../../../Utils/Memory/Game/SignatureAndOffsetManager.hpp"
+#include "../../../Events/Game/TurnDeltaEvent.hpp"
 #include "../../../Events/Input/SensitivityEvent.hpp"
 
+/// Lets modules change how far the player turns when the mouse moves.
 class ApplyTurnDeltaHook : public Hook {
 private:
     static void ApplyTurnDelta(void* a1, Vec2<float>& delta) {
-        // Fire SensitivityEvent first - modules can modify the multiplier
-        float sensitivity = 1.0f;
-        auto sensEvent = nes::make_holder<SensitivityEvent>(sensitivity);
-        eventMgr.trigger(sensEvent);
-        sensitivity = sensEvent->getSensitivity();
+        if (Client::disable) {
+            funcOriginal(a1, delta);
+            return;
+        }
 
-        // Apply sensitivity multiplier to delta
-        delta.x *= sensitivity;
-        delta.y *= sensitivity;
+        // The game only lends us its value, it may even be a constant: the modules work on a copy.
+        Vec2<float> turn = delta;
 
-        // Fire TurnDeltaEvent for other modifications (cinematic smoothing, etc.)
-        auto event = nes::make_holder<TurnDeltaEvent>(a1, delta);
-        eventMgr.trigger(event);
+        if (eventMgr.hasListeners<SensitivityEvent>()) {
+            auto event = makeEvent<SensitivityEvent>(1.0f);
+            eventMgr.trigger(event);
+            turn.x *= event->getSensitivity();
+            turn.y *= event->getSensitivity();
+        }
 
-        // Copy modified delta back (in case nes::make_holder doesn't preserve reference properly)
-        delta = event->delta;
+        // For the other changes: smoothing of the cinematic camera, etc.
+        if (eventMgr.hasListeners<TurnDeltaEvent>()) {
+            auto event = makeEvent<TurnDeltaEvent>(a1, turn);
+            eventMgr.trigger(event);
+        }
 
-        funcOriginal(a1, delta);
+        funcOriginal(a1, turn);
     }
 
 public:

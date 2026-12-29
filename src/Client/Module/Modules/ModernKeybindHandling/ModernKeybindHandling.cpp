@@ -1,24 +1,32 @@
 #include "ModernKeybindHandling.hpp"
 
+#include "Hook/Hooks/Input/KeyHook.hpp"
+#include "Module/Manager.hpp"
+#include "SDK/Client/Options/OptionsParser.hpp"
 
 void ModernKeybindHandling::onEnable()
 {
-    parser.parseOptionsFile();
-    updateMovementKeys();
-    
+    OptionsParser options;
+    options.parseOptionsFile();
+    forwardKey = options.getKey("key.forward", 'W');
+    backKey = options.getKey("key.back", 'S');
+    leftKey = options.getKey("key.left", 'A');
+    rightKey = options.getKey("key.right", 'D');
+    jumpKey = options.getKey("key.jump", VK_SPACE);
+    sneakKey = options.getKey("key.sneak", VK_SHIFT);
+    sprintKey = options.getKey("key.sprint", VK_CONTROL);
+
     Listen(this, TickEvent, &ModernKeybindHandling::onTick)
-    Listen(this, KeyEvent, &ModernKeybindHandling::onKey)
     Listen(this, SetTopScreenNameEvent, &ModernKeybindHandling::onSetTopScreenName)
-    
+
     Module::onEnable();
 }
 
 void ModernKeybindHandling::onDisable()
 {
     Deafen(this, TickEvent, &ModernKeybindHandling::onTick)
-    Deafen(this, KeyEvent, &ModernKeybindHandling::onKey)
     Deafen(this, SetTopScreenNameEvent, &ModernKeybindHandling::onSetTopScreenName)
-    
+
     Module::onDisable();
 }
 
@@ -45,181 +53,74 @@ void ModernKeybindHandling::settingsRender(float settingsOffset)
     resetPadding();
 }
 
-void ModernKeybindHandling::onTick(TickEvent& event)
+void ModernKeybindHandling::onTick(TickEvent&)
 {
-    if (!this->isEnabled()) return;
-    
-    bool currentlyInGame = isInGameScreen();
-    
-    if (restoreQueued && currentlyInGame) {
-        restoreMovementInput();
-        restoreQueued = false;
-        shouldContinueTracking = true;
-    }
-    
-    if (shouldContinueTracking && currentlyInGame) {
-        updateMovementInputHandler();
-        
-        bool anyKeyHeld = false;
-        for (int key : movementKeys) {
-            if (heldKeys[key]) {
-                anyKeyHeld = true;
-                break;
-            }
-        }
-        
-        if (!anyKeyHeld) {
-            shouldContinueTracking = false;
-        }
-    }
-    
-    wasInGame = currentlyInGame;
-}
-
-void ModernKeybindHandling::onKey(KeyEvent& event)
-{
-    if (!this->isEnabled()) return;
-    
-    int key = event.getKey();
-    ActionType action = event.getAction();
-    
-    if (isMovementKey(key)) {
-        if (action == ActionType::Pressed) {
-            heldKeys[key] = true;
-        } else if (action == ActionType::Released) {
-            heldKeys[key] = false;
-        }
-    }
+    if (!this->isEnabled() || !isRestoring || SDK::getCurrentScreen() != "hud_screen") return;
+    if (!applyHeldKeys()) isRestoring = false;
 }
 
 void ModernKeybindHandling::onSetTopScreenName(SetTopScreenNameEvent& event)
 {
     if (!this->isEnabled()) return;
-    
-    std::string newScreen = event.getLayer();
-    std::string previousScreen = lastScreen;
-    lastScreen = newScreen;
-    
-    // Check if changing from a non-game screen to hud_screen (game)
-    if (previousScreen != "hud_screen" && newScreen == "hud_screen") {
-        bool shouldRestore = false;
-        
-        if (getOps<bool>("fixAllScreens")) {
-            shouldRestore = true;
-        } else {
-            if (getOps<bool>("fixInventoryMovement") && 
-                (previousScreen.find("inventory") != std::string::npos || 
-                 previousScreen.find("chest") != std::string::npos ||
-                 previousScreen.find("furnace") != std::string::npos ||
-                 previousScreen.find("crafting") != std::string::npos)) {
-                shouldRestore = true;
-            }
-            if (getOps<bool>("fixPauseMovement") && previousScreen.find("pause") != std::string::npos) {
-                shouldRestore = true;
-            }
-            if (getOps<bool>("fixChatMovement") && previousScreen.find("chat") != std::string::npos) {
-                shouldRestore = true;
-            }
-        }
-        
-        if (shouldRestore) {
-            restoreQueued = true;
-        }
+
+    const std::string screen = event.getLayer();
+    if (screen == lastScreen) return;
+
+    if (screen == "hud_screen" && shouldRestoreAfter(lastScreen)) isRestoring = true;
+    lastScreen = screen;
+}
+
+bool ModernKeybindHandling::shouldRestoreAfter(const std::string& screen)
+{
+    if (getOps<bool>("fixAllScreens")) return true;
+
+    const auto isAbout = [&](const char* name) { return screen.find(name) != std::string::npos; };
+
+    if (getOps<bool>("fixInventoryMovement") &&
+        (isAbout("inventory") || isAbout("chest") || isAbout("furnace") || isAbout("crafting"))) return true;
+    if (getOps<bool>("fixPauseMovement") && isAbout("pause")) return true;
+    return getOps<bool>("fixChatMovement") && isAbout("chat");
+}
+
+bool ModernKeybindHandling::applyHeldKeys()
+{
+    LocalPlayer* player = SDK::localPlayer.load();
+    if (!player) return false;
+    auto handler = player->getHandler();
+
+    const bool isForwardHeld = KeyHook::isHeld(forwardKey);
+    handler.setForward(isForwardHeld);
+    handler.setRawForward(isForwardHeld);
+
+    const bool isBackHeld = KeyHook::isHeld(backKey);
+    handler.setBackward(isBackHeld);
+    handler.setRawBackward(isBackHeld);
+
+    const bool isLeftHeld = KeyHook::isHeld(leftKey);
+    handler.setLeft(isLeftHeld);
+    handler.setRawLeft(isLeftHeld);
+
+    const bool isRightHeld = KeyHook::isHeld(rightKey);
+    handler.setRight(isRightHeld);
+    handler.setRawRight(isRightHeld);
+
+    const bool isJumpHeld = KeyHook::isHeld(jumpKey);
+    handler.setJumping(isJumpHeld);
+    handler.setMJumpDown(isJumpHeld);
+    handler.setRawMJumpDown(isJumpHeld);
+
+    const bool isSneakHeld = KeyHook::isHeld(sneakKey);
+    handler.setSneaking(isSneakHeld);
+    handler.setMSneakDown(isSneakHeld);
+    handler.setRawMSneakDown(isSneakHeld);
+
+    const bool isSprintHeld = KeyHook::isHeld(sprintKey);
+    const auto toggleSprint = ModuleManager::getModule("Toggle Sprint");
+    if (!toggleSprint || !toggleSprint->isEnabled()) {
+        handler.setSprinting(isSprintHeld);
+        handler.setMSprintDown(isSprintHeld);
+        handler.setRawMSprintDown(isSprintHeld);
     }
-}
 
-void ModernKeybindHandling::restoreMovementInput()
-{
-    updateMovementKeys();
-
-    if (SDK::clientInstance != nullptr && SDK::clientInstance->getLocalPlayer() != nullptr) {
-        updateMovementInputHandler();
-    }
-}
-
-void ModernKeybindHandling::updateMovementInputHandler()
-{
-    if (SDK::clientInstance == nullptr || SDK::clientInstance->getLocalPlayer() == nullptr) return;
-
-    auto module = ModuleManager::getModule("Toggle Sprint");
-    if (module == nullptr) return;
-
-    updateMovementKeys();
-
-    auto handler = SDK::clientInstance->getLocalPlayer()->getHandler();
-
-    for (int i = 0; i < movementKeys.size(); i++) {
-        int key = movementKeys[i];
-        bool isKeyHeld = heldKeys[key];
-
-        if (i == 0) {
-            handler.setForward(isKeyHeld);
-            handler.setRawForward(isKeyHeld);
-        }
-        else if (i == 1) {
-            handler.setBackward(isKeyHeld);
-            handler.setRawBackward(isKeyHeld);
-        }
-        else if (i == 2) {
-            handler.setLeft(isKeyHeld);
-            handler.setRawLeft(isKeyHeld);
-        }
-        else if (i == 3) {
-            handler.setRight(isKeyHeld);
-            handler.setRawRight(isKeyHeld);
-        }
-        else if (i == 4) {
-            handler.setJumping(isKeyHeld);
-            handler.setMJumpDown(isKeyHeld);
-            handler.setRawMJumpDown(isKeyHeld);
-        }
-        else if (i == 5) {
-            handler.setSneaking(isKeyHeld);
-            handler.setMSneakDown(isKeyHeld);
-            handler.setRawMSneakDown(isKeyHeld);
-        }
-        else if (i == 6 && !module->isEnabled()) {
-            handler.setSprinting(isKeyHeld);
-            handler.setMSprintDown(isKeyHeld);
-            handler.setRawMSprintDown(isKeyHeld);
-        }
-    }
-}
-
-void ModernKeybindHandling::updateMovementKeys()
-{
-    movementKeys.clear();
-    
-    try {
-        movementKeys.push_back(safe_stoi(parser.options["keyboard_type_0_key.forward"]));
-        movementKeys.push_back(safe_stoi(parser.options["keyboard_type_0_key.back"]));
-        movementKeys.push_back(safe_stoi(parser.options["keyboard_type_0_key.left"]));
-        movementKeys.push_back(safe_stoi(parser.options["keyboard_type_0_key.right"]));
-        movementKeys.push_back(safe_stoi(parser.options["keyboard_type_0_key.jump"]));
-        movementKeys.push_back(safe_stoi(parser.options["keyboard_type_0_key.sneak"]));
-        movementKeys.push_back(safe_stoi(parser.options["keyboard_type_0_key.sprint"]));
-    } catch (const std::exception& e) {
-        movementKeys = {87, 83, 65, 68, 32, 16, 17};
-    }
-}
-
-bool ModernKeybindHandling::isMovementKey(int key)
-{
-    return std::find(movementKeys.begin(), movementKeys.end(), key) != movementKeys.end();
-}
-
-bool ModernKeybindHandling::isInGameScreen()
-{
-    std::string currentScreen = SDK::getCurrentScreen();
-    return currentScreen == "hud_screen";
-}
-
-int ModernKeybindHandling::safe_stoi(const std::string& str)
-{
-    char* end;
-    long value = std::strtol(str.c_str(), &end, 10);
-    if (*end != '\0') {
-        throw std::invalid_argument("Invalid integer: " + str);
-    }
-    return static_cast<int>(value);
+    return isForwardHeld || isBackHeld || isLeftHeld || isRightHeld || isJumpHeld || isSneakHeld || isSprintHeld;
 }

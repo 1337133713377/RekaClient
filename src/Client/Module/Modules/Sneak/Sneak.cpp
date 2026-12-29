@@ -51,21 +51,15 @@ void Sneak::onMouse(MouseEvent &event) {
 
 void Sneak::onTick(TickEvent& event) {
     if (!this->isEnabled()) return;
-    if (SDK::clientInstance != nullptr) {
-        if (SDK::clientInstance->getLocalPlayer() != nullptr) {
-            auto handler = SDK::clientInstance->getLocalPlayer()->getHandler();
-            if (toggleSneaking) {
-                handler.setSneaking(true);
-                handler.setMSneakDown(true);
-                handler.setRawMSneakDown(true);
-                toggled = true;
-            }
-            if (!toggleSneaking and toggled) {
-                handler.setSneaking(false);
-                handler.setMSneakDown(false);
-                handler.setRawMSneakDown(false);
-                toggled = false;
-            }
-        }
+
+    LocalPlayer* player = SDK::localPlayer.load();
+    if (!player) return;
+
+    if (toggleSneaking || toggled) {
+        auto handler = player->getHandler();
+        handler.setSneaking(toggleSneaking);
+        handler.setMSneakDown(toggleSneaking);
+        handler.setRawMSneakDown(toggleSneaking);
     }
+    toggled = toggleSneaking;
 }

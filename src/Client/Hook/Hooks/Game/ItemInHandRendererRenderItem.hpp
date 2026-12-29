@@ -21,7 +21,7 @@ private:
 
             stack.push();
 
-            auto event = nes::make_holder<RenderItemInHandEvent>(itemStack);
+            auto event = makeEvent<RenderItemInHandEvent>(itemStack);
             eventMgr.trigger(event);
 
             auto result = funcOriginal(a1, a2, entity, itemStack, a5, a6, a7, a8);
@@ -42,7 +42,7 @@ private:
             auto& stack = SDK::clientInstance->getCamera().getWorldMatrixStack();
             stack.push();
 
-            auto event = nes::make_holder<ItemRendererEvent>(&data);
+            auto event = makeEvent<ItemRendererEvent>(&data);
             eventMgr.trigger(event);
 
             auto res = funcOriginal(a1, a2, entity, itemStack, a5, a6, a7, a8);

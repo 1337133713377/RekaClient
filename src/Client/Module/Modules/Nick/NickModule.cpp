@@ -15,22 +15,16 @@ void NickModule::onDisable()
 {
     Deafen(this, DrawTextEvent, &NickModule::onDrawText)
     Deafen(this, TickEvent, &NickModule::onTick)
-    std::string val = original;
-    std::string val2;
 
-    if (SDK::clientInstance)
-        if (SDK::clientInstance->getLocalPlayer() != nullptr) {
-            if (original2 != *SDK::clientInstance->getLocalPlayer()->getNametag()) {
-                original2 = *SDK::clientInstance->getLocalPlayer()->getNametag();
-                backupOri = *SDK::clientInstance->getLocalPlayer()->getNametag();
-            }
-            if (original2 == getOps<std::string>("nick")) original2 = backupOri;
+    LocalPlayer* player = SDK::clientInstance ? SDK::clientInstance->getLocalPlayer() : nullptr;
+    if (player && !original.empty()) {
+        // The server may have changed the name in the meantime
+        if (const std::string nametag = player->getNametagText(); original2 != nametag) original2 = backupOri = nametag;
+        if (original2 == getOps<std::string>("nick")) original2 = backupOri;
 
-            val2 = original2;
-
-            SDK::clientInstance->getLocalPlayer()->setNametag(&val2);
-            SDK::clientInstance->getLocalPlayer()->getPlayerName() = val;
-        }
+        player->setNametag(&original2);
+        player->getPlayerName() = original;
+    }
 
     Module::onDisable();
 }
@@ -38,7 +32,7 @@ void NickModule::onDisable()
 void NickModule::defaultConfig()
 {
     Module::defaultConfig("core");
-    setDef("nick", (std::string)"Flarial User");
+    setDef("nick", (std::string)"Player");
     setDef("bold", false);
     setDef("obfuscated", false);
     setDef("textColor", (std::string)"White");
@@ -137,14 +131,14 @@ void NickModule::onDrawText(DrawTextEvent& event)
 void NickModule::onTick(TickEvent& event)
 {
     if (!this->isEnabled()) return;
-    auto player = SDK::clientInstance->getLocalPlayer();
+    auto player = SDK::clientInstance ? SDK::clientInstance->getLocalPlayer() : nullptr;
     if (!player) return;
 
     if (original.empty())
         original = player->getPlayerName();
 
     if (original2.empty() || backupOri.empty()) {
-        original2 = *player->getNametag();
+        original2 = player->getNametagText();
         backupOri = original2;
     }
 
@@ -152,11 +146,12 @@ void NickModule::onTick(TickEvent& event)
     if (enabled != currentlyEnabled) {
         enabled = currentlyEnabled;
         if (!enabled)
-            original2 = *player->getNametag();
+            original2 = player->getNametagText();
     }
 
     if (enabled && !this->restricted) {
-        std::string prefix = textColors.find(getOps<std::string>("textColor"))->second;
+        const auto color = textColors.find(getOps<std::string>("textColor"));
+        std::string prefix = color != textColors.end() ? color->second : "§f";
 
         prefix += "§o";
         if (getOps<bool>("bold")) prefix += "§l";

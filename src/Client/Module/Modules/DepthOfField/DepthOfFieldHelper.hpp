@@ -1,66 +1,36 @@
 #pragma once
+
 #include <d3d11.h>
-#include <DirectXMath.h>
+#include <winrt/base.h>
 
-using namespace DirectX;
+#include <Client/GUI/Engine/Effects/ScreenShader.hpp>
+#include <Client/Hook/Hooks/Render/DirectX/DXGI/SwapchainHook.hpp>
 
-struct DepthOfFieldInputBuffer
-{
-    XMFLOAT2 resolution;
-    XMFLOAT2 halfpixel;
-    float intensity;
-    float focusRange;
-    float focusDistance;
-    float autoFocus;
-    float useMSAADepth;
-    float _padding[3];
-};
-
-
-class DepthOfFieldHelper
-{
+/// Reads the depth buffer of the game, and blurs what is far from the focus distance. DirectX 11 only.
+class DepthOfFieldHelper {
 public:
+    /// Copies the depth of the world before the game clears it, if a module uses it.
+    static void captureDepth(ID3D11DepthStencilView* view);
 
-    static inline ID3D11PixelShader* pHorizontalShader = nullptr;
-    static inline ID3D11PixelShader* pVerticalShader = nullptr;
-    static inline ID3D11VertexShader* pVertexShader = nullptr;
-    static inline ID3D11InputLayout* pInputLayout = nullptr;
+    struct Options {
+        float intensity;     ///< Size of the blur
+        float focusRange;    ///< Width of the area that stays sharp
+        float focusDistance; ///< Ignored with autoFocus
+        float quality;       ///< Number of samples, from 1 to 5
+        bool autoFocus;      ///< Focuses on what is in the middle of the screen
+    };
+    static void render(const Options& options);
 
-    static inline ID3D11SamplerState* pSampler = nullptr;
-    static inline ID3D11Buffer* pVertexBuffer = nullptr;
-    static inline ID3D11Buffer* pConstantBuffer = nullptr;
-    static inline DepthOfFieldInputBuffer constantBuffer;
-
-
-    // Persistent intermediate textures
-    static inline ID3D11Texture2D* pIntermediateTexture1 = nullptr;
-    static inline ID3D11Texture2D* pIntermediateTexture2 = nullptr;
-    static inline ID3D11RenderTargetView* pIntermediateRTV1 = nullptr;
-    static inline ID3D11RenderTargetView* pIntermediateRTV2 = nullptr;
-    static inline ID3D11ShaderResourceView* pIntermediateSRV1 = nullptr;
-    static inline ID3D11ShaderResourceView* pIntermediateSRV2 = nullptr;
-    static inline UINT currentTextureWidth = 0;
-    static inline UINT currentTextureHeight = 0;
-
-    // Cached render states
-    static inline ID3D11DepthStencilState* pDepthStencilState = nullptr;
-    static inline ID3D11BlendState* pBlendState = nullptr;
-    static inline ID3D11RasterizerState* pRasterizerState = nullptr;
-
-    static inline ID3D11ShaderResourceView* pDepthMapSRV = nullptr;
-    static inline bool isMSAADepth = false;
-    static inline int msaaSampleCount = 1;
-
-
-    // RAII
-    static void InitializePipeline();
     static void Cleanup();
 
-    static void RenderToRTV(ID3D11RenderTargetView*, ID3D11ShaderResourceView*, XMFLOAT2);
-
-    static void RenderDepthOfField(ID3D11RenderTargetView*, float, float, float, bool);
-
+    /// Depth of the current frame, or nullptr. Distances are between 0 (near) and 1 (far).
+    static inline winrt::com_ptr<ID3D11ShaderResourceView> depthView;
+    static inline bool isMultisampled = false;
 
 private:
-    static void SetupShaderResources(ID3D11DeviceContext* pContext, ID3D11ShaderResourceView* pColorSRV);
+    static ScreenShader shader;
+
+    static inline winrt::com_ptr<ID3D11Texture2D> depthCopy;
+    static inline ScreenCopy screen;
+    static inline ShaderTexture halfway;
 };

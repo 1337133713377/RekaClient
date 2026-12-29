@@ -50,7 +50,7 @@ void LowHealthIndicator::onTick(TickEvent& event)
 void LowHealthIndicator::onRender(RenderEvent& event)
 {
     if (this->isEnabled() && this->health <= this->settings.getSettingByName<float>("health")->value &&
-        SDK::currentScreen == "hud_screen" && !ClickGUI::blurActive) {
+        SDK::getCurrentScreen() == "hud_screen" && !ClickGUI::blurActive) {
         ClickGUI::HudFadeGuard fadeGuard;
 
         float maxOpacity = this->settings.getSettingByName<float>("maxopacity")->value;

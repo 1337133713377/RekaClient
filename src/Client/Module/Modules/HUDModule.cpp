@@ -26,14 +26,9 @@ void HUDModule::onDisable() {
 }
 
 void HUDModule::defaultConfig() {
-    // Set default text format - modules can override in customConfig()
-    setDef("text", std::string("{value}"));
-
-    // Call standard config with all settings
-    Module::defaultConfig("all");
-
-    // Allow modules to add their own settings
+    // The defaults of the module go first: a setting that already has a value keeps it
     customConfig();
+    Module::defaultConfig("all");
 }
 
 void HUDModule::settingsRender(float settingsOffset) {

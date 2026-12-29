@@ -2,11 +2,9 @@
 #include "../../../../../../Assets/Assets.hpp"
 #include "../../../../../Module/Modules/ClickGUI/ClickGUI.hpp"
 #include "../Utils/WinrtUtils.hpp"
-#include "Utils/UserActionLogger.hpp"
 
 #define clickgui ModuleManager::getModule("ClickGUI")
 
-std::map<int, ID2D1Bitmap *> ClickGUIElements::images;
 std::vector<Vec2<float> > sizesr;
 std::vector<Vec2<float> > shadowsizesr;
 std::vector<bool> hoveringFav;
@@ -175,23 +173,6 @@ void ClickGUIElements::ModCard(float x, float y, Module *mod, int iconId, const 
     }
 
     // settings button end
-    /*
-    if (iconId != -1 && images[iconId] == nullptr) {
-        FlarialGUI::LoadImageFromResource(iconId, &images[iconId]);
-
-    } else if (images[iconId] != nullptr) {
-
-        if (FlarialGUI::isInScrollView) {
-            modicony += FlarialGUI::scrollpos;
-        }
-
-        if (!Client::settings.getSettingByName<bool>("noicons")->value &&
-            FlarialGUI::isRectInRect(FlarialGUI::ScrollViewRect,
-                                     D2D1::RectF(modiconx, modicony, modiconx + paddingSize, modicony + paddingSize)))
-            D2D::context->DrawBitmap(images[iconId], D2D1::RectF(modiconx, modicony, modiconx + paddingSize,
-                                                                    modicony + paddingSize));
-    }
-    */
     D2D1_COLOR_F modicon = ClickGUI::getColor("modicon");
 
     if (mod->settings.getSettingByName<bool>("favorite")->value || FlarialGUI::CursorInRect(modiconx, modicony + FlarialGUI::scrollpos, paddingSize, paddingSize)) {
@@ -265,13 +246,8 @@ void ClickGUIElements::ModCard(float x, float y, Module *mod, int iconId, const 
     if (MC::mouseAction == Release) fix = false;
     if (FlarialGUI::CursorInRect(modiconx, modicony + FlarialGUI::scrollpos, paddingSize, paddingSize) && MC::mouseButton == Left && MC::mouseAction == Press && !fix) {
         fix = true;
-        bool newFavoriteState = !mod->settings.getSettingByName<bool>("favorite")->value;
-        mod->settings.getSettingByName<bool>("favorite")->value = newFavoriteState;
-
-        // Log favorite toggle
-        UserActionLogger::logGuiInteraction("module_favorite", "toggle",
-            mod->name + " favorite=" + (newFavoriteState ? "true" : "false"));
-
+        bool& isFavorite = mod->getOps<bool>("favorite");
+        isFavorite = !isFavorite;
         FlarialGUI::Notify("Reopen this menu to view changes.");
         ClickGUI::favoriteStart = std::chrono::high_resolution_clock::now();
     }
@@ -279,9 +255,6 @@ void ClickGUIElements::ModCard(float x, float y, Module *mod, int iconId, const 
     if (FlarialGUI::CursorInRect(settingx, buttony - buttonHeight,
                                  paddingwidth + Constraints::RelativeConstraint(0.26), buttonHeight) && MC::mouseButton == MouseButton::Left &&
         !MC::held) {
-        // Log settings access
-        UserActionLogger::logSettingsAccess(mod->name, "open_settings");
-
         FlarialGUI::TextBoxes[0].isActive = false;
         MC::mouseButton = MouseButton::None;
         ClickGUI::page.type = "settings";
@@ -299,8 +272,6 @@ void ClickGUIElements::ModCard(float x, float y, Module *mod, int iconId, const 
     FlarialGUI::PopSize();
 }
 
-#include "../../Structs/ImagesClass.hpp"
-
 void ClickGUIElements::RotatingGear(int index, float x, float y, float width, float height, float imageWidth, float imageHeight) {
     float imageY = y;
 
@@ -314,25 +285,21 @@ void ClickGUIElements::RotatingGear(int index, float x, float y, float width, fl
 
     D2D1_RECT_F imagerectf = D2D1::RectF(x, imageY, x + imageWidth, imageY + imageHeight);
 
-    if (ImagesClass::images[IDR_SETTINGS_WHITE_PNG] == nullptr) {
-        FlarialGUI::LoadImageFromResource(IDR_SETTINGS_WHITE_PNG, &ImagesClass::images[IDR_SETTINGS_WHITE_PNG]);
-    } else if (ImagesClass::images[IDR_SETTINGS_WHITE_PNG] != nullptr) {
-        // Ensure rotationAngles is large enough
-        if (index >= FlarialGUI::rotationAngles.size()) {
-            FlarialGUI::rotationAngles.resize(index + 1, 0.0f);
-        }
-
-        if (FlarialGUI::CursorInRect(x, y, width, height)) {
-            FlarialGUI::lerp(FlarialGUI::rotationAngles[index], FlarialGUI::rotationAngles[index] + 15, 0.24f * FlarialGUI::frameFactor);
-        }
-
-        float rotationAngle = FlarialGUI::rotationAngles[index];
-        ImVec2 rotationCenter(x + imageWidth / 2.0f, imageY + imageHeight / 2.0f);
-
-        D2D1_COLOR_F settingicon = ClickGUI::getColor("modsettings");
-
-        FlarialGUI::ImRotateStart();
-        FlarialGUI::image(IDR_SETTINGS_WHITE_PNG, imagerectf, "PNG", false, FlarialGUI::D2DColorToImColor(settingicon));
-        FlarialGUI::ImRotateEnd(rotationAngle, rotationCenter);
+    // Ensure rotationAngles is large enough
+    if (index >= FlarialGUI::rotationAngles.size()) {
+        FlarialGUI::rotationAngles.resize(index + 1, 0.0f);
     }
+
+    if (FlarialGUI::CursorInRect(x, y, width, height)) {
+        FlarialGUI::lerp(FlarialGUI::rotationAngles[index], FlarialGUI::rotationAngles[index] + 15, 0.24f * FlarialGUI::frameFactor);
+    }
+
+    float rotationAngle = FlarialGUI::rotationAngles[index];
+    ImVec2 rotationCenter(x + imageWidth / 2.0f, imageY + imageHeight / 2.0f);
+
+    D2D1_COLOR_F settingicon = ClickGUI::getColor("modsettings");
+
+    FlarialGUI::ImRotateStart();
+    FlarialGUI::image(IDR_SETTINGS_WHITE_PNG, imagerectf, "PNG", false, FlarialGUI::D2DColorToImColor(settingicon));
+    FlarialGUI::ImRotateEnd(rotationAngle, rotationCenter);
 }

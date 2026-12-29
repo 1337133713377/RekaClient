@@ -25,7 +25,7 @@ void ActorShaderParamsHook::ActorShaderParamsCallback(
     float brightness,
     void *lightEmission
 ) {
-    auto event = nes::make_holder<ActorShaderParamsEvent>(overlay, changeColor, glintColor);
+    auto event = makeEvent<ActorShaderParamsEvent>(overlay, changeColor, glintColor);
     eventMgr.trigger(event);
 
     return funcOriginal(screenContext, entityContext, entity, event->getOverlay(), event->getChangeColor(), changeColor2, event->getGlintColor(), uvOffset1, uvOffset2, uvRot1, uvRot2, glintUVScale, uvAnim, brightness, lightEmission);

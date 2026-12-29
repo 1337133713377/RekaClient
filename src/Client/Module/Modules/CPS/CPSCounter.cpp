@@ -2,7 +2,6 @@
 
 #include "Client.hpp"
 #include <Modules/Misc/Input/GUIMouseListener.hpp>
-#include "GUI/Engine/ExpressionFormat.hpp"
 
 
 void CPSCounter::onEnable() {
@@ -35,7 +34,7 @@ void CPSCounter::settingsRender(float settingsOffset) {
             "Colors: {red}, {green}, {blue}, {yellow}, {#ff8800}\n"
             "Dynamic: {colorRangeInverse(value, 30, 60)} for FPS-like\n"
             "Math: {percent(value, max)}, {round(value, 2)}, {clamp(value, 0, 100)}\n"
-            "Conditionals: {if(value, 50, GOOD, LOW)}, {ifgt}, {iflt}",
+            "Conditionals: {if(value >= 50, \"GOOD\", \"LOW\")}",
             0, "text");
     addSlider("Text Scale", "", "textscale", 2.0f);
     addDropdown("Text Alignment", "", std::vector<std::string>{"Left", "Center", "Right"}, "textalignment", true);
@@ -56,45 +55,21 @@ void CPSCounter::settingsRender(float settingsOffset) {
 
 
 void CPSCounter::onRender(RenderEvent& event)  {
-
     if (!isEnabled() || SDK::getCurrentScreen() != "hud_screen") return;
 
-    std::string leftCPS = FlarialGUI::cached_to_string(GUIMouseListener::GetLeftCPS());
-    std::string rightCPS = FlarialGUI::cached_to_string(GUIMouseListener::GetRightCPS());
-
-    auto textSetting = this->settings.getSettingByName<std::string>("text");
-
-    std::string text{};
-    if (textSetting != nullptr) text = getOps<std::string>("text");
-
-    std::string uppercaseSentence;
-    for (char c: text) {
-        uppercaseSentence += (char) std::toupper(c);
-    }
-
+    auto& format = getOps<std::string>("text");
     if (!first) {
-        if (uppercaseSentence.find("{VALUE}") != std::string::npos) {
-            textSetting->value = (std::string)"CPS: {lmb} | {rmb}";
+        if (String::find(format, "{value}")) {
+            format = "CPS: {lmb} | {rmb}";
             Client::SaveSettings();
             FlarialGUI::Notify("Your CPS Counter text was changed due to an update.");
         }
         first = true;
     }
 
-    size_t pos = uppercaseSentence.find("{LMB}");
-    if (pos != std::string::npos) {
-        text.replace(pos, 5, leftCPS);
-    }
-
-    uppercaseSentence = "";
-    for (char c: text) {
-        uppercaseSentence += (char) std::toupper(c);
-    }
-
-    size_t pos1 = uppercaseSentence.find("{RMB}");
-    if (pos1 != std::string::npos) {
-        text.replace(pos1, 5, rightCPS);
-    }
+    std::string text = format;
+    String::replaceIgnoringCase(text, "{lmb}", FlarialGUI::cached_to_string(GUIMouseListener::GetLeftCPS()));
+    String::replaceIgnoringCase(text, "{rmb}", FlarialGUI::cached_to_string(GUIMouseListener::GetRightCPS()));
 
     normalRenderCore(1, text);
 }

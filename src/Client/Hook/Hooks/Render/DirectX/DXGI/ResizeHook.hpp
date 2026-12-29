@@ -1,51 +1,36 @@
 #pragma once
-#include <dxgi.h>
-#include <winrt/base.h>
-#include "kiero/kiero.h"
+
 #include "../../../Hook.hpp"
+#include "MethodHook.hpp"
 
-class ResizeHook : public Hook
-{
-private:
-    static void
-    resizeCallback(IDXGISwapChain* pSwapChain, UINT bufferCount, UINT width, UINT height,
-                   DXGI_FORMAT newFormat,
-                   UINT flags);
+#include <dxgi1_6.h>
 
-    static void
-    resizeCallback121120(IDXGISwapChain* pSwapChain, UINT bufferCount, UINT width, UINT height,
-                         DXGI_FORMAT newFormat,
-                         UINT flags, const UINT* pCreationNodeMask,
-                         IUnknown* const * ppPresentQueue);
-
+/// Lets go of the picture of the game while the game resizes it: DirectX refuses as long as somebody holds it.
+class ResizeHook : public Hook {
 public:
-    typedef void (__thiscall *resizeOriginal)(IDXGISwapChain* pSwapChain, UINT bufferCount,
-                                              UINT width, UINT height,
-                                              DXGI_FORMAT newFormat, UINT flags);
-
-    static inline resizeOriginal funcOriginal = nullptr;
-
-    typedef void (__thiscall *resize121120Original)(IDXGISwapChain* pSwapChain, UINT bufferCount,
-                                                    UINT width, UINT height,
-                                                    DXGI_FORMAT newFormat, UINT flags,
-                                                    const UINT* pCreationNodeMask,
-                                                    IUnknown* const * ppPresentQueue);
-
-    static inline resize121120Original funcOriginal121120 = nullptr;
-
     ResizeHook();
 
     void enableHook() override;
 
-    // Re-hook ResizeBuffers for DX11 after Better Frames fallback
-    // This is needed because initial hook uses DX12 indices from kiero
-    static void rehookForDX11(IDXGISwapChain* pSwapChain);
+    /// Follows the swapchain the game has just created.
+    static void attachTo(IDXGISwapChain1* created);
 
-    // Re-hook ResizeBuffers from a live swapchain's vtable (Phase 2 validation).
-    // Ensures Resize hooks match the actual swapchain, not kiero's dummy vtable.
-    static void rehookResizeFromSwapchain(IDXGISwapChain* pSwapChain, bool isDX12);
+private:
+    using ResizeBuffers = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT, UINT, DXGI_FORMAT, UINT);
+    using ResizeBuffers1 = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain3*, UINT, UINT, UINT, DXGI_FORMAT, UINT,
+                                                       const UINT*, ::IUnknown* const*);
 
-    static void cleanupResources(bool fullReset = false);
+    static HRESULT STDMETHODCALLTYPE resizeCallback(IDXGISwapChain* target, UINT count, UINT width, UINT height,
+                                                    DXGI_FORMAT format, UINT flags);
+    /// Used by the DirectX 12 versions of the game since 1.21.120.
+    static HRESULT STDMETHODCALLTYPE resize1Callback(IDXGISwapChain3* target, UINT count, UINT width, UINT height,
+                                                     DXGI_FORMAT format, UINT flags, const UINT* nodeMasks,
+                                                     ::IUnknown* const* queues);
 
-    static void call();
+    static inline ResizeBuffers originalResize = nullptr;
+    static inline ResizeBuffers1 originalResize1 = nullptr;
+    static inline MethodHook resizeHook{"ResizeBuffers", reinterpret_cast<void*>(&resizeCallback),
+                                        reinterpret_cast<void**>(&originalResize)};
+    static inline MethodHook resize1Hook{"ResizeBuffers1", reinterpret_cast<void*>(&resize1Callback),
+                                         reinterpret_cast<void**>(&originalResize1)};
 };

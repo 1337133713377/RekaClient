@@ -3,87 +3,47 @@
 #include <libhat/Access.hpp>
 
 #include "Client.hpp"
+#include "Utils/GameSupport.hpp"
 #include "Utils/PlatformUtils.hpp"
 #include "../../../Client/Hook/Hooks/Input/CursorHandler.hpp"
 
 LocalPlayer *ClientInstance::getLocalPlayer()
 {
-    // Resolve vfunc index from signature for getLocalPlayer
-    static uintptr_t indexRef;
-
-    if (indexRef == 0)
+    if (GameSupport::isVerifiedBuild())
     {
-        indexRef = GET_SIG_ADDRESS("ClientInstance::getLocalPlayerIndex");
+        // The game finds the player through its entity registry, which only its own thread may read safely.
+        // The other threads get the player that was seen during the last frame.
+        if (GetCurrentThreadId() != SDK::gameThreadId) return SDK::localPlayer;
+        return Memory::CallVFuncI<LocalPlayer *>(GET_OFFSET("ClientInstance::getLocalPlayer"), this);
     }
 
-    int index = *reinterpret_cast<int *>(indexRef + 9) / 8;
+    // Resolve vfunc index from signature for getLocalPlayer
+    const uintptr_t indexRef = GET_SIG_ADDRESS("ClientInstance::getLocalPlayerIndex");
+    if (indexRef == 0) return nullptr;
 
+    const int index = *reinterpret_cast<int *>(indexRef + 9) / 8;
     return Memory::CallVFuncI<LocalPlayer *>(index, this);
 }
 
 BlockSource *ClientInstance::getBlockSource()
 {
-    static int off = GET_OFFSET("ClientInstance::getBlockSource");
-    return Memory::CallVFuncI<BlockSource *>(off, this);
+    return Memory::CallVFuncI<BlockSource *>(GET_OFFSET("ClientInstance::getBlockSource"), this);
 }
 
 void ClientInstance::grabMouse(int delay)
 {
+    // The cursor of the recent versions is hidden and shown through CursorHandler.
     if (VersionUtils::checkAboveOrEqual(21, 120))
     {
         CursorHandler::grabCursor();
         return;
     }
-    // NOTE: Legacy cursor-grab logic below is deprecated.
-    // The cursor is now hidden/shown correctly via CursorHandler.
 
-    /* bool callWindowsAPI = VersionUtils::checkAboveOrEqual(21, 120);
-     if (delay > 0)
-     {
-         std::thread troll([this, delay, callWindowsAPI]() {
-             std::this_thread::sleep_for(std::chrono::milliseconds(delay));
-             static uintptr_t indexRef;
+    const uintptr_t indexRef = GET_SIG_ADDRESS("ClientInstance::grabMouse");
+    if (indexRef == 0) return;
 
-             if (indexRef == 0)
-             {
-                 indexRef = GET_SIG_ADDRESS("ClientInstance::grabMouse");
-             }
-
-             if (VersionUtils::checkAboveOrEqual(21, 120))
-             {
-                 SetCapture(Client::window);
-                 ShowCursor(FALSE);
-             }
-             else
-             {
-                 int index = *reinterpret_cast<int *>(indexRef + 3) / 8;
-                 return Memory::CallVFuncI<void>(index, this);
-             }
-         });
-         troll.detach();
-     }
-     else
-     */
-
-    {
-        static uintptr_t indexRef;
-
-        if (indexRef == 0)
-        {
-            indexRef = GET_SIG_ADDRESS("ClientInstance::grabMouse");
-        }
-
-        if (VersionUtils::checkAboveOrEqual(21, 120))
-        {
-            SetCapture(Client::window);
-            ShowCursor(FALSE);
-        }
-        else
-        {
-            int index = *reinterpret_cast<int *>(indexRef + 3) / 8;
-            return Memory::CallVFuncI<void>(index, this);
-        }
-    }
+    const int index = *reinterpret_cast<int *>(indexRef + 3) / 8;
+    Memory::CallVFuncI<void>(index, this);
 }
 
 void ClientInstance::releaseMouse()
@@ -94,48 +54,37 @@ void ClientInstance::releaseMouse()
         return;
     }
 
-    static uintptr_t indexRef;
-
-    if (indexRef == 0)
-    {
-        indexRef = GET_SIG_ADDRESS("ClientInstance::grabMouse");
-        if (indexRef == NULL)
-        {
-            return;
-        }
-    }
+    const uintptr_t indexRef = GET_SIG_ADDRESS("ClientInstance::grabMouse");
+    if (indexRef == 0) return;
 
     const int index = *reinterpret_cast<int *>(indexRef + 3) / 8;
-    return Memory::CallVFuncI<void>(index + 1, this);
+    Memory::CallVFuncI<void>(index + 1, this);
 }
 
-std::string ClientInstance::getTopScreenName()
+const std::string& ClientInstance::getTopScreenName()
 {
-    return SDK::currentScreen;
+    return SDK::getCurrentScreen();
 }
 
-std::string ClientInstance::getScreenName()
+const std::string& ClientInstance::getScreenName()
 {
-    return SDK::currentScreen;
-    // std::string screen = "no_screen";
-
-    /*static auto sig = GET_SIG_ADDRESS("ClientInstance::getScreenName");
-    auto fn = reinterpret_cast<std::string& (__thiscall *)(ClientInstance*, std::string&)>(sig);
-    screen = fn(this, screen);
-    return screen;*/
+    return SDK::getCurrentScreen();
 }
 
 LevelRender *ClientInstance::getLevelRender()
 {
     // Uses vfunc call on newer versions, direct member access on older
-    if (VersionUtils::checkAboveOrEqual(21, 120)) return Memory::CallVFuncI<LevelRender *>(GET_OFFSET("ClientInstance::getLevelRenderer"), this);
-    return hat::member_at<LevelRender *>(this, GET_OFFSET("ClientInstance::levelRenderer"));
+    if (VersionUtils::checkAboveOrEqual(21, 120) && !GameSupport::isVerifiedBuild())
+        return Memory::CallVFuncI<LevelRender *>(GET_OFFSET("ClientInstance::getLevelRenderer"), this);
+    return Memory::getPointer<LevelRender>(this, GET_OFFSET("ClientInstance::levelRenderer"));
 }
 
 void ClientInstance::_updateScreenSizeVariables(Vec2<float> *totalScreenSize, Vec2<float> *safeZone,
                                                 float forcedGuiScale)
 {
-    static auto sig = GET_SIG_ADDRESS("ClientInstance::_updateScreenSizeVariables");
-    auto fn = reinterpret_cast<void(__thiscall *)(ClientInstance *, Vec2<float> *, Vec2<float> *, float)>(sig);
+    const uintptr_t address = GET_SIG_ADDRESS("ClientInstance::_updateScreenSizeVariables");
+    if (address == 0) return;
+
+    auto fn = reinterpret_cast<void(__thiscall *)(ClientInstance *, Vec2<float> *, Vec2<float> *, float)>(address);
     fn(this, totalScreenSize, safeZone, forcedGuiScale);
 }

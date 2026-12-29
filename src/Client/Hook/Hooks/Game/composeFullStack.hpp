@@ -14,7 +14,7 @@ private:
             resourcePackManagerLoad = reinterpret_cast<PFN_ResourcePackManager_load>(*(vTable + 3));
             Logger::custom(fg(fmt::color::dodger_blue), "vFunc Hook", "Hooked resourcePackManagerLoad at {}", (void*)resourcePackManagerLoad);
         }
-        auto event = nes::make_holder<PacksLoadEvent>();
+        auto event = makeEvent<PacksLoadEvent>();
         eventMgr.trigger(event);
 
         funcOriginal(_this);

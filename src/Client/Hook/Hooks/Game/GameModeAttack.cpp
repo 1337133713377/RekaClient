@@ -5,7 +5,7 @@
 void GameModeAttackHook::callback(Gamemode *gamemode, Actor *actor) {
     if (SDK::clientInstance && SDK::clientInstance->getLocalPlayer() != nullptr) {
         if (SDK::clientInstance->getLocalPlayer() == gamemode->getPlayer()) {
-            auto event = nes::make_holder<AttackEvent>(actor);
+            auto event = makeEvent<AttackEvent>(actor);
             eventMgr.trigger(event);
         }
     }
@@ -15,7 +15,7 @@ void GameModeAttackHook::callback(Gamemode *gamemode, Actor *actor) {
 void GameModeAttackHook::callback1_21_50(Gamemode *gamemode, Actor *actor, bool a3) {
     if (SDK::clientInstance && SDK::clientInstance->getLocalPlayer() != nullptr) {
         if (SDK::clientInstance->getLocalPlayer() == gamemode->getPlayer()) {
-            auto event = nes::make_holder<AttackEvent>(actor);
+            auto event = makeEvent<AttackEvent>(actor);
             eventMgr.trigger(event);
         }
     }

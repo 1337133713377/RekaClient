@@ -1,5 +1,4 @@
 #include "CommandManager.hpp"
-#include "Utils/UserActionLogger.hpp"
 
 #include "../../SDK/Client/Network/Packet/TextPacket.hpp"
 #include "Commands/BindCommand.hpp"
@@ -10,16 +9,12 @@
 #include "Commands/LuaCommand.hpp"
 #include "Commands/PathCommand.hpp"
 #include "Commands/EjectCommand.hpp"
-#include "Commands/TestCommand.hpp"
-#include "Commands/CrashTestCommand.hpp"
 #include "Commands/SkinStealCommand.hpp"
-#include "Commands/SpotifyCommand/SpotifyCommand.hpp"
 #include "Commands/WikiCommand.hpp"
 #include "Commands/FixFontCommand.hpp"
 #include "Commands/WaypointCommand.hpp"
 #include "Commands/DiagCommand.hpp"
 #include "Commands/ExportGeoCommand.hpp"
-// #include "Commands/IRCChat.hpp"
 #include "../Client.hpp"
 #include "Events/Network/PacketSendEvent.hpp"
 
@@ -29,10 +24,6 @@ CommandManager CommandManager::instance;
 
 void CommandManager::initialize()
 {
-#if defined(__DEBUG__)
-    Commands.push_back(std::make_unique<TestCommand>());
-    Commands.push_back(std::make_unique<CrashTestCommand>());
-#endif
     Commands.push_back(std::make_unique<HelpCommand>());
     Commands.push_back(std::make_unique<PrefixCommand>());
     Commands.push_back(std::make_unique<LuaCommand>());
@@ -40,7 +31,6 @@ void CommandManager::initialize()
     Commands.push_back(std::make_unique<EjectCommand>());
     Commands.push_back(std::make_unique<SkinStealCommand>());
     Commands.push_back(std::make_unique<ConfigCommand>());
-    // Commands.push_back(std::make_unique<SpotifyCommand>());
     Commands.push_back(std::make_unique<BindCommand>());
     Commands.push_back(std::make_unique<UnbindCommand>());
     Commands.push_back(std::make_unique<WikiCommand>());
@@ -48,8 +38,6 @@ void CommandManager::initialize()
     Commands.push_back(std::make_unique<WaypointCommand>());
     Commands.push_back(std::make_unique<DiagCommand>());
     Commands.push_back(std::make_unique<ExportGeoCommand>());
-    // Commands.push_back(std::make_unique<NotebotCommand>());
-    //Commands.push_back(std::make_unique<IRCChat>());
     Listen(&CommandManager::instance, PacketSendEvent, &CommandManager::onPacket);
 }
 
@@ -91,17 +79,11 @@ void CommandManager::onPacket(PacketSendEvent& event)
 
         if (it == Commands.end())
         {
-            // Log invalid command attempt
-            UserActionLogger::logCommandExecution(std::string(commandName), false,
-                                                  "invalid_command");
             SDK::clientInstance->getGuiData()->displayClientMessage(
                 "§cInvalid command. Use §b" + Client::settings.getSettingByName<
                     std::string>("dotcmdprefix")->value + "help §cto see all available commands.");
             return;
         }
-
-        // Log successful command execution
-        UserActionLogger::logCommandExecution(std::string(commandName), true, "executed");
 
         // Exclude command name from args
         // Example: .prefix *

@@ -17,8 +17,6 @@ void Coordinates::onDisable() {
 
 void Coordinates::defaultConfig() {
     settings.changeType<float, int>("decimalCount");
-    getKeybind(1);
-
     setDef("responsivewidth", true);
     setDef("text", (std::string) "{D} X: {X} Y: {Y} Z: {Z}");
     setDef("textscale", 0.80f);
@@ -65,7 +63,7 @@ void Coordinates::settingsRender(float settingsOffset) {
                           getOps<std::string>("NetherFormat"));
     addConditionalTextBox(!getOps<bool>("verticalMode") && !getOps<bool>("useSameDimensionFormat"), "TheEnd Dimension Format", "",
                           getOps<std::string>("TheEndFormat"));
-    addConditionalToggle(!getOps<bool>("verticalMode") && !getOps<bool>("verticalMode"), "Show Other Dimension Coords",
+    addConditionalToggle(!getOps<bool>("verticalMode"), "Show Other Dimension Coords",
               "Shows the other dimension\'s coordinates along with overworld coordinates.", "showOtherDimCoords");
     extraPadding();
 
@@ -83,145 +81,94 @@ void Coordinates::settingsRender(float settingsOffset) {
     resetPadding();
 }
 
-StringMap Coordinates::getCoords(float multiplier) {
-    Vec3<float> *pos = SDK::clientInstance->getLocalPlayer()->getPosition();
+std::optional<Vec3<float>> Coordinates::getFeet() {
+    LocalPlayer* player = SDK::localPlayer.load();
+    const Vec3<float>* eyes = player ? player->getPosition() : nullptr;
+    if (!eyes) return std::nullopt;
 
-    std::string xstr;
-    std::string ystr;
-    std::string zstr;
-
-    if (getOps<bool>("showDecimals")) {
-        int decimalsToShow = getOps<int>("decimalCount");
-
-        xstr = std::to_string(pos->x * multiplier);
-        ystr = std::to_string(pos->y * multiplier - 1.62f);
-        zstr = std::to_string(pos->z * multiplier);
-
-        xstr.erase(xstr.size() - (6 - decimalsToShow));
-        ystr.erase(ystr.size() - (6 - decimalsToShow));
-        zstr.erase(zstr.size() - (6 - decimalsToShow));
-    }
-    else {
-        xstr = std::format("{:.0f}", std::floor(pos->x * multiplier));
-        ystr = std::format("{:.0f}", std::floor(pos->y * multiplier - 1.62f));
-        zstr = std::format("{:.0f}", std::floor(pos->z * multiplier));
-    }
-
-    return StringMap{
-        {"x", xstr},
-        {"y", ystr},
-        {"z", zstr}
-    };
+    return Vec3<float>(eyes->x, eyes->y - 1.62f, eyes->z);
 }
 
-std::string Coordinates::formattedDimension(std::string dimension) {
-    if (getOps<bool>("useSameDimensionFormat")) return std::regex_replace(getOps<std::string>("defaultDimFormat"), std::regex("\\{dim\\}"), dimension);
-    else return std::regex_replace(getOps<std::string>(dimension + "Format"), std::regex("\\{dim\\}"), dimension);
+std::string Coordinates::getDimensionName() {
+    BlockSource* region = SDK::clientInstance ? SDK::clientInstance->getBlockSource() : nullptr;
+    Dimension* dimension = region ? region->getDimension() : nullptr;
+    return dimension ? dimension->getName() : "";
 }
 
-std::string Coordinates::sigma(float val) {
-    if (val < 0) return "-";
-    else if (val > 0) return "+";
-    else return " ";
+std::string Coordinates::formatNumber(float value) {
+    if (!getOps<bool>("showDecimals")) return std::to_string(static_cast<int>(std::floor(value)));
+
+    // Cut rather than rounded: 12.999 is still in block 12
+    constexpr int allDecimals = 6;
+    std::string text = std::to_string(value);
+    text.resize(text.size() - (allDecimals - std::clamp(getOps<int>("decimalCount"), 1, allDecimals)));
+    return text;
+}
+
+std::string Coordinates::formatDimension(const std::string& dimension) {
+    if (dimension.empty()) return "";
+
+    const bool hasOwnFormat = dimension == "Overworld" || dimension == "Nether" || dimension == "TheEnd";
+    const bool useOwnFormat = hasOwnFormat && !getOps<bool>("useSameDimensionFormat");
+
+    std::string text = getOps<std::string>(useOwnFormat ? dimension + "Format" : "defaultDimFormat");
+    String::replaceAll(text, "{dim}", dimension);
+    return text;
+}
+
+std::string Coordinates::formatLine(const Vec3<float>& position, const std::string& dimension) {
+    std::string text = getOps<std::string>("text");
+    String::replaceAll(text, "{X}", formatNumber(position.x));
+    String::replaceAll(text, "{Y}", formatNumber(position.y));
+    String::replaceAll(text, "{Z}", formatNumber(position.z));
+    String::replaceAll(text, "{D}", getOps<bool>("showDimName") ? formatDimension(dimension) : "");
+    return text;
+}
+
+std::string Coordinates::formatColumn(const Vec3<float>& position) {
+    std::string x = "X " + formatNumber(position.x);
+    std::string y = "Y " + formatNumber(position.y);
+    std::string z = "Z " + formatNumber(position.z);
+
+    LocalPlayer* player = SDK::localPlayer.load();
+    const StateVectorComponent* state = player ? player->getStateVectorComponent() : nullptr;
+    if (state && getOps<bool>("showVelocity")) {
+        const auto getSign = [](float speed) { return speed < 0 ? "-" : speed > 0 ? "+" : " "; };
+        x = getSign(state->velocity.x) + x;
+        y = (getOps<bool>("showYvelocity") ? getSign(state->velocity.y) : " ") + y;
+        z = getSign(state->velocity.z) + z;
+    }
+    return x + "\n" + y + "\n" + z;
 }
 
 void Coordinates::onRender(RenderEvent &event) {
-    if (this->isEnabled() && SDK::clientInstance->getLocalPlayer() && SDK::getCurrentScreen() == "hud_screen") {
+    if (!this->isEnabled() || SDK::getCurrentScreen() != "hud_screen") return;
 
-        if (!getOps<bool>("verticalMode")) {
-            std::string coord = getOps<std::string>("text");
-            std::string dimension = SDK::clientInstance->getBlockSource()->getDimension()->getName();
+    const auto feet = getFeet();
+    if (!feet) return;
 
-            if (dimension == "TheEnd") {
-                StringMap pos = getCoords(1.0f);
-                coord = std::regex_replace(coord, std::regex("\\{X\\}"), pos["x"]);
-                coord = std::regex_replace(coord, std::regex("\\{Y\\}"), pos["y"]);
-                coord = std::regex_replace(coord, std::regex("\\{Z\\}"), pos["z"]);
+    std::string text;
+    if (getOps<bool>("verticalMode")) {
+        text = formatColumn(*feet);
+    } else {
+        const std::string dimension = getDimensionName();
+        text = formatLine(*feet, dimension);
 
-                if (getOps<bool>("showDimName")) {
-                    coord = std::regex_replace(coord, std::regex("\\{D\\}"), formattedDimension("TheEnd"));
-                } else {
-                    coord = std::regex_replace(coord, std::regex("\\{D\\}"), "");
-                }
-
-                this->normalRenderCore(33, coord);
-            } else {
-                std::string coord2 = coord;
-
-                float otherDimMultiplier = 0.0f;
-                std::string otherDim = "";
-                if (dimension == "Overworld") {
-                    otherDimMultiplier = 0.125f;
-                    otherDim = "Nether";
-                } else if (dimension == "Nether") {
-                    otherDimMultiplier = 8.0f;
-                    otherDim = "Overworld";
-                }
-
-                StringMap defaultPos = getCoords(1.0f);
-
-                coord = std::regex_replace(coord, std::regex("\\{X\\}"), defaultPos["x"]);
-                coord = std::regex_replace(coord, std::regex("\\{Y\\}"), defaultPos["y"]);
-                coord = std::regex_replace(coord, std::regex("\\{Z\\}"), defaultPos["z"]);
-
-                if (getOps<bool>("showDimName")) {
-                    coord = std::regex_replace(coord, std::regex("\\{D\\}"), formattedDimension(dimension));
-                } else {
-                    coord = std::regex_replace(coord, std::regex("\\{D\\}"), "");
-                }
-
-                std::string text = coord;
-
-                if (getOps<bool>("showOtherDimCoords")) {
-                    StringMap otherDimPos = getCoords(otherDimMultiplier);
-                    coord2 = std::regex_replace(coord2, std::regex("\\{X\\}"), otherDimPos["x"]);
-                    coord2 = std::regex_replace(coord2, std::regex("\\{Y\\}"), otherDimPos["y"]);
-                    coord2 = std::regex_replace(coord2, std::regex("\\{Z\\}"), otherDimPos["z"]);
-
-                    if (getOps<bool>("showDimName")) {
-                        coord2 = std::regex_replace(coord2, std::regex("\\{D\\}"), formattedDimension(otherDim));
-                    } else {
-                        coord2 = std::regex_replace(coord2, std::regex("\\{D\\}"), "");
-                    }
-
-                    text = coord + "\n" + coord2;
-                }
-
-                this->normalRenderCore(33, text);
-            }
-        }
-        else {
-            StringMap pos = getCoords(1.f);
-
-            std::string text;
-
-            if (getOps<bool>("showVelocity")) {
-                Vec3<float> velo = SDK::clientInstance->getLocalPlayer()->getStateVectorComponent()->velocity;
-                text += std::format("{}X {}\n", sigma(velo.x), pos["x"]);
-                if (getOps<bool>("showYvelocity")) text += std::format("{}Y {}\n", sigma(velo.y), pos["y"]);
-                else text += std::format(" Y {}\n", pos["y"]);
-                text += std::format("{}Z {}", sigma(velo.z), pos["z"]);
-            }
-            else {
-                text += std::format("X {}\nY {}\nZ {}", pos["x"], pos["y"], pos["z"]);
-            }
-
-            this->normalRenderCore(33, text);
+        if (getOps<bool>("showOtherDimCoords")) {
+            // A block in the Nether is worth eight in the Overworld, but heights are the same
+            if (dimension == "Overworld") text += "\n" + formatLine(Vec3<float>(feet->x / 8.f, feet->y, feet->z / 8.f), "Nether");
+            if (dimension == "Nether") text += "\n" + formatLine(Vec3<float>(feet->x * 8.f, feet->y, feet->z * 8.f), "Overworld");
         }
     }
+    this->normalRenderCore(33, text);
 }
 
 void Coordinates::onKey(KeyEvent& event) {
-    if (ClientInstance::getTopScreenName() == "hud_screen") {
-        if (event.getKeyAsString(true) == this->getKeybind(1)) {
+    if (event.getAction() != ActionType::Pressed || SDK::getCurrentScreen() != "hud_screen") return;
+    if (!this->isKeybind(event.keys, 1) || !this->isKeyPartOfKeybind(event.key, 1)) return;
 
-            Vec3<float> Pos = SDK::clientInstance->getLocalPlayer()->getAABBShapeComponent()->aabb.lower;
+    const auto feet = getFeet();
+    if (!feet) return;
 
-            std::string cords = FlarialGUI::cached_to_string(static_cast<int>(Pos.x)) + ", " +
-                                FlarialGUI::cached_to_string(static_cast<int>(Pos.y)) + ", " +
-                                FlarialGUI::cached_to_string(static_cast<int>(Pos.z));
-
-            PlatformUtils::setClipboard(cords);
-        }
-    }
+    PlatformUtils::setClipboard(std::format("{:.0f}, {:.0f}, {:.0f}", std::floor(feet->x), std::floor(feet->y), std::floor(feet->z)));
 }

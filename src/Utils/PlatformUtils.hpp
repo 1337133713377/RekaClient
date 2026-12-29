@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filesystem>
 #include <string>
 
 enum class PlatformType {
@@ -33,10 +34,7 @@ public:
     // Get the platform-specific roaming path
     static std::string getRoamingPath();
 
-    // Get the platform-specific local path
-    static std::string getLocalPath();
-
-    static void openFolder(const std::string& folderPath);
+    static void openFolder(const std::filesystem::path& folder);
     static void launchURI(const std::string& uri);
     static void setClipboard(const std::string& text);
     static std::string getClipboard();

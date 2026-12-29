@@ -12,21 +12,15 @@ void CustomCrosshair::onEnable() {
     Listen(this, RenderEvent, &CustomCrosshair::onRender)
     Module::onEnable();
 
-    std::string Path = Utils::getClientPath() + "\\Crosshairs";
+    for (const CrosshairImage* crosshair : crosshairs | std::views::values) delete crosshair;
+    crosshairs.clear();
 
-    for (const auto& entry : std::filesystem::directory_iterator(Path))
-    {
-        auto ch = new CrosshairImage(entry.path().string());
-        Logger::debug("Crosshair: " + entry.path().string());
-
-        std::string name = entry.path().filename().string();
-        crosshairs[name.substr(0, name.size()-4)] = ch;
-
-        Logger::debug("Crosshair loaded: " + name);
-
+    const std::filesystem::path folder(Utils::getClientPath() + "\\Crosshairs");
+    std::error_code error;
+    std::filesystem::create_directories(folder, error);
+    for (std::filesystem::directory_iterator file(folder, error), end; file != end; file.increment(error)) {
+        if (file->path().extension() == ".png") crosshairs[file->path().stem().string()] = new CrosshairImage(file->path().string());
     }
-
-    std::cout << crosshairs.empty() << std::endl;
 
     if (crosshairs.empty()) crosshairs["Crosshair1"] = new CrosshairImage();
 }
@@ -229,9 +223,9 @@ void CustomCrosshair::onRender(RenderEvent &event) {
     if (ClickGUI::blurActive) return;
     ClickGUI::HudFadeGuard fadeGuard;
     static std::string lastScreenName = "";
-    if (lastScreenName != SDK::currentScreen)
+    if (lastScreenName != SDK::getCurrentScreen())
     {
-        lastScreenName = SDK::currentScreen;
+        lastScreenName = SDK::getCurrentScreen();
         CurrentLoadedCrosshairName = "";
     }
     if (!blankWindow) CurrentSelectedCrosshair = settings.getSettingByName<std::string>("CurrentCrosshair")->value;

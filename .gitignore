@@ -1,42 +1,17 @@
-Flarial.dir/
-CMakeCache.txt
-*.vcxproj.filters
-*.vcxproj
-CMakeFiles
-*.CMakeCache
-*.cmake
-*.sln
-*.csproj
-x64
-/.vs
-out/
-Release/
-Debug/
-Debug/*.pdb
-bin/
-obj/
+# Builds
 build/
-.vs/
-.vscode/
-.idea/
 cmake-build-*/
-clion/
-clion-ninja/
-*.zip
-localextras/
-_deps/
-*.pdb
+out/
 *.dll
 *.exe
 *.ilk
-Makefile
-cmake-build-debug/
-Testing/
-compiledoom.txt
+*.pdb
 
-.ida-mcp/
-.ai/
-docs/
-*.diff
-/.codex/
-/slides-demo/
+# Editors and tools
+.claude/
+.idea/
+.vs/
+.vscode/
+
+# Turns the Doom module on, see src/Client/Module/Modules/Doom/README.md
+compiledoom.txt

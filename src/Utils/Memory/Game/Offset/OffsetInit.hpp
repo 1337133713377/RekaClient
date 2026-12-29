@@ -2,6 +2,8 @@
 
 class OffsetInit {
 public:
+    /// Clang-compiled builds. Stands alone: only offsets that were checked for them are listed.
+    static void init2670();
     static void init260();
     static void init21130();
     static void init21120();

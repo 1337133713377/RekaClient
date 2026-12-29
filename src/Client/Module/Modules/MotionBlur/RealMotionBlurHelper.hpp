@@ -1,29 +1,22 @@
 #pragma once
-#include <d3d11.h>
-#include <winrt/base.h>
 
-class RealMotionBlurHelper
-{
+#include <glm/glm/glm.hpp>
+
+#include <Client/GUI/Engine/Effects/ScreenShader.hpp>
+#include <Client/Hook/Hooks/Render/DirectX/DXGI/SwapchainHook.hpp>
+
+/// Blurs each pixel along the path it has followed since the previous frame.
+/// Needs the depth buffer and the camera of the game.
+class RealMotionBlurHelper {
 public:
-    static bool Initialize();
-    static bool CompileShader(const char* srcData, const char* entryPoint, const char* shaderModel, ID3DBlob** blobOut);
-    static void Render(ID3D11RenderTargetView* rtv, winrt::com_ptr<ID3D11ShaderResourceView>& frame);
-    static void Reset(); // Reset state when module is disabled or game state changes
+    static void render(float intensity, int samples, bool underUI);
 
-    static inline winrt::com_ptr<ID3D11PixelShader>      m_pixelShader;
-    static inline winrt::com_ptr<ID3D11VertexShader>     m_vertexShader;
-    static inline winrt::com_ptr<ID3D11InputLayout>      m_inputLayout;
-    static inline winrt::com_ptr<ID3D11Buffer>           m_constantBuffer;
-    static inline winrt::com_ptr<ID3D11Buffer>           m_vertexBuffer;
-    static inline winrt::com_ptr<ID3D11DepthStencilState> m_depthStencilState;
-    static inline winrt::com_ptr<ID3D11BlendState>        m_blendState;
-    static inline winrt::com_ptr<ID3D11RasterizerState>   m_rasterizerState;
-    static inline winrt::com_ptr<ID3D11SamplerState>     m_samplerState;
-    static inline D3D11_VIEWPORT          m_cachedViewport;
-    static inline float                   m_prevWorldMatrix[16];
-    
+    /// Forgets the previous frame.
+    static void Reset();
+
 private:
-    static constexpr UINT VERTEX_STRIDE = sizeof(float) * 5;
-    static constexpr UINT VERTEX_OFFSET = 0;
-    static constexpr FLOAT BACKGROUND_COLOR[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+    static ScreenShader shader;
+    static inline ScreenCopy screen;
+    static inline glm::mat4 previousCamera{1.f};
+    static inline bool hasPreviousCamera = false;
 };

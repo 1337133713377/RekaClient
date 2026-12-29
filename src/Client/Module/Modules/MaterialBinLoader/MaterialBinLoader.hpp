@@ -32,7 +32,7 @@ public:
 
     void onReadFile(ReadFileEvent &event) {
         const std::string &p = event.getpath().getUtf8StdString();
-        if (SDK::currentScreen == "modal_progress_screen" || SDK::currentScreen == "world_saving_progress_screen")
+        if (SDK::getCurrentScreen() == "modal_progress_screen" || SDK::getCurrentScreen() == "world_saving_progress_screen")
         {
             event.returnresult(event.result);
             return;

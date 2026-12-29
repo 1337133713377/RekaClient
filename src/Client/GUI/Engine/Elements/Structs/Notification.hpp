@@ -1,16 +1,12 @@
 #pragma once
 
 #include <chrono>
+#include <optional>
+#include <string>
 
-class Notification {
-public:
-    float currentPos = 0;
-    float currentPosY = 0;
-    std::string text;
-    bool finished = false;
-    bool arrived = false;
-    float width = 0;
-    float textSize = 0;
-    bool firstTime = true;
-    std::chrono::steady_clock::time_point time = std::chrono::steady_clock::now();
+/// A message that rises from the bottom of the window, stays a few seconds, then goes back.
+struct Notification {
+    std::wstring text;
+    float shown = 0; ///< From 0, just under the window, to 1, at its place
+    std::optional<std::chrono::steady_clock::time_point> arrival;
 };

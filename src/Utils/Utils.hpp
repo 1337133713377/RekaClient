@@ -304,8 +304,7 @@ struct AABB {
 
 class Utils {
 public:
-    static std::string getRoamingPath();
-
+    /// Folder where the client keeps everything: settings, logs, scripts...
     static std::string getClientPath();
 
     static std::string getConfigsPath();
@@ -346,11 +345,7 @@ public:
 
     static uint64_t getCurrentMs();
 
-    static std::string downloadFile(const std::string &url);
-
     static std::string sanitizeName(const std::string &name);
-
-    static void extractFromFile(const std::string &zipFilePath, const std::string &destinationFolder);
 
     static std::string intToRoman(int n);
 
@@ -364,6 +359,9 @@ class String {
 
 public:
     static std::string replaceAll(std::string &string, std::string_view c1, std::string_view c2);
+
+    /// Replaces the first occurrence of a word such as "{lmb}", in upper or lower case.
+    static void replaceIgnoringCase(std::string &string, std::string_view word, std::string_view replacement);
 
     static bool find(const std::string &string, const std::string &find);
 

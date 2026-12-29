@@ -151,11 +151,10 @@ public:
 
                     SDK::clientInstance->getLevelRender()->getLevelRendererPlayer()->onDeviceLost();
                     SDK::clientInstance->getMinecraftGame()->_onResumeWaitReloadActors();
-                    //SwapchainHook::recreate = true;
                 }
                 return;
             }
-            if (!canRender && !SwapchainHook::recreate && SwapchainHook::init) {
+            if (!canRender && SwapchainHook::init) {
                 if(!enableFrameQueue) {
                     enableFrameQueue = true;
                     frameQueue = 2;

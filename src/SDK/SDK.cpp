@@ -1,9 +1,11 @@
-#pragma once
-
 #include "SDK.hpp"
-#include "Utils/UserActionLogger.hpp"
+#include "Utils/GameSupport.hpp"
 #include "../Utils/Memory/Game/SignatureAndOffsetManager.hpp"
+#include <algorithm>
 #include <cctype>
+#include <chrono>
+#include <mutex>
+#include <set>
 #include <libhat.hpp>
 
 ClientInstance *SDK::clientInstance = nullptr;
@@ -11,13 +13,32 @@ ScreenView *SDK::screenView = nullptr;
 ScreenContext* SDK::scn = nullptr;
 std::vector<DrawTextQueueEntry> SDK::drawTextQueue;
 std::vector<DrawTextQueueEntry> SDK::drawTextQueue2;
-std::string SDK::currentScreen;
 
 bool SDK::hasInstanced = false;
 uint64_t SDK::serverPing = 0;
 uint64_t SDK::lastPing = 0;
+std::atomic<DWORD> SDK::gameThreadId{0};
+std::atomic<LocalPlayer*> SDK::localPlayer{nullptr};
 
 namespace {
+constexpr std::size_t maxScreenNames = 1024;
+constexpr std::chrono::milliseconds serverIpLifetime{250};
+
+const std::string noScreen;
+const std::string unknownScreen = "unknown_screen";
+std::atomic<const std::string*> currentScreen{&noScreen};
+
+// Screen names are read by several threads on every frame. Each distinct name is stored once and never freed, so that
+// a reader only follows a pointer: no copy and no lock.
+const std::string& internScreenName(const std::string& name) {
+    static std::mutex mutex;
+    static std::set<std::string> names;
+
+    std::lock_guard lock(mutex);
+    if (names.size() >= maxScreenNames && !names.contains(name)) return unknownScreen;
+    return *names.insert(name).first;
+}
+
 // SEH helper to safely check if JoinedIp is valid and non-empty
 bool tryGetJoinedIpSafe_SDK(RaknetConnector* raknet, char* buffer, size_t bufferSize) {
     __try {
@@ -125,36 +146,34 @@ bool SDK::isHovered(Vec4<float> box, Vec2<float> mouse) {
     return false;
 }
 
+void SDK::resetGamePointers() {
+    clientInstance = nullptr;
+    screenView = nullptr;
+    scn = nullptr;
+    localPlayer = nullptr;
+    hasInstanced = false;
+}
+
 std::shared_ptr<Packet> SDK::createPacket(int id) {
-    static uintptr_t Address;
+    const uintptr_t address = GET_SIG_ADDRESS("MinecraftPackets::createPacket");
+    if (address == 0) return nullptr;
 
-    if (Address == NULL) {
-        Address = GET_SIG_ADDRESS("MinecraftPackets::createPacket");
-    }
-
-    const auto pFunction = reinterpret_cast<std::shared_ptr<Packet>(__fastcall *)(int)>(Address);
+    const auto pFunction = reinterpret_cast<std::shared_ptr<Packet>(__fastcall *)(int)>(address);
     return pFunction(id);
 }
 
-// TODO: use CI::GetScreenName
 void SDK::setCurrentScreen(const std::string &layer) {
-    const std::string previousScreen = currentScreen;
-    currentScreen = layer;
-
-    // Log screen change for crash telemetry
-    if (previousScreen != layer) {
-        UserActionLogger::logScreenChange(previousScreen, layer);
-    }
+    if (getCurrentScreen() != layer) currentScreen = &internScreenName(layer);
 }
 
-std::string SDK::getCurrentScreen() {
-    return currentScreen;
+const std::string& SDK::getCurrentScreen() {
+    return *currentScreen.load();
 }
 
 bgfx::Context* SDK::getBgfxContext() {
-    static auto parse = hat::parse_signature(GET_SIG("bgfx::s_ctx"));
-    static auto result = hat::find_pattern(parse.value(), ".text");
-    return *reinterpret_cast<bgfx::Context**>(result.rel(3));
+    const uintptr_t address = GET_SIG_ADDRESS("bgfx::s_ctx");
+    if (address == 0) return nullptr;
+    return *reinterpret_cast<bgfx::Context**>(Memory::offsetFromSig(address, 3));
 }
 
 int SDK::getServerPing() {
@@ -197,34 +216,45 @@ int SDK::getLastPing() {
     return 0;
 }
 
-std::string SDK::getServerIP() {
-    if (!hasInstanced || !clientInstance) {
-        return "none";
-    }
-
-    const auto player = clientInstance->getLocalPlayer();
-    if (!player) {
-        return "none";
-    }
+static std::string readServerIP() {
+    if (!SDK::hasInstanced || !SDK::clientInstance) return "none";
+    if (!SDK::clientInstance->getLocalPlayer()) return "none";
+    if (!GameSupport::has(SupportLevel::Full)) return "unknown";
 
     // Check RakNet first — this covers traditional servers (Hive, Cubecraft, etc.)
-    const auto raknet = clientInstance->getRakNetConnector();
-    if (raknet) {
+    if (const auto raknet = SDK::clientInstance->getRakNetConnector()) {
         char ipBuffer[256];
         tryGetJoinedIpSafe_SDK(raknet, ipBuffer, sizeof(ipBuffer));
-        if (ipBuffer[0] != '\0') {
-            return std::string(ipBuffer);
-        }
+        if (ipBuffer[0] != '\0') return ipBuffer;
     }
 
     // RakNet IP is empty but we have a player — could be singleplayer or Realm/LAN (NetherNet).
     // Check if the NetherNetConnector has active WebRTC peers. In singleplayer the connector
     // exists but mPeers is empty; on a Realm/LAN it has at least one live peer.
-    if (tryGetNetherNetPeer().active) {
-        return "realm";
+    return tryGetNetherNetPeer().active ? "realm" : "world";
+}
+
+std::string SDK::getServerIP() {
+    using Clock = std::chrono::steady_clock;
+
+    // Many modules ask for it on every frame, while it only changes when a world is joined or left.
+    static std::mutex mutex;
+    static std::string cached;
+    static Clock::time_point expiry{};
+
+    const auto now = Clock::now();
+    {
+        std::lock_guard lock(mutex);
+        if (now < expiry) return cached;
     }
 
-    return "world";
+    // Read outside the lock: if this raised a memory fault, the lock would never be released.
+    std::string current = readServerIP();
+
+    std::lock_guard lock(mutex);
+    cached = current;
+    expiry = now + serverIpLifetime;
+    return current;
 }
 
 std::string SDK::getServerPort() {

@@ -1,5 +1,6 @@
-﻿#pragma once
+#pragma once
 
+#include <memory>
 #include <vector>
 
 #include "Hooks/Hook.hpp"
@@ -19,8 +20,21 @@ public:
         hooks.emplace_back(hookPtr);
     }
 
+    /// Installs the hooks that the running game version supports. The signatures must be loaded already.
     static void initialize();
 
     static void terminate();
 
+private:
+    /// Drawing over the game. Works with every version.
+    static void addRenderHooks();
+
+    /// Reading the keyboard and the mouse. Works with every version.
+    static void addInputHooks();
+
+    /// The short list of game functions known in the versions compiled with Clang.
+    static void addVerifiedHooks();
+
+    /// Everything else, for the versions covered by the complete tables.
+    static void addFullHooks();
 };

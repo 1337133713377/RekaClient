@@ -1,44 +1,40 @@
 #pragma once
 
-#include "../../../../SDK/SDK.hpp"
-#include <format>
-#include "../../../Events/Listener.hpp"
-#include "../Module.hpp"
-#include "../../../GUI/Engine/Engine.hpp"
-#include <winsock2.h>
-#include <ws2tcpip.h>
+#include <mutex>
+#include <stop_token>
 #include <string>
+#include <thread>
 
-#include "Manager.hpp"
+#include "../Module.hpp"
+#include "Assets/Assets.hpp"
+#include "Events/Game/TickEvent.hpp"
 
-#pragma comment(lib, "Ws2_32.lib")
-#include <iostream>
-#include <winsock2.h>
-#include <windows.h>
-#include <unknwn.h>
-
-#pragma comment(lib, "Ws2_32.lib")
-
-
-
+/// Gives the position of the player to the proximity chat plugin of Mumble, a program of this computer.
 class MumbleLink : public Module {
 public:
-	Vec3<float> Pos = Vec3<float>();
-	float yaw, pitch = 0;
-	std::string Context, PlayerName = "";
+    MumbleLink() : Module("Mumble Link", "Use proximity chat in Minecraft with the help of Mumble", IDR_MUMBLE_PNG, "") {}
 
-	MumbleLink(): Module("Mumble Link", "Use proximity chat in Flarial with the help of Mumble",
-		IDR_MUMBLE_PNG, "") {
+    void onEnable() override;
+    void onDisable() override;
+    void defaultConfig() override;
+    void settingsRender(float settingsOffset) override;
 
-	}
+    void onTick(TickEvent& event);
 
-	void onEnable() override;;
+private:
+    struct State {
+        Vec3<float> position{};
+        float yaw = 0;
+        float pitch = 0;
+        std::string player;
+        std::string room;
+    };
 
-	void onDisable() override;
+    /// Stays connected to the plugin until the module is disabled.
+    void run(const std::stop_token& stop);
+    void sendState(uintptr_t connection, const std::stop_token& stop);
 
-	void defaultConfig() override;
-
-	void settingsRender(float settingsOffset) override;
-
-	 void SendDataToServer();
+    std::mutex mutex;
+    State state;
+    std::jthread sender; // The last member: it has to end before the others disappear
 };

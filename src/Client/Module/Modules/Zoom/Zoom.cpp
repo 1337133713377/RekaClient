@@ -141,21 +141,17 @@ void Zoom::onGetFOV(FOVEvent &event) {
     if (!this->isEnabled()) return;
     auto fov = event.getFOV();
 
-    // FOV 70 is the hand FOV - don't modify it during unzoom animation
-    // to prevent hand FOV desync
-    bool isHandFOV = (fov == 70);
+    // Don't modify the hand FOV during the unzoom animation, to prevent hand FOV desync
+    const bool isHandFOV = event.isHandPass();
 
-    // Only skip updating currentFov for default values, but still apply zoom
+    // Only skip updating currentFov for the hand, but still apply zoom
     // This prevents feedback loops while maintaining zoom effect
-    if (fov != 70 && fov != 60) {
-        auto player = SDK::clientInstance->getLocalPlayer();
-        if (player) {
+    if (!isHandFOV) {
+        if (auto player = SDK::localPlayer.load()) {
             currentFov = fov;
-            if (ModuleManager::getModule("Java Dynamic FOV").get()->isEnabled()) {
-                if (player->getActorFlag(ActorFlags::FLAG_SPRINTING)) {
-                    currentFov = ModuleManager::getModule("Java Dynamic FOV").get()->getOps<float>("fov_target");
-                }
-            }
+            const auto dynamicFov = ModuleManager::getModule("Java Dynamic FOV");
+            if (dynamicFov != nullptr && dynamicFov->isEnabled() && player->getActorFlag(ActorFlags::FLAG_SPRINTING))
+                currentFov = dynamicFov->getOps<float>("fov_target");
         }
     }
 
@@ -190,27 +186,15 @@ void Zoom::onMouse(MouseEvent &event) {
             auto fovchanger = ModuleManager::getModule("FOV Changer");
             auto upsidedown = ModuleManager::getModule("Upside Down");
             if (getOps<bool>("UseScroll") == true) {
-                if (event.getAction() == MouseAction::ScrollUp) {
-                    if ((fovchanger != nullptr &&
-                         fovchanger->getOps<float>("fovvalue") > 180) ||
-                        (upsidedown != nullptr && upsidedown->isEnabled()))
-                        zoomValue += getOps<float>("modifier");
-                    else zoomValue -= getOps<float>("modifier");
-                }
-                if (event.getAction() != MouseAction::ScrollUp && event.getButton() == MouseButton::Scroll) {
-                    if ((fovchanger != nullptr &&
-                         fovchanger->getOps<float>("fovvalue") > 180) ||
-                        (upsidedown != nullptr && upsidedown->isEnabled()))
-                        zoomValue -= getOps<float>("modifier");
-                    else zoomValue += getOps<float>("modifier");
-                }
+                if (event.getButton() == MouseButton::Scroll) {
+                    // Above 180 the image is upside down: the values that zoom in are the high ones
+                    const bool isFlipped =
+                        (fovchanger != nullptr && fovchanger->isEnabled() && fovchanger->getOps<float>("fovvalue") > 180) ||
+                        (upsidedown != nullptr && upsidedown->isEnabled());
+                    const bool isScrollUp = event.getAction() == MouseAction::ScrollUp;
 
-                if (zoomValue < 1) zoomValue = 1;
-                else if (zoomValue > realFov) zoomValue = realFov;
-
-                if (event.getAction() == MouseAction::ScrollUp ||
-                    event.getAction() == MouseAction::ScrollDown ||
-                    event.getButton() == MouseButton::Scroll) {
+                    zoomValue += isScrollUp == isFlipped ? getOps<float>("modifier") : -getOps<float>("modifier");
+                    zoomValue = std::clamp(zoomValue, 1.0f, realFov);
                     event.cancel(); // Prevent hotbar scrolling while zooming
                 }
             }

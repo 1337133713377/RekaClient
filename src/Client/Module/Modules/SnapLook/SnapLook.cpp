@@ -24,7 +24,7 @@ void SnapLook::defaultConfig()
     getKeybind();
     Module::defaultConfig("core");
     setDef("togglable", false);
-    setDef("mode", std::string("ThirdPersonFront"));
+    setDef("mode", std::string("Third Person Front"));
 }
 
 void SnapLook::settingsRender(float settingsOffset)

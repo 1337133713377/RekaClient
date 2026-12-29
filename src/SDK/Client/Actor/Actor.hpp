@@ -258,6 +258,8 @@ public:
     void setNametag(std::string *name);
 
     std::string *getNametag();
+    /// The same name, or an empty text when it is unknown.
+    std::string getNametagText();
 
     bool hasCategory(ActorCategory category);
 

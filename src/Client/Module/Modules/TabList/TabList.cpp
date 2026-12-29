@@ -253,53 +253,6 @@ void TabList::FreePlayerHeadDescriptor(UINT descriptorId)
     }
 }
 
-void TabList::CleanupOldPlayerHeads(size_t maxCached)
-{
-    std::lock_guard<std::mutex> lock(playerHeadDescriptorMutex);
-
-    if (playerHeadDescriptors.size() <= maxCached)
-    {
-        return; // No need to cleanup
-    }
-
-    // Collect descriptors sorted by last used time
-    std::vector<std::pair<UINT, std::chrono::steady_clock::time_point>> descriptorAges;
-    for (const auto& [descriptorId, info] : playerHeadDescriptors)
-    {
-        if (info.inUse)
-        {
-            descriptorAges.emplace_back(descriptorId, info.lastUsed);
-        }
-    }
-
-    // Sort by oldest first
-    std::sort(descriptorAges.begin(), descriptorAges.end(),
-              [](const auto& a, const auto& b)
-              {
-                  return a.second < b.second;
-              });
-
-    // Free oldest descriptors to get under the limit
-    size_t toRemove = playerHeadDescriptors.size() - maxCached;
-    size_t removed = 0;
-
-    for (const auto& [descriptorId, _] : descriptorAges)
-    {
-        if (removed >= toRemove) break;
-
-        auto it = playerHeadDescriptors.find(descriptorId);
-        if (it != playerHeadDescriptors.end())
-        {
-            freePlayerHeadDescriptors.push(descriptorId);
-            playerHeadDescriptors.erase(it);
-            removed++;
-        }
-    }
-
-    Logger::custom(fg(fmt::color::green), "PlayerHeadDescriptor",
-                   "Cleaned up {} old playerhead descriptors, {} remaining", removed, playerHeadDescriptors.size());
-}
-
 void InitializeDX12Uploader()
 {
     if (g_uploadQueueDX12 || !SwapchainHook::d3d12Device5)
@@ -468,19 +421,6 @@ void StopAsyncLoading()
     }
 }
 
-// Cleanup function for player head textures
-void TabList::ReinitializeAfterResize()
-{
-    // Check if TabList module is enabled before reinitializing
-    auto tabListModule = ModuleManager::getModule("Tab List");
-    if (tabListModule && tabListModule->isEnabled())
-    {
-        // Reinitialize async loading threads after cleanup
-        TabList::InitializeAsyncLoading();
-        // DX12 uploader will be initialized on-demand in ProcessReadyPlayerHeadTextures
-    }
-}
-
 void TabList::CleanupPlayerHeadTextures()
 {
     if (logDebug) Logger::debug("Cleaning up player head textures - DX12: {}, DX11: {}", g_playerHeadTextures.size(),
@@ -492,6 +432,7 @@ void TabList::CleanupPlayerHeadTextures()
     TabList::CleanupDX12Uploader();
 
     // Clear DX12 textures and free descriptors
+    SwapchainHook::waitForGpu();
     {
         std::lock_guard<std::mutex> lock(g_playerHeadMutex);
         for (auto& pair : g_playerHeadTextures)
@@ -511,30 +452,17 @@ void TabList::CleanupPlayerHeadTextures()
 // Reset all TabList descriptor state - called during swapchain recreation
 void TabList::ResetDescriptorState()
 {
-    std::lock_guard<std::mutex> lock(playerHeadDescriptorMutex);
-
-    Logger::debug("TabList: Resetting descriptor state - clearing {} descriptors", playerHeadDescriptors.size());
-
-    // Clear all descriptor allocations
-    playerHeadDescriptors.clear();
-
-    // Clear the free descriptor queue
-    while (!freePlayerHeadDescriptors.empty())
-    {
-        freePlayerHeadDescriptors.pop();
-    }
-
-    // Reset the next descriptor ID to start
-    nextPlayerHeadDescriptorId = PLAYERHEAD_DESCRIPTOR_START;
-
-    // Clear all texture caches to force recreation
+    // One lock after the other: the thread that creates the textures takes them in the opposite order
     {
         std::lock_guard<std::mutex> textureLock(g_playerHeadMutex);
         g_playerHeadTextures.clear();
         g_playerHeadTexturesDX11.clear();
     }
 
-    Logger::debug("TabList: Descriptor state reset complete");
+    std::lock_guard<std::mutex> lock(playerHeadDescriptorMutex);
+    playerHeadDescriptors.clear();
+    freePlayerHeadDescriptors = {};
+    nextPlayerHeadDescriptorId = PLAYERHEAD_DESCRIPTOR_START;
 }
 
 void PlayerHeadLoaderWorker()
@@ -661,10 +589,6 @@ void ProcessReadyPlayerHeadTextures()
 // Periodic cleanup to free unused descriptors and textures
 void CleanupUnusedPlayerHeadDescriptors()
 {
-    // Clean up old descriptors
-    TabList::CleanupOldPlayerHeads(500); // Keep at most 500 cached playerheads
-
-    // Also clean up texture caches to prevent unbounded memory growth
     // Keep only the most recently used textures
     const size_t MAX_TEXTURE_CACHE_SIZE = 200;
 
@@ -690,6 +614,7 @@ void CleanupUnusedPlayerHeadDescriptors()
                   });
 
         // Remove oldest textures
+        SwapchainHook::waitForGpu(); // The last frames may still use them
         size_t toRemove = g_playerHeadTextures.size() - MAX_TEXTURE_CACHE_SIZE;
         for (size_t i = 0; i < toRemove && i < textureAges.size(); i++)
         {
@@ -761,7 +686,6 @@ void TabList::defaultConfig()
     Module::defaultConfig("main");
     Module::defaultConfig("colors");
     setDef("alphaOrder", true);
-    setDef("flarialFirst", true);
     setDef("enableHighlight", false);
     setDef("highlightCount", 0);
 }
@@ -805,9 +729,6 @@ void TabList::settingsRender(float settingsOffset)
     addToggle("World Name", "", "worldName");
     addToggle("Server Ping", "", "serverPing");
     addToggle("Alphabetical Order", "", "alphaOrder");
-    addToggle("Flarial First",
-              "Prioritize Flarial users (Dev > Staff > Gamer > Supporter > Booster > Default) at the top",
-              "flarialFirst");
     addKeybind("Keybind", "", "keybind", true);
     extraPadding();
 
@@ -858,114 +779,19 @@ void TabList::settingsRender(float settingsOffset)
     resetPadding();
 }
 
-int TabList::getRolePriority(const std::string& name)
-{
-    std::string clearedName = String::removeNonAlphanumeric(String::removeColorCodes(name));
-    if (clearedName.empty()) return 7; // Lowest priority for invalid names
-
-    auto it = std::ranges::find(APIUtils::onlineUsers, clearedName);
-    if (it == APIUtils::onlineUsers.end()) return 7; // Non-Flarial users
-
-    // Check roles in order of priority using ApiUtils
-    if (APIUtils::hasRole("Dev", clearedName)) return 0;
-    if (APIUtils::hasRole("Staff", clearedName)) return 1;
-    if (APIUtils::hasRole("Gamer", clearedName)) return 2;
-    if (APIUtils::hasRole("Media", clearedName)) return 3;
-    if (APIUtils::hasRole("Supporter", clearedName)) return 4;
-    if (APIUtils::hasRole("Booster", clearedName)) return 5;
-    return 6; // Default Flarial user (in onlineUsers but no specific role)
-}
-
 std::vector<PlayerListEntry> TabList::sortVecmap(
-    const std::unordered_map<mcUUID, PlayerListEntry>& sourceMap, bool flarialFirst, bool sort)
+    const std::unordered_map<mcUUID, PlayerListEntry>& sourceMap, bool sort)
 {
-    if (flarialFirst)
-    {
-        std::vector<PlayerListEntry> flarialEntries;
-        std::vector<PlayerListEntry> nonFlarialEntries;
+    std::vector<PlayerListEntry> result;
+    result.reserve(sourceMap.size());
+    for (const auto& entry : sourceMap | std::views::values)
+        if (!entry.name.empty()) result.push_back(entry);
 
-        for (const auto& pair : sourceMap)
-        {
-            const PlayerListEntry& entry = pair.second;
-            if (entry.name.empty()) continue;
-
-            std::string clearedName = String::removeNonAlphanumeric(String::removeColorCodes(entry.name));
-            if (clearedName.empty()) clearedName = entry.name;
-
-            auto it = std::ranges::find(APIUtils::onlineUsers, clearedName);
-            if (it != APIUtils::onlineUsers.end())
-            {
-                flarialEntries.push_back(entry);
-            }
-            else
-            {
-                nonFlarialEntries.push_back(entry);
-            }
-        }
-
-        if (sort)
-        {
-            auto sortByName = [](const PlayerListEntry& a, const PlayerListEntry& b)
-            {
-                std::string clean_a = String::removeColorCodes(a.name);
-                std::string clean_b = String::removeColorCodes(b.name);
-                return std::lexicographical_compare(clean_a.begin(), clean_a.end(), clean_b.begin(), clean_b.end(),
-                                                    [](char c1, char c2)
-                                                    {
-                                                        return std::tolower(static_cast<unsigned char>(c1)) <
-                                                            std::tolower(static_cast<unsigned char>(c2));
-                                                    });
-            };
-
-            auto sortByRoleAndName = [&sortByName](const PlayerListEntry& a, const PlayerListEntry& b)
-            {
-                int priorityA = getRolePriority(a.name);
-                int priorityB = getRolePriority(b.name);
-                if (priorityA != priorityB) return priorityA < priorityB;
-                return sortByName(a, b);
-            };
-
-            std::sort(flarialEntries.begin(), flarialEntries.end(), sortByRoleAndName);
-            std::sort(nonFlarialEntries.begin(), nonFlarialEntries.end(), sortByName);
-        }
-
-        std::vector<PlayerListEntry> result;
-        result.reserve(sourceMap.size());
-        result.insert(result.end(), flarialEntries.begin(), flarialEntries.end());
-        result.insert(result.end(), nonFlarialEntries.begin(), nonFlarialEntries.end());
-        return result;
-    }
-    else
-    {
-        std::vector<PlayerListEntry> result;
-        result.reserve(sourceMap.size());
-        for (const auto& pair : sourceMap)
-        {
-            if (!pair.second.name.empty())
-            {
-                result.push_back(pair.second);
-            }
-        }
-
-        // Conditionally sort the single list.
-        if (sort)
-        {
-            auto sortByName = [](const PlayerListEntry& a, const PlayerListEntry& b)
-            {
-                std::string clean_a = String::removeColorCodes(a.name);
-                std::string clean_b = String::removeColorCodes(b.name);
-                return std::lexicographical_compare(clean_a.begin(), clean_a.end(), clean_b.begin(), clean_b.end(),
-                                                    [](char c1, char c2)
-                                                    {
-                                                        return std::tolower(static_cast<unsigned char>(c1)) <
-                                                            std::tolower(static_cast<unsigned char>(c2));
-                                                    });
-            };
-            std::sort(result.begin(), result.end(), sortByName);
-        }
-
-        return result;
-    }
+    if (sort)
+        std::ranges::sort(result, {}, [](const PlayerListEntry& entry) {
+            return String::toLower(String::removeColorCodes(entry.name));
+        });
+    return result;
 }
 
 // DX11 texture creation from raw bytes
@@ -1400,7 +1226,6 @@ void TabList::onRender(RenderEvent& event)
             bool showHeads = getOps<bool>("showHeads");
             bool showPlatforms = getOps<bool>("showPlatforms");
             bool alphaOrder = getOps<bool>("alphaOrder");
-            bool flarialFirst = getOps<bool>("flarialFirst");
 
             // if (SwapchainHook::isDX12) showHeads = false;
             auto module = ModuleManager::getModule("Nick");
@@ -1426,7 +1251,7 @@ void TabList::onRender(RenderEvent& event)
                 totalHeight = 0;
                 columnx.clear();
                 refreshCache = true;
-                vecmap = sortVecmap(pmap_cache, flarialFirst, alphaOrder);
+                vecmap = sortVecmap(pmap_cache, alphaOrder);
 
                 // Ensure vectab is properly sized to avoid buffer overflow
                 if (vectab.size() < vecmap.size())
@@ -1461,9 +1286,7 @@ void TabList::onRender(RenderEvent& event)
                                                                      keycardSize, DWRITE_TEXT_ALIGNMENT_LEADING,
                                                                      floor(fontSize), DWRITE_FONT_WEIGHT_NORMAL, true);
 
-                    auto it = std::ranges::find(APIUtils::onlineUsers, clearedName);
-                    if (it != APIUtils::onlineUsers.end()) textMetric.x += Constraints::SpacingConstraint(
-                        0.6, keycardSize);
+                    if (showPlatforms) textMetric.x += Constraints::SpacingConstraint(0.6, keycardSize);
 
                     if (textMetric.x > curMax) curMax = textMetric.x;
                     if (i < maxColumn) totalHeight += keycardSize * 0.7f;
@@ -1545,7 +1368,6 @@ void TabList::onRender(RenderEvent& event)
                                                                       keycardSize * 5, keycardSize,
                                                                       DWRITE_TEXT_ALIGNMENT_LEADING, floor(fontSize),
                                                                       DWRITE_FONT_WEIGHT_NORMAL, true);
-                    curPlayerMetrics.x += Constraints::SpacingConstraint(0.5, keycardSize);
                     cache_curPlayer = _curPlayer;
                 }
 
@@ -2007,7 +1829,6 @@ void TabList::onRender(RenderEvent& event)
                         break;
                     }
                 }
-                auto pit = std::ranges::find(APIUtils::onlineUsers, vectab[i].clearedName);
 
                 // Compute per-player highlight color
                 bool hasHighlightColor = false;
@@ -2030,138 +1851,58 @@ void TabList::onRender(RenderEvent& event)
                     vectab[i].textWidth = columnWidth - (0.825 * keycardSize);
                 }
 
-                if (pit != APIUtils::onlineUsers.end())
+                if (showPlatforms && !isHiveDetcted)
                 {
-                    // FLARIAL TAG START
-                    static float p1 = 0.175;
-                    static float p2 = 0.196;
-                    static float p3 = 0.7;
-                    static float p4 = 0.77;
-
-                    int imageResource = roleLogos["Default"];
-                    for (const auto& [role, resource] : roleLogos)
-                    {
-                        if (APIUtils::hasRole(role, vectab[i].clearedName))
-                        {
-                            imageResource = resource;
-                            break;
-                        }
-                    }
-
                     if (refreshCache)
                     {
-                        size_t columnIndex = i / maxColumn;
-                        float columnWidth = (columnIndex < columnx.size()) ? columnx[columnIndex] : keycardSize * 2.0f;
-                        float lol = columnWidth - vectab[i].pNameMetrics.x;
-                        float trollOffset = keycardSize * (showHeads ? 1 : 0.3f);
+                        float lol2 = (i / maxColumn < columnx.size() ? columnx[i / maxColumn] : keycardSize * 2.0f) - vectab[i].pNameMetrics.x;
+                        float trollOffset2 = keycardSize * (showHeads ? 1.0 : 0.3f);
 
-                        if (!showHeads && textAlignment == "Center") trollOffset -= keycardSize * 1.75f;
+                        if (!showHeads && textAlignment == "Center") trollOffset2 -= keycardSize * 1.75f;
 
                         vectab[i].imageRect = D2D1::RectF(
-                            fakex + Constraints::SpacingConstraint(p1, keycardSize) + trollOffset + (
-                                textAlignment == "Center" ? (lol / 2.f) - trollOffset * 0.75f : 0.f),
-                            realcenter.y + Constraints::SpacingConstraint(p2, keycardSize) +
+                            fakex + Constraints::SpacingConstraint(0.175, keycardSize) + trollOffset2 + (
+                                textAlignment == "Center" ? (lol2 / 2.f) - trollOffset2 * 0.75f : 0.f),
+                            realcenter.y + Constraints::SpacingConstraint(0.196, keycardSize) +
                             Constraints::SpacingConstraint(0.17f, keycardSize),
-                            fakex + Constraints::SpacingConstraint(p3, keycardSize) + trollOffset + (
-                                textAlignment == "Center" ? (lol / 2.f) - trollOffset * 0.75f : 0.f),
-                            realcenter.y + Constraints::SpacingConstraint(p4, keycardSize) +
+                            fakex + Constraints::SpacingConstraint(0.7, keycardSize) + trollOffset2 + (
+                                textAlignment == "Center" ? (lol2 / 2.f) - trollOffset2 * 0.75f : 0.f),
+                            realcenter.y + Constraints::SpacingConstraint(0.77, keycardSize) +
                             Constraints::SpacingConstraint(0.17f, keycardSize));
                     }
-
-                    FlarialGUI::image(imageResource, vectab[i].imageRect);
-
+                    FlarialGUI::image(PlatformIcons, vectab[i].imageRect);
                     xx += Constraints::SpacingConstraint(0.6, keycardSize);
-
-                    // FLARIAL TAG END
-
-                    if (refreshCache)
-                    {
-                        vectab[i].textX = fakex + (textAlignment == "Center"
-                                                       ? xx / 2.f
-                                                       : textAlignment == "Right"
-                                                       ? 0
-                                                       : xx) + keycardSize * (showHeads ? 1.2f : 0.5f);
-                        vectab[i].textY = realcenter.y + Constraints::SpacingConstraint(0.12, keycardSize);
-                    }
-                    if (getOps<bool>("textShadow"))
-                    {
-                        if (refreshCache)
-                        {
-                            vectab[i].textShadowX = vectab[i].textX + Constraints::RelativeConstraint(
-                                getOps<float>("textShadowOffset")) * getOps<float>("uiscale");
-                            vectab[i].textShadowY = vectab[i].textY + Constraints::RelativeConstraint(
-                                getOps<float>("textShadowOffset")) * getOps<float>("uiscale");
-                        }
-
-                        FlarialGUI::FlarialTextWithFont(
-                            vectab[i].textShadowX,
-                            vectab[i].textShadowY,
-                            String::StrToWStr(vectab[i].clearedName).c_str(), vectab[i].textWidth, keycardSize,
-                            alignments[getOps<std::string>("textalignment")], floor(fontSize),
-                            DWRITE_FONT_WEIGHT_NORMAL, getColor("textShadow"), true);
-                    }
-
-                    FlarialGUI::FlarialTextWithFont(vectab[i].textX, vectab[i].textY,
-                                                    String::StrToWStr(vectab[i].clearedName).c_str(),
-                                                    vectab[i].textWidth, keycardSize,
-                                                    alignments[getOps<std::string>("textalignment")], floor(fontSize),
-                                                    DWRITE_FONT_WEIGHT_NORMAL, playerTextColor, true);
                 }
-                else
+                if (getOps<bool>("textShadow"))
                 {
-                    if (showPlatforms && !isHiveDetcted)
-                    {
-                        if (refreshCache)
-                        {
-                            float lol2 = columnx[i / maxColumn] - vectab[i].pNameMetrics.x;
-                            float trollOffset2 = keycardSize * (showHeads ? 1.0 : 0.3f);
-
-                            if (!showHeads && textAlignment == "Center") trollOffset2 -= keycardSize * 1.75f;
-
-                            vectab[i].imageRect = D2D1::RectF(
-                                fakex + Constraints::SpacingConstraint(0.175, keycardSize) + trollOffset2 + (
-                                    textAlignment == "Center" ? (lol2 / 2.f) - trollOffset2 * 0.75f : 0.f),
-                                realcenter.y + Constraints::SpacingConstraint(0.196, keycardSize) +
-                                Constraints::SpacingConstraint(0.17f, keycardSize),
-                                fakex + Constraints::SpacingConstraint(0.7, keycardSize) + trollOffset2 + (
-                                    textAlignment == "Center" ? (lol2 / 2.f) - trollOffset2 * 0.75f : 0.f),
-                                realcenter.y + Constraints::SpacingConstraint(0.77, keycardSize) +
-                                Constraints::SpacingConstraint(0.17f, keycardSize));
-                        }
-                        FlarialGUI::image(PlatformIcons, vectab[i].imageRect);
-                        xx += Constraints::SpacingConstraint(0.6, keycardSize);
-                    }
-                    if (getOps<bool>("textShadow"))
-                    {
-                        if (refreshCache)
-                        {
-                            vectab[i].textShadowY2 = (realcenter.y + Constraints::SpacingConstraint(0.12, keycardSize))
-                                + Constraints::RelativeConstraint(getOps<float>("textShadowOffset")) * getOps<float>(
-                                    "uiscale");
-                            vectab[i].textShadowX2 = (fakex + xx + keycardSize * (showHeads ? 1.2f : 0.5f)) +
-                                Constraints::RelativeConstraint(getOps<float>("textShadowOffset")) * getOps<float>(
-                                    "uiscale");
-                        }
-                        FlarialGUI::FlarialTextWithFont(
-                            vectab[i].textShadowX2,
-                            vectab[i].textShadowY2,
-                            String::StrToWStr(vectab[i].clearedName).c_str(), vectab[i].textWidth, keycardSize,
-                            alignments[getOps<std::string>("textalignment")], floor(fontSize),
-                            DWRITE_FONT_WEIGHT_NORMAL, getColor("textShadow"), true);
-                    }
-
                     if (refreshCache)
                     {
-                        vectab[i].nfTextX = fakex + xx + keycardSize * (showHeads ? 1.2f : 0.5f);
-                        vectab[i].nfTextY = realcenter.y + Constraints::SpacingConstraint(0.12, keycardSize);
+                        vectab[i].textShadowY2 = (realcenter.y + Constraints::SpacingConstraint(0.12, keycardSize))
+                            + Constraints::RelativeConstraint(getOps<float>("textShadowOffset")) * getOps<float>(
+                                "uiscale");
+                        vectab[i].textShadowX2 = (fakex + xx + keycardSize * (showHeads ? 1.2f : 0.5f)) +
+                            Constraints::RelativeConstraint(getOps<float>("textShadowOffset")) * getOps<float>(
+                                "uiscale");
                     }
-
-                    FlarialGUI::FlarialTextWithFont(vectab[i].nfTextX, vectab[i].nfTextY,
-                                                    String::StrToWStr(vectab[i].clearedName).c_str(),
-                                                    vectab[i].textWidth, keycardSize,
-                                                    alignments[getOps<std::string>("textalignment")], floor(fontSize),
-                                                    DWRITE_FONT_WEIGHT_NORMAL, playerTextColor, true);
+                    FlarialGUI::FlarialTextWithFont(
+                        vectab[i].textShadowX2,
+                        vectab[i].textShadowY2,
+                        String::StrToWStr(vectab[i].clearedName).c_str(), vectab[i].textWidth, keycardSize,
+                        alignments[getOps<std::string>("textalignment")], floor(fontSize),
+                        DWRITE_FONT_WEIGHT_NORMAL, getColor("textShadow"), true);
                 }
+
+                if (refreshCache)
+                {
+                    vectab[i].nfTextX = fakex + xx + keycardSize * (showHeads ? 1.2f : 0.5f);
+                    vectab[i].nfTextY = realcenter.y + Constraints::SpacingConstraint(0.12, keycardSize);
+                }
+
+                FlarialGUI::FlarialTextWithFont(vectab[i].nfTextX, vectab[i].nfTextY,
+                                                String::StrToWStr(vectab[i].clearedName).c_str(),
+                                                vectab[i].textWidth, keycardSize,
+                                                alignments[getOps<std::string>("textalignment")], floor(fontSize),
+                                                DWRITE_FONT_WEIGHT_NORMAL, playerTextColor, true);
                 realcenter.y += Constraints::SpacingConstraint(0.70, keycardSize);
                 if ((i + 1) % maxColumn == 0)
                 {
@@ -2181,21 +1922,6 @@ void TabList::onRender(RenderEvent& event)
                 if (getOps<bool>("serverPing") == getOps<bool>("worldName")) curY -= keycardSize * 1.75f;
                 else if (!getOps<bool>("serverPing")) curY -= keycardSize * 1.75f;
                 else if (!getOps<bool>("worldName")) curY -= keycardSize * 1.5f;
-
-                static float p1 = 0.175;
-                static float p2 = 0.196;
-                static float p3 = 0.7;
-                static float p4 = 0.77;
-
-                int imageResource = roleLogos["Default"];
-                for (const auto& [role, resource] : roleLogos)
-                {
-                    if (APIUtils::hasRole(role, cache_curPlayer))
-                    {
-                        imageResource = resource;
-                        break;
-                    }
-                }
 
                 if (refreshCache) textX1 = (MC::windowSize.x / 2.f) - (curPlayerMetrics.x / 2.2f);
 
@@ -2218,22 +1944,7 @@ void TabList::onRender(RenderEvent& event)
                     L"Player:_", keycardSize * 5, keycardSize, DWRITE_TEXT_ALIGNMENT_LEADING, floor(fontSize),
                     DWRITE_FONT_WEIGHT_NORMAL, true);
 
-                FlarialGUI::image(imageResource, D2D1::RectF(
-                                      (MC::windowSize.x / 2.f) - (curPlayerMetrics.x / 2.f) + part1Metrics.x +
-                                      Constraints::SpacingConstraint(p1, keycardSize) - Constraints::SpacingConstraint(
-                                          0.1f, keycardSize),
-                                      curY + Constraints::SpacingConstraint(p2, keycardSize) +
-                                      Constraints::SpacingConstraint(p2, keycardSize) - Constraints::SpacingConstraint(
-                                          0.05f, keycardSize),
-                                      ((MC::windowSize.x / 2.f) - (curPlayerMetrics.x / 2.f) + part1Metrics.x) +
-                                      Constraints::SpacingConstraint(p3, keycardSize) - Constraints::SpacingConstraint(
-                                          0.1f, keycardSize),
-                                      (curY + Constraints::SpacingConstraint(p2, keycardSize) +
-                                          Constraints::SpacingConstraint(p4, keycardSize) -
-                                          Constraints::SpacingConstraint(0.05f, keycardSize))));
-
-                if (refreshCache) textX2 = (MC::windowSize.x / 2.f) - (curPlayerMetrics.x / 2.2f) + part1Metrics.x +
-                    Constraints::SpacingConstraint(0.5, keycardSize);
+                if (refreshCache) textX2 = (MC::windowSize.x / 2.f) - (curPlayerMetrics.x / 2.2f) + part1Metrics.x;
 
                 if (getOps<bool>("textShadow"))
                     FlarialGUI::FlarialTextWithFont(

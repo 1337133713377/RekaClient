@@ -6,6 +6,7 @@
 #include "Modules/Module.hpp"
 #include "ModuleState.hpp"
 #include "../Events/Listener.hpp"
+#include <Utils/GameSupport.hpp>
 
 // TODO make moduleMap AND modules but use moduleMap for search
 namespace ModuleManager {
@@ -29,20 +30,25 @@ namespace ModuleManager {
 
     // Process all pending toggles - call this at a safe point (not inside event callbacks)
     inline void processPendingToggles() {
-        std::lock_guard<std::mutex> lock(pendingTogglesMutex);
-        while (!pendingToggles.empty()) {
-            auto& toggle = pendingToggles.front();
-            // Safety check: ensure module is still valid
-            if (toggle.module) {
-                if (toggle.enable) {
-                    toggle.module->onEnable();
-                } else {
-                    toggle.module->onDisable();
-                }
-                toggle.module->enabledState = toggle.enable;
-                toggle.module->settings.getSettingByName<bool>("enabled")->value = toggle.enable;
+        const EventDetail::Busy busy;
+        if (!ModuleState::initialized) return; // The modules are being restarted
+
+        // Take the queue first: onEnable/onDisable must not run while the mutex is held, they may wait on
+        // another thread that is itself trying to queue a toggle.
+        std::queue<PendingToggle> toggles;
+        {
+            std::lock_guard<std::mutex> lock(pendingTogglesMutex);
+            toggles.swap(pendingToggles);
+        }
+
+        for (; !toggles.empty(); toggles.pop()) {
+            const auto& [module, enable] = toggles.front();
+            if (enable) {
+                module->onEnable();
+            } else {
+                module->onDisable();
             }
-            pendingToggles.pop();
+            module->setEnabled(enable);
         }
     }
 
@@ -50,27 +56,22 @@ namespace ModuleManager {
     void restart();
     void terminate();
 
-    /// Creates, initializes, and registers a module by type; triggers GUI refresh.
-    template<typename T, typename... ArgsT>
-    void addModule(ArgsT... args) {
-        auto modulePtr = std::make_shared<T>(args...);
+    /// Creates and registers a module, unless the running game version is not known well enough for it.
+    template<typename T>
+    void addModule(SupportLevel requiredLevel = SupportLevel::Full) {
+        if (!GameSupport::has(requiredLevel)) return;
+
+        auto modulePtr = std::make_shared<T>();
+        modulePtr->requiredLevel = requiredLevel;
         modulePtr->postConstructInitialize();
-        size_t hash = std::hash<std::string>{}(modulePtr->name);
-        moduleMap[hash] = modulePtr;
+        moduleMap[std::hash<std::string>{}(modulePtr->name)] = modulePtr;
         ModuleState::cguiRefresh = true;
     }
 
-    /// Factory that creates a module instance without registering it in the module map.
-    template<typename T, typename... ArgsT>
-std::shared_ptr<T> makeModule(ArgsT... args) {
-        return std::make_shared<T>(args...);
-    }
-
     /// Registers a listener service that receives events without being a full module.
-    template<typename T, typename... ArgsT>
-    void addService(ArgsT... args) {
-        auto servicePtr = std::make_shared<T>(args...);
-        services.emplace_back(servicePtr);
+    template<typename T>
+    void addService(SupportLevel requiredLevel = SupportLevel::Full) {
+        if (GameSupport::has(requiredLevel)) services.emplace_back(std::make_shared<T>());
     }
 
     void getModules();
@@ -88,8 +89,8 @@ std::shared_ptr<T> makeModule(ArgsT... args) {
     inline std::vector<std::shared_ptr<Module>> modulesVector;
 
     // Aliases to ModuleState for backwards compatibility
-    inline bool& initialized = ModuleState::initialized;
-    inline bool& restartModules = ModuleState::restartModules;
-    inline bool& cguiRefresh = ModuleState::cguiRefresh;
+    inline std::atomic<bool>& initialized = ModuleState::initialized;
+    inline std::atomic<bool>& restartModules = ModuleState::restartModules;
+    inline std::atomic<bool>& cguiRefresh = ModuleState::cguiRefresh;
 }
 

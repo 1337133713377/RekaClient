@@ -118,8 +118,7 @@ public:
 
     static std::string name() {
         auto* player = SDK::clientInstance->getLocalPlayer();
-        if (!player || !player->getNametag()) return "";
-        return *player->getNametag();
+        return player ? player->getNametagText() : "";
     }
 
     static int position(lua_State* L) {

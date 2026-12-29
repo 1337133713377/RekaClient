@@ -6,14 +6,13 @@
 class SettingsScreenOnExitHook : public Hook {
 private:
     static bool SettingsScreen_OnExit(void* _this) {
-        auto pre_event = nes::make_holder<BeforeSettingsScreenOnExitEvent>();
+        auto pre_event = makeEvent<BeforeSettingsScreenOnExitEvent>();
         eventMgr.trigger(pre_event);
 
         bool state = funcOriginal(_this);
 
-        auto post_event = nes::make_holder<AfterSettingsScreenOnExitEvent>();
+        auto post_event = makeEvent<AfterSettingsScreenOnExitEvent>();
         eventMgr.trigger(post_event);
-        // testing lmfao Client::changeCursor(winrt::Windows::UI::Core::CoreCursorType::Hand);
         return state;
     }
 

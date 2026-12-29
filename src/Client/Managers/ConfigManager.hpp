@@ -1,48 +1,44 @@
 #pragma once
 
+#include <atomic>
 #include <string>
 #include <vector>
-#include <filesystem>
 
-namespace fs = std::filesystem;
-
+/// The configs are the .json files of the Config folder: each one holds the settings of all the modules.
+/// The names given to these functions are file names, such as "default.json".
 class ConfigManager {
 public:
     static ConfigManager& instance();
 
-    // Config operations
-    void createConfig(const std::string& name);
-    void switchConfig(const std::string& name, bool deleting = false);
-    void deleteConfig(const std::string& name);
-    void loadAvailableConfigs();
+    static constexpr const char* defaultConfig = "default.json";
 
-    // Accessors
-    [[nodiscard]] const std::string& getActiveConfig() const { return activeConfig_; }
-    [[nodiscard]] const std::vector<std::string>& getAvailableConfigs() const { return availableConfigs_; }
-    [[nodiscard]] std::vector<std::string>& getAvailableConfigsMut() { return availableConfigs_; }
-    [[nodiscard]] const std::string& getConfigPath() const { return path_; }
-    [[nodiscard]] const std::string& getLegacyPath() const { return legacyPath_; }
-    [[nodiscard]] const std::string& getLegacyDir() const { return legacyDir_; }
+    /// Name of the config in use.
+    [[nodiscard]] std::string getCurrentConfig() const;
+    [[nodiscard]] static std::string getPath(const std::string& name);
 
-    // Mutators
-    void setActiveConfig(const std::string& config) { activeConfig_ = config; }
-    void setConfigPath(const std::string& path) { path_ = path; }
-    void setLegacyPath(const std::string& path) { legacyPath_ = path; }
-    void setLegacyDir(const std::string& dir) { legacyDir_ = dir; }
+    /// Saves the current config, then restarts the modules with another one.
+    bool switchConfig(const std::string& name);
+    /// Same as switchConfig, with a config that starts with the default settings.
+    bool createConfig(const std::string& name);
+    /// Deletes a config. When it is the current one, goes back to the default one.
+    bool deleteConfig(const std::string& name);
+    /// Restarts the modules with what the file of the current config contains.
+    void reload();
 
-    // Delete copy/move
+    /// The configs of the folder, read again after refresh(). Only for the thread that draws the menu.
+    const std::vector<std::string>& getConfigs();
+    void refresh() { configsChanged = true; }
+
     ConfigManager(const ConfigManager&) = delete;
     ConfigManager& operator=(const ConfigManager&) = delete;
-    ConfigManager(ConfigManager&&) = delete;
-    ConfigManager& operator=(ConfigManager&&) = delete;
 
 private:
-    ConfigManager();
-    ~ConfigManager() = default;
+    ConfigManager() = default;
 
-    std::string activeConfig_;
-    std::vector<std::string> availableConfigs_;
-    std::string path_;
-    std::string legacyPath_;
-    std::string legacyDir_;
+    static bool isValidName(const std::string& name);
+    void select(const std::string& name);
+    [[nodiscard]] std::vector<std::string> findConfigs() const;
+
+    std::vector<std::string> configs;
+    std::atomic<bool> configsChanged = true;
 };

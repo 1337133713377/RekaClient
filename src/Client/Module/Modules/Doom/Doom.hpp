@@ -126,18 +126,18 @@ public:
 
     void onEnable() override {
         if (SwapchainHook::isDX12) {
-            FlarialGUI::Notify("Please enable Better Frames on the settings."); 
+            FlarialGUI::Notify("Doom needs DirectX 11: see \"Better Frames\" in the settings."); 
             this->setEnabled(false);
             return;
         }
 
-        std::string wadpath = Utils::getRoamingPath() + "\\Flarial\\doom.wad";
+        std::string wadpath = Utils::getClientPath() + "\\doom.wad";
         if (!std::filesystem::exists(wadpath)) {
-            FlarialGUI::Notify("DOOM.wad not found in Flarial folder! Please add the file to play Doom.");
+            FlarialGUI::Notify("Add the file doom.wad to the folder of the client to play Doom.");
             this->setEnabled(false);
             return;
         }
-        char dummy[] = "flarial.dll";
+        char dummy[] = "rekaclient.dll";
         char iwad[] = "-iwad";
         doompath = wadpath;
 

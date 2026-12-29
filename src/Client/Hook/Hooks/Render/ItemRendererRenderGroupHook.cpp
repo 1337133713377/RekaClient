@@ -15,7 +15,7 @@ void ItemRendererRenderGroupHook::ItemRendererCallback(ItemRenderer* _this, Base
 
         stack.push();
 
-        auto event = nes::make_holder<ItemRendererEvent>(nullptr, true);
+        auto event = makeEvent<ItemRendererEvent>(nullptr, true);
         eventMgr.trigger(event);
 
         funcOriginal(_this, ctx, itemActor, amount, a5, a6, a7);

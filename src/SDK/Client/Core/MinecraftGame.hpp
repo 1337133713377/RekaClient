@@ -9,11 +9,13 @@ public:
     BUILD_ACCESS(this, std::shared_ptr<TextureGroup>, textureGroup, GET_OFFSET("MinecraftGame::textureGroup"));
 
     GameRenderer* getGameRenderer() {
-        return hat::member_at<GameRenderer*>(this, GET_OFFSET("MinecraftGame::gameRenderer")); // shhh
+        return Memory::getPointer<GameRenderer>(this, GET_OFFSET("MinecraftGame::gameRenderer"));
     }
     void _onResumeWaitReloadActors() {
-        static auto sig = GET_SIG_ADDRESS("MinecraftGame::_onResumeWaitReloadActors");
-        auto fn = reinterpret_cast<void (__thiscall *)(MinecraftGame *)>(sig);
+        const uintptr_t address = GET_SIG_ADDRESS("MinecraftGame::_onResumeWaitReloadActors");
+        if (address == 0) return;
+
+        auto fn = reinterpret_cast<void (__thiscall *)(MinecraftGame *)>(address);
         fn(this);
     }
 //    void _onResumeWaitPreviousResourceLoads() {

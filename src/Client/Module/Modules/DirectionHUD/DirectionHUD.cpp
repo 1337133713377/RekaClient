@@ -151,11 +151,14 @@ float DirectionHUD::getRelativeYaw(float playerX, float playerZ, float pointX, f
 void DirectionHUD::onRender(RenderEvent &event) {
     if (!this->isEnabled() || ClickGUI::blurActive) return;
     ClickGUI::HudFadeGuard fadeGuard;
-    if (!SDK::clientInstance || !SDK::clientInstance->getLocalPlayer()) return;
     if (SDK::getCurrentScreen() != "hud_screen") return;
-    if (getOps<bool>("hideWhenTabList") && ModuleManager::getModule("Tab List") != nullptr && ModuleManager::getModule("Tab List")->active) return;
+    if (getOps<bool>("hideWhenTabList")) {
+        const auto tabList = ModuleManager::getModule("Tab List");
+        if (tabList != nullptr && tabList->active) return;
+    }
 
-    LocalPlayer* player = SDK::clientInstance->getLocalPlayer();
+    LocalPlayer* player = SDK::localPlayer.load();
+    if (!player) return;
     ActorRotationComponent* rotationComponent = player->getActorRotationComponent();
 
     if (!rotationComponent) return;
@@ -335,7 +338,7 @@ void DirectionHUD::onRender(RenderEvent &event) {
         if (waypoints) {
             for (const auto& [name, wp] : waypoints->WaypointList) {
                 if (!waypoints->settings.getSettingByName<bool>("state-" + FlarialGUI::cached_to_string(wp.index))) continue;
-                auto level = SDK::clientInstance->getLocalPlayer()->getLevel();
+                auto level = player->getLevel();
                 if (!level) continue;
                 if (waypoints->settings.getSettingByName<std::string>("world-" + FlarialGUI::cached_to_string(wp.index))->value != level->getWorldFolderName()) continue;
                 auto blockSource = SDK::clientInstance->getBlockSource();
@@ -345,7 +348,7 @@ void DirectionHUD::onRender(RenderEvent &event) {
                 if (waypoints->settings.getSettingByName<std::string>("dimension-" + FlarialGUI::cached_to_string(wp.index))->value != dimension->getName()) continue;
 
                 Vec3<float> waypointPos = waypoints->getPos(wp.index);
-                Vec3<float> *playerPos = SDK::clientInstance->getLocalPlayer()->getPosition();
+                Vec3<float> *playerPos = player->getPosition();
                 if (!playerPos) continue;
 
                 float relativeYaw = getRelativeYaw(playerPos->x, playerPos->z, waypointPos.x, waypointPos.z, lerpYaw);

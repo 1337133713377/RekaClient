@@ -26,6 +26,8 @@ protected:
     void customCleanup() override;
 
 private:
+    bool wasSprinting = false;
+
     void onKey(KeyEvent& event);
     void onMouse(MouseEvent& event);
     void onTick(TickEvent& event);

@@ -12,7 +12,7 @@ void* HudCursorRendererHook::HudCursorRenderer_renderCallback(struct HudCursorRe
                                                                       struct IClientInstance *client,
                                                                       struct UIControl *owner, int pass,
                                                                       struct RectangleArea *renderAABB) {
-    auto event = nes::make_holder<HudCursorRendererRenderEvent>(renderAABB, renderContext);
+    auto event = makeEvent<HudCursorRendererRenderEvent>(renderAABB, renderContext);
     eventMgr.trigger(event);
 
     if(event->isCancelled()) return nullptr;

@@ -1,20 +1,32 @@
 #include "TimeChangerHook.hpp"
 
-float TimeChangerHook::TimeChangerCallback(void* a1, void* a2, void* a3)
-{
+#include "../../../Client.hpp"
+#include "../../../../Utils/Memory/Game/SignatureAndOffsetManager.hpp"
 
-    float time = func_original(a1, a2, a3);
+namespace {
+    float applyEvent(float gameTime) {
+        if (!eventMgr.hasListeners<TimeEvent>()) return gameTime;
 
-    auto event = nes::make_holder<TimeEvent>(time);
-    eventMgr.trigger(event);
-
-    return event->getTime();
+        auto event = makeEvent<TimeEvent>(gameTime);
+        eventMgr.trigger(event);
+        return event->getTime();
+    }
 }
 
-TimeChangerHook::TimeChangerHook(): Hook("Time Changer Hook", GET_SIG_ADDRESS("TimeChanger"))
-{}
+float TimeChangerHook::dimensionCallback(void *dimension, int time, float alpha) {
+    return applyEvent(dimensionOriginal(dimension, time, alpha));
+}
 
-void TimeChangerHook::enableHook()
-{
-    this->autoHook((void *) TimeChangerCallback, (void **) &func_original);
+float TimeChangerHook::overworldCallback(void *dimension, int time, float alpha) {
+    return applyEvent(overworldOriginal(dimension, time, alpha));
+}
+
+TimeChangerHook::TimeChangerHook() : Hook("TimeChanger", GET_SIG_ADDRESS("TimeChanger")) {}
+
+void TimeChangerHook::enableHook() {
+    this->autoHook((void *) dimensionCallback, (void **) &dimensionOriginal);
+
+    // Since 1.26.7x the Overworld has its own version of the function.
+    if (const uintptr_t overworld = GET_SIG_ADDRESS("OverworldDimension::getTimeOfDay"); overworld != 0)
+        this->manualHook((void *) overworld, (void *) overworldCallback, (void **) &overworldOriginal);
 }

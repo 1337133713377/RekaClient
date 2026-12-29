@@ -9,7 +9,7 @@ class HudScreenControllerHook : public Hook {
 private:
 
     static void HudScreenController__tick(HudScreenController *controller) {
-        // auto event = nes::make_holder<HudScreenControllerTickEvent>(_this);
+        // auto event = makeEvent<HudScreenControllerTickEvent>(_this);
         // eventMgr.trigger(event);
         // Logger::debug("ticking lol {}", controller->mHasPresentedInitialChat);
 

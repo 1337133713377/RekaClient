@@ -8,14 +8,6 @@
 #include <unordered_map>
 #include <mutex>
 
-// Forward declarations to avoid heavy includes
-struct ID2D1Bitmap;
-struct ID2D1Image;
-struct ID2D1ImageBrush;
-struct IDWriteFactory;
-struct ID2D1Factory;
-struct ID2D1Effect;
-
 using namespace DirectX;
 
 class Dimensions {
@@ -77,67 +69,29 @@ namespace FlarialGUI {
 	extern float barscrollpos;
 	extern float barscrollposmodifier;
 
-	extern std::unordered_map<FontKey, ImFont*> FontMap;
-	extern std::unordered_map<FontKey, bool> FontsNotFound;
-
-	extern FontKey LoadFontLater;
-	extern bool DoLoadFontLater;
-	extern bool HasAFontLoaded;
-	extern std::vector<std::pair<std::vector<std::byte>, FontKey>> FontMemoryToLoad;
-	extern std::mutex FontMemoryToLoadMutex;  // Protects FontMemoryToLoad from concurrent access
-
 	extern std::string currentKeybind;
 
 	extern bool isInWindowRect;
 	extern bool inMenu;
 	extern bool resizing;
-	extern bool needsBackBuffer;
-	extern bool hasLoadedAll;
-
-	extern ID2D1Effect* blur;
-	extern ID2D1Effect* shadow_blur;
-	extern ID2D1Bitmap* screen_bitmap_cache;
-	extern ID2D1Image* blur_bitmap_cache;
-	extern ID2D1ImageBrush* blurbrush;
-
-	extern IDWriteFactory* writeFactory;
-	extern ID2D1Factory* factory;
-	extern std::unordered_map<std::string, ID2D1Image*> cachedBitmaps;
 
 	extern int maxRect;
 
-	// String cache template functions
-	namespace detail {
-		template<typename T>
-		std::unordered_map<T, std::string>& getCache() {
-			static std::unordered_map<T, std::string> cache;
-			return cache;
-		}
-
-		template<typename T>
-		std::mutex& getMutex() {
-			static std::mutex m;
-			return m;
-		}
-	}
-
+	/// There is no cache any more: looking a number up was slower than converting it, and the memory was never given back.
 	template<typename T>
-	std::string cached_to_string(const T& value);
+	std::string cached_to_string(const T& value) { return std::to_string(value); }
 
 	// Core utility functions
-	std::string GetWeightedName(std::string name, DWRITE_FONT_WEIGHT weight);
 	DWRITE_FONT_WEIGHT GetFontWeightFromString(const std::string& weightStr);
 	void PushSize(float x, float y, float width, float height);
 	void PopSize();
 	void PopAllStack();
-	std::wstring GetFontFilePath(const std::wstring& fontName, DWRITE_FONT_WEIGHT weight);
 	std::string WideToNarrow(const std::wstring& wideStr);
 	std::wstring to_wide(const std::string& str);
 	Vec2<float> GetCenterXY(float rectWidth = 160.0f, float rectHeight = 75.0f);
 	bool CursorInRect(float rectX, float rectY, float width, float height);
 	std::string ColorFToHex(const D2D1_COLOR_F& color);
-	D2D1::ColorF HexToColorF(const std::string& hexString);
-	float SettingsTextWidth(const std::string& text);
+	D2D1::ColorF HexToColorF(std::string_view hexString);
 	void SetIsInAdditionalYMode();
 	void UnSetIsInAdditionalYMode();
 

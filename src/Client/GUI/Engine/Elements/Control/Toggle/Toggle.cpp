@@ -24,9 +24,9 @@ void FlarialGUI::Toggle(int index, float x, float y, bool isEnabled, bool rgb, s
 	D2D1_COLOR_F enabledColor = ClickGUI::getColor("primary1");
 	D2D1_COLOR_F circleColor = ClickGUI::getColor("primary2");
 
-	enabledColor.a *= clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value;
-	disabledColor.a *= clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value;
-	circleColor.a *= clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value;
+	enabledColor.a *= FlarialGUI::overriddenAlpha;
+	disabledColor.a *= FlarialGUI::overriddenAlpha;
+	circleColor.a *= FlarialGUI::overriddenAlpha;
 
 	if (ClickGUI::settingsOpacity != 1) {
 		disabledColor.a = ClickGUI::settingsOpacity;
@@ -53,7 +53,10 @@ void FlarialGUI::Toggle(int index, float x, float y, bool isEnabled, bool rgb, s
 
 	if (isAdditionalY) UnSetIsInAdditionalYMode();
 
-	if (settingName != "" ? mod->getOps<bool>(settingName) : isEnabled) toggleColors[index] = FlarialGUI::LerpColor(toggleColors[index], CursorInRect(x, y + (isInScrollView ? scrollpos : 0), rectWidth, rectHeight) ? D2D1::ColorF(enabledColor.r * 0.8, enabledColor.g * 0.8, enabledColor.b * 0.8, enabledColor.a) : enabledColor, 0.10f * FlarialGUI::frameFactor);
+	bool* setting = mod != nullptr && !settingName.empty() ? &mod->getOps<bool>(settingName) : nullptr;
+	if (setting != nullptr) isEnabled = *setting;
+
+	if (isEnabled) toggleColors[index] = FlarialGUI::LerpColor(toggleColors[index], CursorInRect(x, y + (isInScrollView ? scrollpos : 0), rectWidth, rectHeight) ? D2D1::ColorF(enabledColor.r * 0.8, enabledColor.g * 0.8, enabledColor.b * 0.8, enabledColor.a) : enabledColor, 0.10f * FlarialGUI::frameFactor);
 	else toggleColors[index] = FlarialGUI::LerpColor(toggleColors[index], CursorInRect(x, y + (isInScrollView ? scrollpos : 0), rectWidth, rectHeight) ? D2D1::ColorF(disabledColor.r * 0.8, disabledColor.g * 0.8, disabledColor.b * 0.8, disabledColor.a) : disabledColor, 0.10f * FlarialGUI::frameFactor);
 
 	if (CursorInRect(x, y + (isInScrollView ? scrollpos : 0), rectWidth, rectHeight) && !ToggleIsHovering[index]) {
@@ -67,7 +70,7 @@ void FlarialGUI::Toggle(int index, float x, float y, bool isEnabled, bool rgb, s
 
 	FlarialGUI::RoundedRect(x, y, rgb ? rgbColor : toggleColors[index], rectWidth, rectHeight, round.x, round.x);
 
-	// the circle (I KNOW IM USING A RECT LOL)
+	// The circle, drawn as a rectangle with very round corners
 
 	float circleWidth = Constraints::SpacingConstraint(0.7, rectHeight);
 	float circleHeight = Constraints::SpacingConstraint(0.7, rectHeight);
@@ -78,7 +81,7 @@ void FlarialGUI::Toggle(int index, float x, float y, bool isEnabled, bool rgb, s
 
 	float enabledSpacing;
 
-	if (settingName != "" ? mod->getOps<bool>(settingName) : isEnabled) {
+	if (isEnabled) {
 		FlarialGUI::lerp(FlarialGUI::toggleSpacings[index], Constraints::SpacingConstraint(1.6, circleWidth), 0.25f * FlarialGUI::frameFactor);
 		//FadeEffect::ApplyFadeInEffect(2.4f * FlarialGUI::frameFactor, Constraints::SpacingConstraint(1.6, circleWidth),FlarialGUI::toggleSpacings[index]);
 		enabledSpacing = FlarialGUI::toggleSpacings[index];
@@ -98,18 +101,13 @@ void FlarialGUI::Toggle(int index, float x, float y, bool isEnabled, bool rgb, s
 
 	if (isInScrollView) y += FlarialGUI::scrollpos;
 
-	if (CursorInRect(x, y, rectWidth, rectHeight) && clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value > 0.95f) {
+	if (CursorInRect(x, y, rectWidth, rectHeight) && FlarialGUI::overriddenAlpha > 0.95f) {
 		if (MC::mouseButton == MouseButton::Left && !MC::held && (!activeColorPickerWindows || index == 123)) {
 			MC::mouseButton = MouseButton::None;
-			if (settingName != "") mod->getOps<bool>(settingName) = !mod->getOps<bool>(settingName);
+			if (setting != nullptr) *setting = !*setting;
 		}
 		else if (MC::mouseButton == MouseButton::Right && !MC::held && (!activeColorPickerWindows || index == 123)) {
-			if (Client::settings.getSettingByName<bool>("resettableSettings")->value && moduleName != "" && settingName != "") {
-				auto mod = ModuleManager::getModule(moduleName);
-				mod->settings.deleteSetting(settingName);
-				mod->defaultConfig();
-				mod->settings.getSettingByName<bool>(settingName)->value;
-			}
+			if (setting != nullptr && Client::settings.getSettingByName<bool>("resettableSettings")->value) mod->resetSetting<bool>(settingName);
 		}
 		if (ToggleIsHovering[index]) WinrtUtils::setCursorTypeThreaded(winrt::Windows::UI::Core::CoreCursorType::Hand);
 	}
@@ -133,9 +131,9 @@ bool FlarialGUI::Toggle(int index, float x, float y, bool isEnabled, bool rgb) {
 	D2D1_COLOR_F enabledColor = ClickGUI::getColor("primary1");
 	D2D1_COLOR_F circleColor = ClickGUI::getColor("primary2");
 
-	enabledColor.a *= clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value;
-	disabledColor.a *= clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value;
-	circleColor.a *= clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value;
+	enabledColor.a *= FlarialGUI::overriddenAlpha;
+	disabledColor.a *= FlarialGUI::overriddenAlpha;
+	circleColor.a *= FlarialGUI::overriddenAlpha;
 
 	if (ClickGUI::settingsOpacity != 1) {
 		disabledColor.a = ClickGUI::settingsOpacity;
@@ -176,7 +174,7 @@ bool FlarialGUI::Toggle(int index, float x, float y, bool isEnabled, bool rgb) {
 
 	FlarialGUI::RoundedRect(x, y, rgb ? rgbColor : toggleColors[index], rectWidth, rectHeight, round.x, round.x);
 
-	// the circle (I KNOW IM USING A RECT LOL)
+	// The circle, drawn as a rectangle with very round corners
 
 	float circleWidth = Constraints::SpacingConstraint(0.7, rectHeight);
 	float circleHeight = Constraints::SpacingConstraint(0.7, rectHeight);
@@ -205,7 +203,7 @@ bool FlarialGUI::Toggle(int index, float x, float y, bool isEnabled, bool rgb) {
 
 	if (isInScrollView) y += FlarialGUI::scrollpos;
 
-	if (CursorInRect(x, y, rectWidth, rectHeight) && clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value > 0.95f) {
+	if (CursorInRect(x, y, rectWidth, rectHeight) && FlarialGUI::overriddenAlpha > 0.95f) {
 		if (MC::mouseButton == MouseButton::Left && !MC::held && (!activeColorPickerWindows || index == 123)) {
 			MC::mouseButton = MouseButton::None;
 			return true;

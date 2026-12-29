@@ -1,791 +1,708 @@
 #include "SwapchainHook.hpp"
-#include <chrono>
-#include "../../../../../GUI/D2D.hpp"
-#include "d2d1.h"
-#include "../../../../../Client.hpp"
-#include <Psapi.h>
-#define IMGUI_DEFINE_MATH_OPERATORS
-#include <imgui/imgui.h>
+
+#include <algorithm>
+#include <cmath>
+#include <exception>
+#include <optional>
+#include <thread>
+#include <type_traits>
+
 #include <imgui/imgui_impl_dx11.h>
 #include <imgui/imgui_impl_dx12.h>
+#include <imgui/imgui_impl_win32.h>
+#include <imgui/imgui_internal.h>
+
 #include "unknwnbase.h"
-#include "UnderUIHooks.hpp"
+using ::IUnknown;
+
+#include <Client/Client.hpp>
+#include <Client/GUI/D2D.hpp>
+#include <Client/GUI/Engine/Effects/Blur.hpp>
+#include <Client/GUI/Engine/Effects/ScreenShader.hpp>
+#include <Client/GUI/Engine/Engine.hpp>
+#include <Client/Module/Manager.hpp>
+#include <Client/Module/Modules/ClickGUI/ClickGUI.hpp>
+#include <Client/Module/Modules/DepthOfField/DepthOfFieldHelper.hpp>
+#include <Client/Module/Modules/MotionBlur/MotionBlur.hpp>
+#include <Client/Module/Modules/TabList/TabList.hpp>
+#include <Utils/GameSupport.hpp>
+#include <Utils/SehGuard.hpp>
+
 #include "CreateSwapChainForHwndHook.hpp"
 #include "CreateSwapchainForCoreWindowHook.hpp"
 #include "ResizeHook.hpp"
-#include "../../../../../Module/Modules/DepthOfField/DepthOfFieldHelper.hpp"
-#include "../../../../../Module/Manager.hpp"
-using ::IUnknown;
+#include "UnderUIHooks.hpp"
+
+using namespace std::chrono_literals;
+
+namespace {
+    // Positions in the interface of the swapchain
+    constexpr size_t presentIndex = 8;
+    constexpr size_t present1Index = 22;
+
+    /// True while this thread is showing a picture. Some drivers and overlays implement one Present with the other.
+    thread_local bool presenting = false;
+
+    struct PresentScope {
+        PresentScope() { presenting = true; }
+        ~PresentScope() { presenting = false; }
+    };
+
+    /// Runs the function and survives a memory fault inside it. Returns false when there was one.
+    template <typename Function>
+    bool guarded(Function&& function) {
+        using Plain = std::remove_reference_t<Function>;
+        return SehGuard::run([](void* pointer) { (*static_cast<Plain*>(pointer))(); }, &function);
+    }
+
+    bool isDisplaySettingOn(const char* name) {
+        const auto* setting = Client::settings.getSettingByName<bool>(name);
+        return setting && setting->value;
+    }
+}
 
 SwapchainHook::SwapchainHook() : Hook("swapchain_hook", 0) {}
 
-winrt::com_ptr<ID3D12CommandQueue> SwapchainHook::queue = nullptr;
-HANDLE SwapchainHook::fenceEvent = nullptr;
+// ---------------------------------------------------------------------------------------------------------------------
+// Hooks
+// ---------------------------------------------------------------------------------------------------------------------
 
-std::atomic<bool> SwapchainHook::initImgui{false};
-bool allfontloaded = false;
-bool first = false;
-bool imguiWindowInit = false;
-BOOL underscoreFlag = FALSE, dollarFlag = FALSE;
+void SwapchainHook::enableHook() {
+    if (refuseIncompatibleOverlays()) return;
 
-static std::chrono::high_resolution_clock fpsclock;
-static std::chrono::steady_clock::time_point start = std::chrono::high_resolution_clock::now();
-static std::chrono::steady_clock::time_point previousFrameTime = std::chrono::high_resolution_clock::now();
+    present1Hook.attach(MethodHook::swapchainMethod(present1Index));
+    if (!presentHook.attach(MethodHook::swapchainMethod(presentIndex)))
+        Logger::error("[Display] The function that shows the picture was not found: nothing can be drawn");
 
-HWND window2 = FindWindowA(nullptr, "Minecraft");
+    // The game creates another swapchain when it starts late or when a graphics setting changes.
+    winrt::com_ptr<IDXGIFactory2> factory;
+    if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(factory.put())))) {
+        Logger::error("[Display] DirectX does not answer: a new swapchain of the game will not be noticed");
+        return;
+    }
+    CreateSwapchainForCoreWindowHook::hook(factory.get());
+    CreateSwapChainForHwndHook::hook(factory.get());
+}
 
-int SwapchainHook::currentBitmap;
+void SwapchainHook::attachTo(IDXGISwapChain1* created) {
+    presentHook.attach(MethodHook::methodOf(created, presentIndex));
+    present1Hook.attach(MethodHook::methodOf(created, present1Index));
+    ResizeHook::attachTo(created);
+}
 
-bool unloadDll(const wchar_t *moduleName) {
-    HMODULE hModule = GetModuleHandleW(moduleName);
-    if (hModule != nullptr) {
-        if (FreeLibrary(hModule)) {
-            Logger::debug("DLL unloaded");
-            return true;
-        }
-        LOG_ERROR("Failed to FreeLibrary");
+bool SwapchainHook::refuseIncompatibleOverlays() {
+    if (!GetModuleHandleW(L"RTSSHooks64.dll")) return false;
+
+    Logger::error("[Display] MSI Afterburner / RivaTuner is active in the game and is not compatible");
+    Utils::MessageDialogW(
+        L"Rekaclient cannot run together with MSI Afterburner or RivaTuner (RTSS).\n"
+        L"Close them, then start the game and the client again.",
+        L"Rekaclient");
+    ModuleManager::terminate();
+    Client::disable = true;
+    return true;
+}
+
+HRESULT STDMETHODCALLTYPE SwapchainHook::presentCallback(IDXGISwapChain* target, const UINT syncInterval,
+                                                         const UINT flags) {
+    return aroundPresent(target, syncInterval, flags, [&](const UINT interval, const UINT options) {
+        return originalPresent(target, interval, options);
+    });
+}
+
+HRESULT STDMETHODCALLTYPE SwapchainHook::present1Callback(IDXGISwapChain1* target, const UINT syncInterval,
+                                                          const UINT flags, const DXGI_PRESENT_PARAMETERS* parameters) {
+    return aroundPresent(target, syncInterval, flags, [&](const UINT interval, const UINT options) {
+        return originalPresent1(target, interval, options, parameters);
+    });
+}
+
+template <typename Present>
+HRESULT SwapchainHook::aroundPresent(IDXGISwapChain* target, const UINT syncInterval, const UINT flags,
+                                     Present&& present) {
+    if (presenting || (flags & DXGI_PRESENT_TEST)) return present(syncInterval, flags);
+    const PresentScope scope;
+
+    if (target == removed) {
+        if (isRemoved(target)) return DXGI_ERROR_DEVICE_REMOVED;
+        removed = nullptr; // Another swapchain, at the same address
+    }
+
+    const bool ours = draw(target);
+    if (removed && target == removed) return DXGI_ERROR_DEVICE_REMOVED;
+    if (!ours || !isDisplaySettingOn("unlimitedfps")) return present(syncInterval, flags);
+
+    // Without the wait for the screen, the game shows each picture as soon as it is ready.
+    UINT options = flags;
+    if (tearingWorks && (description.Flags & DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING)) options |= DXGI_PRESENT_ALLOW_TEARING;
+    const HRESULT result = present(0, options);
+    if (result != DXGI_ERROR_INVALID_CALL || options == flags) return result;
+
+    // DirectX refuses this option in exclusive full screen.
+    tearingWorks = false;
+    return present(syncInterval, flags);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// One frame
+// ---------------------------------------------------------------------------------------------------------------------
+
+bool SwapchainHook::draw(IDXGISwapChain* target) {
+    if (broken || pauses > 0) return false;
+
+    // Another thread is resizing or releasing: one frame without the client is better than a blocked game.
+    const std::unique_lock lock(renderMutex, std::try_to_lock);
+    if (!lock || pauses > 0) return false;
+
+    if (Client::disable) {
+        if (!released) release(true);
         return false;
     }
-    LOG_ERROR("Failed to unload DLL");
+    if (!Client::init) return false;
+
+    bool ready = false;
+    if (guarded([&] { ready = prepare(target); })) {
+        if (!ready) return target == adopted;
+        if (!isDX12 && eventMgr.hasListeners<RenderUnderUIEvent>()) UnderUIHooks::attachTo(context.get());
+
+        // Outside of the guard, so that the game gets its state back in any case. DirectX 12 has no such state.
+        std::optional<SavedState> saved;
+        if (!isDX12) saved.emplace();
+        if (guarded([] { drawFrame(); })) return true;
+    }
+
+    broken = true;
+    Logger::error("[Display] The client stops drawing until its next start, after a memory fault: {}",
+                  SehGuard::lastFault());
+    frame = {};
+    guarded([] { release(true); }); // What stays referenced would block the game's next resize
     return false;
 }
 
-bool SwapchainHook::containsModule(const std::wstring &moduleName) {
-    HMODULE hModule = GetModuleHandleW(moduleName.c_str());
-    return hModule != nullptr;
-}
+void SwapchainHook::drawFrame() {
+    try {
+        measureFps();
+        detectScreen();
+        ModuleManager::processPendingToggles();
+        updateFonts();
+        updateCamera();
 
-HWND FindWindowByTitle(const std::string &titlePart) {
-    HWND hwnd = nullptr;
-    EnumWindows([](HWND hWnd, LPARAM lParam) -> BOOL {
-        char title[256];
-        GetWindowTextA(hWnd, title, sizeof(title));
-        if (strstr(title, reinterpret_cast<const char *>(lParam)) != nullptr) {
-            *reinterpret_cast<HWND *>(lParam) = hWnd;
-            return FALSE;
-        }
-        return TRUE;
-    }, reinterpret_cast<LPARAM>(titlePart.c_str()));
-    return hwnd;
-}
-enum class GraphicsAPI { Unknown, D3D11, D3D12 };
+        const ActiveFrame active(isDX12 ? swapchain->GetCurrentBackBufferIndex() : 0);
+        if (frame.buffer >= buffers.size()) return;
 
-GraphicsAPI DetectSwapchainAPI(IDXGISwapChain* swapchain) {
-    if (!swapchain) return GraphicsAPI::Unknown;
+        {
+            const std::lock_guard lock(imguiInputMutex);
+            if (isDX12) ImGui_ImplDX12_NewFrame();
+            else ImGui_ImplDX11_NewFrame();
+            ImGui_ImplWin32_NewFrame();
+            ImGui::GetIO().DisplaySize = ImVec2(MC::windowSize.x, MC::windowSize.y); // May differ from the window
+            ImGui::NewFrame();
+        }
 
-    winrt::com_ptr<IUnknown> device;
-    if (SUCCEEDED(swapchain->GetDevice(IID_PPV_ARGS(device.put())))) {
-        if (auto d3d12Device = device.try_as<ID3D12Device>()) {
-            return GraphicsAPI::D3D12;
-        }
-        if (auto d3d11Device = device.try_as<ID3D11Device>()) {
-            return GraphicsAPI::D3D11;
-        }
+        ImGui::Begin("t", nullptr,
+                     ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBackground);
+        auto event = makeEvent<RenderEvent>();
+        eventMgr.trigger(event);
+        welcome();
+        finishDirect3D11(); // The interface goes over the effects
+        ImGui::End();
+        ImGui::EndFrame();
+        ImGui::Render();
+
+        if (isDX12) renderDX12();
+        else renderDX11();
+    } catch (const winrt::hresult_error& error) {
+        fail("DirectX error while drawing: " + winrt::to_string(error.message()));
+    } catch (const std::exception& error) {
+        fail(std::string("Error while drawing: ") + error.what());
     }
 
-    return GraphicsAPI::Unknown;
+    if (const auto* imgui = ImGui::GetCurrentContext(); imgui && imgui->WithinFrameScope) ImGui::EndFrame();
 }
-void SwapchainHook::enableHook() {
 
-    recreate = Client::settings.getSettingByName<bool>("recreateAtStart")->value;
-    if (Client::settings.getSettingByName<bool>("killdx")->value) recreate = true;
+void SwapchainHook::measureFps() {
+    using Clock = std::chrono::steady_clock;
+    static Clock::time_point measureStart = Clock::now();
+    static Clock::time_point previousFrame = measureStart;
 
-    if (!window2) {
-        window2 = FindWindowByTitle("Minecraft");
-    }
+    const auto now = Clock::now();
+    const float seconds = std::chrono::duration<float>(now - previousFrame).count();
+    previousFrame = now;
 
-    if (!window2) {
-        window2 = FindWindowByTitle("Flarial");
-    }
+    MC::frameTime = seconds * 1000.f;
+    FlarialGUI::frameFactor = std::min(60.f * seconds, 1.f); // The animations are written for 60 frames per second
 
-    // Phase 1: Hook Present using kiero's vtable guess.
-    // This works on most systems because DXGI's Present function is shared between DX11/DX12.
-    // Phase 2 (in create-swapchain hooks) will re-hook from the live swapchain's vtable
-    // to handle systems where kiero's guess differs from the actual game API.
-    if (kiero::getRenderType() == kiero::RenderType::D3D12) {
-        Logger::debug("[Swapchain] Phase 1: kiero detected DX12, hooking Present at kiero index 140");
-        kiero::bind(140, (void **) &funcOriginal, (void *) swapchainCallback);
-    } else if (kiero::getRenderType() == kiero::RenderType::D3D11) {
-        Logger::debug("[Swapchain] Phase 1: kiero detected DX11, hooking Present at kiero index 8");
-        kiero::bind(8, (void **) &funcOriginal, (void *) swapchainCallback);
+    ++MC::frames;
+    const float elapsed = std::chrono::duration<float>(now - measureStart).count();
+    if (elapsed < 0.5f) return;
+
+    MC::fps = static_cast<int>(std::lround(static_cast<float>(MC::frames) / elapsed));
+    MC::frames = 0;
+    measureStart = now;
+}
+
+void SwapchainHook::detectScreen() {
+    GameSupport::checkInterface();
+
+    // The other levels read the name of the screen in the game. Here the mouse tells enough: the game hides it while
+    // the player is playing. Our own menu shows the mouse too, so nothing can be learnt while it is open.
+    if (GameSupport::level() != SupportLevel::Basic) return;
+    if (ClickGUI::menuOpen || ClickGUI::editmenu) return;
+    if (GetForegroundWindow() != gameWindow) return;
+
+    CURSORINFO cursor{};
+    cursor.cbSize = sizeof(cursor);
+    const bool playing = GetCursorInfo(&cursor) && !(cursor.flags & CURSOR_SHOWING);
+    SDK::setCurrentScreen(playing ? "hud_screen" : "menu_screen");
+}
+
+void SwapchainHook::updateFonts() {
+    if (!FlarialGUI::LoadRequestedFonts()) return;
+
+    waitForGpu(); // The previous texture may still be in use
+    if (isDX12) {
+        ImGui_ImplDX12_InvalidateDeviceObjects();
+        ImGui_ImplDX12_CreateDeviceObjects();
     } else {
-        Logger::warn("[Swapchain] Phase 1: kiero render type is {} — Present hook may not work until Phase 2",
-                     static_cast<int>(kiero::getRenderType()));
+        ImGui_ImplDX11_InvalidateDeviceObjects();
+        ImGui_ImplDX11_CreateDeviceObjects();
+    }
+}
+
+void SwapchainHook::updateCamera() {
+    // The game prepares its frames in advance: the picture that comes on screen shows the camera of a few frames ago.
+    constexpr size_t framesInAdvance = 3;
+
+    const std::lock_guard lock(frameTransformsMtx);
+    while (FrameTransforms.size() > framesInAdvance) {
+        MC::Transform = FrameTransforms.front();
+        FrameTransforms.pop();
+    }
+}
+
+void SwapchainHook::welcome() {
+    static bool done = false;
+    if (done) return;
+    done = true;
+
+    if (const auto menu = ModuleManager::getModule("ClickGUI"))
+        FlarialGUI::Notify("Click " + menu->getOps<std::string>("keybind") + " to open the menu in-game.");
+    if (!adapterAdvice.empty()) FlarialGUI::Notify(adapterAdvice);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Direct3D 11 and Direct2D, for the effects
+// ---------------------------------------------------------------------------------------------------------------------
+
+bool SwapchainHook::useDirect3D11() {
+    if (!frame.active) return false;
+    if (frame.direct3D11) {
+        if (frame.direct2D) D2D::context->Flush(); // Keeps the drawings in the order they were asked for
+        return true;
+    }
+    if (direct3D11Failed) return false;
+
+    if (isDX12 && !acquireDirect3D11On12()) {
+        direct3D11Failed = true;
+        Logger::warn("[Display] Direct3D 11 is not available above DirectX 12: blur and colour effects are off");
+        return false;
     }
 
-    winrt::com_ptr<IDXGIFactory2> pFactory;
-    CreateDXGIFactory(IID_PPV_ARGS(pFactory.put()));
-    if (!pFactory) LOG_ERROR("Factory not created");
+    frame.direct3D11 = true;
+    return true;
+}
 
-    CreateSwapchainForCoreWindowHook::hook(pFactory.get());
-    CreateSwapChainForHwndHook::Hook(pFactory.get());
+bool SwapchainHook::useDirect2D() {
+    if (frame.direct2D) return true;
+    if (direct2DFailed || !useDirect3D11()) return false;
+
+    BackBuffer& buffer = buffers[frame.buffer];
+    if ((!D2D::context && !startDirect2D()) || (!buffer.bitmap && !createScreenBitmap(buffer))) {
+        direct2DFailed = true;
+        Logger::warn("[Display] Direct2D is not available for this picture: some effects are off");
+        return false;
+    }
+
+    D2D::context->SetTarget(buffer.bitmap.get());
+    D2D::context->BeginDraw();
+    frame.direct2D = true;
+    return true;
+}
+
+bool SwapchainHook::startDirect2D() {
+    const auto device = d3d11Device.try_as<IDXGIDevice>();
+    if (!device) return false;
+
+    const D2D1_CREATION_PROPERTIES properties{D2D1_THREADING_MODE_SINGLE_THREADED, D2D1_DEBUG_LEVEL_NONE,
+                                              D2D1_DEVICE_CONTEXT_OPTIONS_NONE};
+    d2dDevice = nullptr;
+    if (FAILED(D2D1CreateDevice(device.get(), properties, d2dDevice.put()))) return false;
+    return SUCCEEDED(d2dDevice->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D::context.put()));
+}
+
+bool SwapchainHook::createScreenBitmap(BackBuffer& buffer) {
+    const auto surface = buffer.resource11.try_as<IDXGISurface>();
+    if (!surface) return false;
+
+    // 96 DPI makes one unit of Direct2D equal to one pixel, whatever the scale chosen in Windows.
+    const auto properties = D2D1::BitmapProperties1(
+        D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+        D2D1::PixelFormat(description.Format, D2D1_ALPHA_MODE_PREMULTIPLIED), 96.f, 96.f);
+    return SUCCEEDED(D2D::context->CreateBitmapFromDxgiSurface(surface.get(), &properties, buffer.bitmap.put()));
+}
+
+ID2D1Bitmap1* SwapchainHook::screenBitmap() {
+    return frame.direct2D ? buffers[frame.buffer].bitmap.get() : nullptr;
+}
+
+ID3D11RenderTargetView* SwapchainHook::renderTarget() {
+    return frame.direct3D11 ? buffers[frame.buffer].rtv11.get() : nullptr;
+}
+
+bool SwapchainHook::copyScreen(ScreenCopy& copy, ID3D11Texture2D* multisampled) {
+    if (!useDirect3D11()) return false;
+
+    const auto screen = buffers[frame.buffer].resource11.try_as<ID3D11Texture2D>();
+    if (!screen) return false;
+
+    D3D11_TEXTURE2D_DESC wanted{};
+    screen->GetDesc(&wanted);
+    if (!multisampled && wanted.SampleDesc.Count > 1) multisampled = screen.get();
+
+    if (copy.texture) {
+        D3D11_TEXTURE2D_DESC existing{};
+        copy.texture->GetDesc(&existing);
+        if (existing.Width != wanted.Width || existing.Height != wanted.Height || existing.Format != wanted.Format)
+            copy.reset();
+    }
+
+    if (!copy.texture) {
+        wanted.MipLevels = 1;
+        wanted.ArraySize = 1;
+        wanted.SampleDesc = {1, 0};
+        wanted.Usage = D3D11_USAGE_DEFAULT;
+        wanted.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        wanted.CPUAccessFlags = 0;
+        wanted.MiscFlags = 0;
+
+        copy.reset();
+        if (FAILED(d3d11Device->CreateTexture2D(&wanted, nullptr, copy.texture.put())) ||
+            FAILED(d3d11Device->CreateShaderResourceView(copy.texture.get(), nullptr, copy.view.put()))) {
+            copy.reset();
+            return false;
+        }
+    }
+
+    if (multisampled) context->ResolveSubresource(copy.texture.get(), 0, multisampled, 0, wanted.Format);
+    else context->CopyResource(copy.texture.get(), screen.get());
+    return true;
+}
+
+void SwapchainHook::finishDirect3D11() {
+    if (frame.direct2D) {
+        frame.direct2D = false;
+        const HRESULT result = D2D::context->EndDraw();
+        D2D::context->SetTarget(nullptr);
+
+        if (FAILED(result)) {
+            // Everything made by this context is lost. It is created again at the next use, unless it keeps failing.
+            fail("Direct2D: " + Logger::getHRESULTError(result));
+            if (++direct2DErrors >= 5) direct2DFailed = true;
+            releaseDirect2D();
+        }
+    }
+
+    if (frame.direct3D11) {
+        frame.direct3D11 = false;
+        if (isDX12) releaseDirect3D11On12();
+    }
+}
+
+SwapchainHook::SavedState::SavedState() {
+    context1 = context.try_as<ID3D11DeviceContext1>();
+    if (context1 && !ownState) {
+        if (const auto device = d3d11Device.try_as<ID3D11Device1>()) {
+            const D3D_FEATURE_LEVEL level = d3d11Device->GetFeatureLevel();
+            const bool singleThreaded = d3d11Device->GetCreationFlags() & D3D11_CREATE_DEVICE_SINGLETHREADED;
+            device->CreateDeviceContextState(singleThreaded ? D3D11_1_CREATE_DEVICE_CONTEXT_STATE_SINGLETHREADED : 0,
+                                             &level, 1, D3D11_SDK_VERSION, __uuidof(ID3D11Device1), nullptr,
+                                             ownState.put());
+        }
+    }
+
+    if (context1 && ownState) {
+        context1->SwapDeviceContextState(ownState.get(), gameState.put());
+        return;
+    }
+
+    context1 = nullptr;
+    context->OMGetRenderTargets(static_cast<UINT>(targets.size()), targets.data(), &depth);
+}
+
+SwapchainHook::SavedState::~SavedState() {
+    if (context1) {
+        context1->ClearState(); // Ours: a screen that stays bound could not be resized by the game
+        context1->SwapDeviceContextState(gameState.get(), nullptr);
+        return;
+    }
+
+    context->OMSetRenderTargets(static_cast<UINT>(targets.size()), targets.data(), depth);
+    for (auto* target : targets)
+        if (target) target->Release();
+    if (depth) depth->Release();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Preparation
+// ---------------------------------------------------------------------------------------------------------------------
+
+bool SwapchainHook::prepare(IDXGISwapChain* target) {
+    if (target != adopted && !adopt(target)) return false;
+
+    DXGI_SWAP_CHAIN_DESC1 current{};
+    if (FAILED(swapchain->GetDesc1(&current)) || current.Width == 0 || current.Height == 0) return false;
+
+    // ResizeHook normally sees these changes first.
+    if (initImgui && current.Format != description.Format) {
+        release(true);
+        return false;
+    }
+    if (init && (current.Width != description.Width || current.Height != description.Height ||
+                 current.BufferCount != description.BufferCount))
+        release(false);
+
+    description = current;
+    MC::windowSize = Vec2<float>(static_cast<float>(current.Width), static_cast<float>(current.Height));
+    if (init) return true;
+
+    // The reason of a failure may go away, but trying again at each frame would slow the game down.
+    const auto now = std::chrono::steady_clock::now();
+    if (now < nextAttempt) return false;
+
+    released = false;
+    if (isDX12 ? initDX12() : initDX11()) {
+        Logger::info("[Display] Ready: {}x{}, DirectX {}", current.Width, current.Height, isDX12 ? 12 : 11);
+        lastFailure.clear();
+        init = true;
+        return true;
+    }
+
+    release(false);
+    nextAttempt = now + 250ms;
+    return false;
+}
+
+bool SwapchainHook::adopt(IDXGISwapChain* target) {
+    if (target == refused) return false;
+
+    winrt::com_ptr<IDXGISwapChain3> chain;
+    if (FAILED(target->QueryInterface(IID_PPV_ARGS(chain.put())))) {
+        refused = target;
+        Logger::error("[Display] This version of Windows is too old for the client to draw");
+        return false;
+    }
+
+    HWND window = nullptr;
+    bool belongsToGame;
+    if (SUCCEEDED(chain->GetHwnd(&window))) {
+        belongsToGame = isGameWindow(window);
+    } else {
+        window = Client::window;
+        winrt::com_ptr<::IUnknown> coreWindow;
+        belongsToGame = SUCCEEDED(chain->GetCoreWindow(IID_PPV_ARGS(coreWindow.put())));
+    }
+    if (!belongsToGame) {
+        refused = target;
+        Logger::debug("[Display] Ignored the picture of another window");
+        return false;
+    }
+
+    release(true);
+
+    // No reference is kept: it would prevent the game from replacing its swapchain.
+    swapchain = chain.get();
+    adopted = target;
+    gameWindow = window;
+
+    winrt::com_ptr<ID3D12Device> device12;
+    isDX12 = SUCCEEDED(chain->GetDevice(IID_PPV_ARGS(device12.put())));
+    describeAdapter();
+
+    if (isDX12 && GameSupport::has(SupportLevel::Full) && isDisplaySettingOn("killdx")) removeDevice();
+    return adopted != nullptr;
+}
+
+bool SwapchainHook::isGameWindow(const HWND window) {
+    return !Client::window || window == Client::window || IsChild(Client::window, window);
+}
+
+bool SwapchainHook::fail(const std::string& reason) {
+    // The preparation is tried again regularly: the same reason is only written once.
+    if (reason != lastFailure) Logger::error("[Display] {}", reason);
+    lastFailure = reason;
+    return false;
+}
+
+void SwapchainHook::describeAdapter() {
+    winrt::com_ptr<IDXGIFactory4> factory;
+    if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(factory.put())))) return;
 
     winrt::com_ptr<IDXGIAdapter> adapter;
-    pFactory->EnumAdapters(0, adapter.put());
-    DXGI_ADAPTER_DESC desc;
-    adapter->GetDesc(&desc);
-    std::wstring gpuNameW(desc.Description);
-    int sizeNeeded = WideCharToMultiByte(CP_UTF8, 0, gpuNameW.c_str(), (int)gpuNameW.size(), NULL, 0, NULL, NULL);
-    std::string gpuName(sizeNeeded, 0);
-    WideCharToMultiByte(CP_UTF8, 0, gpuNameW.c_str(), (int)gpuNameW.size(), gpuName.data(), sizeNeeded, NULL, NULL);
-    MC::GPU = gpuName;
-    Logger::info("GPU name: {}", gpuName.c_str());
-
-    bool isRTSS = containsModule(L"RTSSHooks64.dll");
-    bool isMedal = containsModule(L"medal-hook64.dll");
-    if (isRTSS) {
-        Logger::debug("[Swapchain] MSI Afterburner failed to unload!");
-        Utils::MessageDialogW(L"Flarial: client failed to initialize, disable MSI Afterburner or RTSS!", L"Error!");
-        ModuleManager::terminate();
-        Client::disable = true;
-    }
-isMedal = false;
-    if (isMedal && (Client::settings.getSettingByName<bool>("vsync")->value || Client::settings.getSettingByName<bool>("killdx")->value))
-    {
-        Logger::debug("[Swapchain] Medal failed to unload!");
-        Utils::MessageDialogW(L"Flarial: client failed to initialize, close Medal! We current don't support it with V-SYNC DISABLER or BETTER FRAMES.", L"Error!");
-        ModuleManager::terminate();
-        Client::disable = true;
+    if (isDX12) {
+        winrt::com_ptr<ID3D12Device> device;
+        if (SUCCEEDED(swapchain->GetDevice(IID_PPV_ARGS(device.put()))))
+            factory->EnumAdapterByLuid(device->GetAdapterLuid(), IID_PPV_ARGS(adapter.put()));
+    } else {
+        winrt::com_ptr<IDXGIDevice> device;
+        if (SUCCEEDED(swapchain->GetDevice(IID_PPV_ARGS(device.put())))) device->GetAdapter(adapter.put());
     }
 
-}
+    DXGI_ADAPTER_DESC used{};
+    if (!adapter || FAILED(adapter->GetDesc(&used))) return;
+    MC::GPU = winrt::to_string(used.Description);
+    Logger::info("[Display] Graphics card: {}", MC::GPU);
 
-std::atomic<bool> SwapchainHook::init{false};
-bool SwapchainHook::currentVsyncState;
-
-
-// Extern declaration for dx12DeviceRemoved flag from SwapchainHook_DX12.cpp (Better Frames)
-extern bool dx12DeviceRemoved;
-bool dx11FallbackComplete = false; // Track if we've successfully switched to DX11 (non-static for extern access)
-
-bool SwapchainHook::canForceDX11Fallback() {
-    // Can force fallback if: we're on DX12, haven't already triggered RemoveDevice, and haven't completed fallback
-    // Use d3d12Device5.get() for explicit null check - winrt::com_ptr comparison can be finicky
-    return isDX12 && !dx12DeviceRemoved && !dx11FallbackComplete && d3d12Device5.get() != nullptr;
-}
-
-void SwapchainHook::forceDX11Fallback() {
-    if (!canForceDX11Fallback()) {
-        Logger::warn("[Swapchain] Cannot force DX11 fallback - conditions not met");
+    const auto factory6 = factory.try_as<IDXGIFactory6>();
+    winrt::com_ptr<IDXGIAdapter> fastest;
+    DXGI_ADAPTER_DESC best{};
+    if (!factory6 || FAILED(factory6->EnumAdapterByGpuPreference(0, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE,
+                                                                 IID_PPV_ARGS(fastest.put()))) ||
+        FAILED(fastest->GetDesc(&best)))
         return;
-    }
 
-    Logger::success("[Swapchain] Force DX11 Fallback: Calling RemoveDevice()");
-    d3d12Device5->RemoveDevice();
-    dx12DeviceRemoved = true;
-    // The swapchainCallback will handle the rest - detecting DX11 and reinitializing
-}
-
-void SwapchainHook::rehookPresentFromSwapchain(IDXGISwapChain* pSwapChain) {
-    if (!pSwapChain) return;
-
-    // IDXGISwapChain::Present is always at vtable index 8, regardless of DX11/DX12
-    void** vtable = *reinterpret_cast<void***>(pSwapChain);
-    constexpr int PRESENT_VTABLE_INDEX = 8;
-    void* livePresentAddr = vtable[PRESENT_VTABLE_INDEX];
-
-    // Try to create a hook at the live swapchain's Present address.
-    // If kiero already hooked this exact address, MH_CreateHook returns MH_ERROR_ALREADY_CREATED — no mismatch.
-    // If the address differs (kiero's dummy vtable vs game's real vtable), a new hook is created.
-    MH_STATUS status = MH_CreateHook(livePresentAddr, reinterpret_cast<void*>(swapchainCallback),
-                                      reinterpret_cast<void**>(&funcOriginal));
-    if (status == MH_OK) {
-        MH_EnableHook(livePresentAddr);
-        Logger::success("[Swapchain] Phase 2: Re-hooked Present from live swapchain vtable "
-                        "(kiero had a different address — this fixes the mismatch)");
-    } else if (status == MH_ERROR_ALREADY_CREATED) {
-        Logger::debug("[Swapchain] Phase 2: Present already hooked at live swapchain address (no mismatch)");
-    } else {
-        Logger::error("[Swapchain] Phase 2: Failed to re-hook Present, MH_STATUS={}", static_cast<int>(status));
-    }
-}
-
-HRESULT SwapchainHook::swapchainCallback(IDXGISwapChain3 *pSwapChain, UINT syncInterval, UINT flags) {
-    if (Client::disable || !Client::init) return funcOriginal(pSwapChain, syncInterval, flags);
-
-
-    Logger::debug("{}", (void*)SDK::getBgfxContext()->getRendererContext());
-    // Detect the actual API from the swapchain
-    GraphicsAPI detectedAPI = DetectSwapchainAPI(pSwapChain);
-
-    // One-time log: report whether runtime detection matches kiero's initial guess
-    static bool apiMismatchLogged = false;
-    if (!apiMismatchLogged) {
-        apiMismatchLogged = true;
-        bool kieroSaidDX12 = kiero::getRenderType() == kiero::RenderType::D3D12;
-        bool runtimeIsDX12 = detectedAPI == GraphicsAPI::D3D12;
-        if (kieroSaidDX12 != runtimeIsDX12) {
-            Logger::warn("[Swapchain] API MISMATCH: kiero detected {} but runtime swapchain is {} "
-                         "(Phase 2 rehook should have corrected this)",
-                         kieroSaidDX12 ? "DX12" : "DX11",
-                         runtimeIsDX12 ? "DX12" : "DX11");
-        } else {
-            Logger::debug("[Swapchain] API match confirmed: kiero and runtime both agree on {}",
-                          runtimeIsDX12 ? "DX12" : "DX11");
-        }
-    }
-
-    // If RemoveDevice() was called (Better Frames), check if game has recreated with DX11
-    if (dx12DeviceRemoved && !dx11FallbackComplete)
-    {
-        if (detectedAPI == GraphicsAPI::D3D12)
-        {
-            // Swapchain is still DX12, waiting for game to recreate with DX11
-            // Return error to trigger game's device lost handling
-            return DXGI_ERROR_DEVICE_REMOVED;
-        }
-        // Game has recreated swapchain with DX11!
-        isDX12 = false;
-        init = false; // Need to reinitialize with the new DX11 swapchain
-        swapchain = pSwapChain; // Update to new swapchain
-        dx11FallbackComplete = true;
-        Logger::success("[Swapchain] Better Frames: Game recreated swapchain with DX11!");
-
-        // Re-hook ResizeBuffers for DX11 - the initial hook used DX12 indices from kiero
-        ResizeHook::rehookForDX11(pSwapChain);
-    }
-    else if (!dx11FallbackComplete)
-    {
-        isDX12 = detectedAPI == GraphicsAPI::D3D12;
-    }
-    // else: dx11FallbackComplete is true, isDX12 stays false
-
-    // Note: VSync changes require restart - the tearing flag must be set during swapchain creation
-    // Don't trigger recreation here as it won't help and causes issues
-    //if (containsModule(L"medal-hook64.dll")) recreate = false;
-
-    if (recreate) {
-        init = false;
-        initImgui = false;
-        recreate = false; // Reset flag BEFORE triggering recreation to prevent infinite loop
-        Logger::debug("[Swapchain] Triggering swapchain recreation via ResizeBuffers");
-        pSwapChain->ResizeBuffers(0, MC::windowSize.x, MC::windowSize.y, DXGI_FORMAT_UNKNOWN, DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING);
-
-        return DXGI_ERROR_DEVICE_RESET;
-    }
-
-    if(!swapchain) swapchain = pSwapChain;
-    if (D2D::context) MC::windowSize = Vec2(D2D::context->GetSize().width, D2D::context->GetSize().height);
-
-
-    static bool hooker = false;
-
-    if (!hooker && ((isDX12) || (!isDX12 && context))) {
-        UnderUIHooks hook;
-        hook.enableHook();
-        hooker = true;
-    }
-
-    FPSMeasure();
-
-    UnderUIHooks::resetPanoramaFrameFlag();
-
-
-    if (!init) {
-
-        if (isDX12) {
-
-            DX12Init();
-
-        } else {
-
-            DX11Init();
-
-        }
-
-    } else {
-
-        Fonts();
-
-        RenderSync();
-
-        if (D2D::context != nullptr && !Client::disable) {
-
-            if (isDX12) {
-
-                DX12Render();
-
-            } else {
-
-                // Note: Panorama shader now renders directly in PreSetupAndRenderEvent,
-                // BEFORE the game's UI renders. We no longer need to fire RenderUnderUIEvent
-                // here since that would be at Present time (after UI has already rendered).
-
-                DX11Render();
-
-            }
-        }
-    }
-
-    try {
-        if (init && initImgui && !FlarialGUI::hasLoadedAll) { FlarialGUI::LoadAllImages(); FlarialGUI::hasLoadedAll = true; }
-    } catch (const std::exception &ex) { LOG_ERROR("Fail at loading all images: ", ex.what()); }
-
-    if (currentVsyncState) {
-        return funcOriginal(pSwapChain, 0, DXGI_PRESENT_ALLOW_TEARING);
-    }
-
-    return funcOriginal(pSwapChain, syncInterval, flags);
-
-}
-
-
-void SwapchainHook::RenderSync() {
-    if (init && initImgui) {
-        frameTransformsMtx.lock();
-        while (FrameTransforms.size() > transformDelay) {
-            MC::Transform = FrameTransforms.front();
-            FrameTransforms.pop();
-        }
-        frameTransformsMtx.unlock();
-    }
-}
-
-void SwapchainHook::prepareBlur() {
-
-    auto blurIntensity = Client::settings.getSettingByName<float>("blurintensity")->value;
-
-    if ((ModuleManager::doesAnyModuleHave("BlurEffect") &&
-        blurIntensity > 1) && !FlarialGUI::inMenu) {
-
-
-        Memory::SafeRelease(FlarialGUI::blur_bitmap_cache);
-
-        FlarialGUI::PrepareBlur(blurIntensity);
-
-        if (!FlarialGUI::blurbrush) {
-            D2D1_IMAGE_BRUSH_PROPERTIES props = D2D1::ImageBrushProperties(
-                    D2D1::RectF(0, 0, MC::windowSize.x, MC::windowSize.y));
-            D2D::context->CreateImageBrush(FlarialGUI::blur_bitmap_cache, props, &FlarialGUI::blurbrush);
-        }
-        }
-}
-
-
-void SwapchainHook::Fonts() {
-    if (ImGui::GetCurrentContext()) {
-        static bool fontRebuildQueued = false;
-
-        if (FlarialGUI::DoLoadFontLater) {
-            FontKey fontK = FlarialGUI::LoadFontLater;
-            FontKey originalFontK = fontK;
-
-            if (Client::settings.getSettingByName<bool>("overrideFontWeight")->value) {
-                fontK.weight = FlarialGUI::GetFontWeightFromString(Client::settings.getSettingByName<std::string>("fontWeight")->value);
-            }
-
-            if (!FlarialGUI::FontMap[fontK]) {
-                bool fontLoaded = FlarialGUI::LoadFontFromFontFamily(fontK);
-
-                if (!fontLoaded && Client::settings.getSettingByName<bool>("overrideFontWeight")->value) {
-                    if (!FlarialGUI::FontMap[originalFontK]) {
-                        FlarialGUI::LoadFontFromFontFamily(originalFontK);
-                    }
-                }
-            }
-            FlarialGUI::DoLoadFontLater = false;
-        }
-
-        auto& io = ImGui::GetIO();
-
-        if (FlarialGUI::HasAFontLoaded) {
-            fontRebuildQueued = true;
-            FlarialGUI::HasAFontLoaded = false;
-        }
-
-        if (fontRebuildQueued) {
-            io.Fonts->Build();
-            
-            static int frameDelay = 0;
-            if (++frameDelay >= 3) {
-                if (!isDX12) {
-                    ImGui_ImplDX11_InvalidateDeviceObjects();
-                    ImGui_ImplDX11_CreateDeviceObjects();
-                } else {
-                    ImGui_ImplDX12_InvalidateDeviceObjects();
-                    ImGui_ImplDX12_CreateDeviceObjects();
-                }
-                fontRebuildQueued = false;
-                frameDelay = 0;
-            }
-        }
-    }
-}
-void SwapchainHook::FPSMeasure() {
-
-    std::chrono::duration<float> elapsed = std::chrono::high_resolution_clock::now() - start;
-    MC::frames += 1;
-
-
-    if (elapsed.count() >= 0.5f) {
-        MC::fps = static_cast<int>((float) MC::frames / elapsed.count());
-        MC::frames = 0;
-        start = std::chrono::high_resolution_clock::now();
-    }
-
-    constexpr float targetFrameRate = 60.0f;
-
-    std::chrono::duration<float> frameTime = std::chrono::high_resolution_clock::now() - previousFrameTime;
-    previousFrameTime = std::chrono::high_resolution_clock::now();
-
-    MC::frameTime = std::chrono::duration_cast<std::chrono::duration<float, std::milli>>(frameTime).count();
-
-    float currentFrameRate = 1.0f / frameTime.count();
-
-    FlarialGUI::frameFactor = targetFrameRate / currentFrameRate;
-
-    FlarialGUI::frameFactor = std::min(FlarialGUI::frameFactor, 1.0f);
-
-}
-
-
-winrt::com_ptr<ID3D11Texture2D> SwapchainHook::GetBackbuffer() {
-    std::lock_guard<std::mutex> lock(backbufferMutex);
-    return SavedD3D11BackBuffer;
-}
-
-void SwapchainHook::InitializeBackbufferStorage(int maxFrames) {
-    if (maxFrames <= 0 || maxFrames == maxBackbufferFrames) return;
-
-    CleanupBackbufferStorage();
-
-    maxBackbufferFrames = maxFrames;
-    currentBackbufferIndex = 0;
-    currentBackbufferIndexUnderUI = 0;
-    backbufferStorage.resize(maxFrames);
-    backbufferStorageUnderUI.resize(maxFrames);
-
-    if (!SavedD3D11BackBuffer) { swapchain->GetBuffer(0, IID_PPV_ARGS(SavedD3D11BackBuffer.put())); }
-
-    D3D11_TEXTURE2D_DESC textureDesc = {};
-    SavedD3D11BackBuffer->GetDesc(&textureDesc);
-    textureDesc.Usage = D3D11_USAGE_DEFAULT;
-    textureDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
-    textureDesc.CPUAccessFlags = 0;
-    SavedD3D11BackBuffer = nullptr;
-
-    // Create all textures and SRVs upfront for regular storage
-    for (int i = 0; i < maxFrames; ++i) {
-        HRESULT hr = d3d11Device->CreateTexture2D(&textureDesc, nullptr, backbufferStorage[i].texture.put());
-        if (FAILED(hr)) continue;
-
-
-        D3D11_SHADER_RESOURCE_VIEW_DESC srvDesc;
-        srvDesc.Format = textureDesc.Format;
-        srvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-        srvDesc.Texture2D.MipLevels = textureDesc.MipLevels;
-        srvDesc.Texture2D.MostDetailedMip = 0;
-
-        d3d11Device->CreateShaderResourceView(backbufferStorage[i].texture.get(), &srvDesc, backbufferStorage[i].srv.put());
-    }
-
-    // Create all textures and SRVs upfront for underUI storage
-    for (int i = 0; i < maxFrames; ++i) {
-        HRESULT hr = d3d11Device->CreateTexture2D(&textureDesc, nullptr, backbufferStorageUnderUI[i].texture.put());
-        if (FAILED(hr)) continue;
-
-        D3D11_SHADER_RESOURCE_VIEW_DESC srvDesc;
-        srvDesc.Format = textureDesc.Format;
-        srvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-        srvDesc.Texture2D.MipLevels = textureDesc.MipLevels;
-        srvDesc.Texture2D.MostDetailedMip = 0;
-
-        d3d11Device->CreateShaderResourceView(backbufferStorageUnderUI[i].texture.get(), &srvDesc, backbufferStorageUnderUI[i].srv.put());
-    }
-}
-
-void SwapchainHook::CleanupBackbufferStorage() {
-    backbufferStorage.clear();
-    backbufferStorageUnderUI.clear();
-    maxBackbufferFrames = 0;
-    currentBackbufferIndex = 0;
-    currentBackbufferIndexUnderUI = 0;
-    validBackbufferFrames = 0;
-    validBackbufferFramesUnderUI = 0;
-}
-
-winrt::com_ptr<ID3D11ShaderResourceView> SwapchainHook::GetCurrentBackbufferSRV(bool underUI) {
-    static int logCounter = 0;
-
-    if (underUI) {
-        if (backbufferStorageUnderUI.empty() || validBackbufferFramesUnderUI == 0) {
-            if (++logCounter % 300 == 1) Logger::debug("[MotionBlur] GetCurrentBackbufferSRV(underUI): empty={}, valid={}", backbufferStorageUnderUI.empty(), validBackbufferFramesUnderUI);
-            return nullptr;
-        }
-        int prevIndex = (currentBackbufferIndexUnderUI - 1 + backbufferStorageUnderUI.size()) % backbufferStorageUnderUI.size();
-        return backbufferStorageUnderUI[prevIndex].srv;
-    } else {
-        if (backbufferStorage.empty() || validBackbufferFrames == 0) {
-            if (++logCounter % 300 == 1) Logger::debug("[MotionBlur] GetCurrentBackbufferSRV: empty={}, valid={}", backbufferStorage.empty(), validBackbufferFrames);
-            return nullptr;
-        }
-        int prevIndex = (currentBackbufferIndex - 1 + backbufferStorage.size()) % backbufferStorage.size();
-        return backbufferStorage[prevIndex].srv;
-    }
-}
-
-void SwapchainHook::SaveBackbuffer(bool underui) {
-    SavedD3D11BackBuffer = nullptr;
-
-    if (!isDX12) {
-        SwapchainHook::swapchain->GetBuffer(0, IID_PPV_ARGS(SavedD3D11BackBuffer.put()));
-
-        if (FlarialGUI::needsBackBuffer && !backbufferStorage.empty() && !backbufferStorageUnderUI.empty()) {
-            if (underui) {
-                // Use underUI storage for frames without UI
-                auto& currentStorage = backbufferStorageUnderUI[currentBackbufferIndexUnderUI];
-
-                if (UnderUIHooks::bgfxCtx && UnderUIHooks::bgfxCtx->m_msaart) {
-                    context->ResolveSubresource(currentStorage.texture.get(), 0, UnderUIHooks::bgfxCtx->m_msaart, 0, DXGI_FORMAT_R8G8B8A8_UNORM);
-                } else {
-                    context->CopyResource(currentStorage.texture.get(), SavedD3D11BackBuffer.get());
-                }
-
-                currentBackbufferIndexUnderUI = (currentBackbufferIndexUnderUI + 1) % backbufferStorageUnderUI.size();
-                // Track that we have valid frame data in this storage
-                if (validBackbufferFramesUnderUI < static_cast<int>(backbufferStorageUnderUI.size())) {
-                    validBackbufferFramesUnderUI++;
-                }
-            } else {
-
-                auto& currentStorage = backbufferStorage[currentBackbufferIndex];
-                context->CopyResource(currentStorage.texture.get(), SavedD3D11BackBuffer.get());
-                currentBackbufferIndex = (currentBackbufferIndex + 1) % backbufferStorage.size();
-                // Track that we have valid frame data in this storage
-                if (validBackbufferFrames < static_cast<int>(backbufferStorage.size())) {
-                    validBackbufferFrames++;
-                }
-            }
-
-        } else if (FlarialGUI::needsBackBuffer)
-        {
-            // Fallback to old behavior if storage not initialized
-            // Use mutex to protect ExtraSavedD3D11BackBuffer access (prevents race with MotionBlur)
-            winrt::com_ptr<ID3D11Texture2D> localExtraBuffer;
-            {
-                std::lock_guard<std::mutex> lock(backbufferMutex);
-
-                // Check if we need to recreate the texture (first time or size changed)
-                bool needsRecreate = !ExtraSavedD3D11BackBuffer;
-                if (ExtraSavedD3D11BackBuffer) {
-                    D3D11_TEXTURE2D_DESC existingDesc = {};
-                    ExtraSavedD3D11BackBuffer->GetDesc(&existingDesc);
-                    D3D11_TEXTURE2D_DESC currentDesc = {};
-                    SavedD3D11BackBuffer->GetDesc(&currentDesc);
-                    if (existingDesc.Width != currentDesc.Width || existingDesc.Height != currentDesc.Height) {
-                        needsRecreate = true;
-                    }
-                }
-                if (needsRecreate) {
-                    ExtraSavedD3D11BackBuffer = nullptr;
-                    D3D11_TEXTURE2D_DESC textureDesc = {};
-                    SavedD3D11BackBuffer->GetDesc(&textureDesc);
-                    textureDesc.Usage = D3D11_USAGE_DEFAULT;
-                    textureDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-                    textureDesc.CPUAccessFlags = 0;
-
-                    SwapchainHook::d3d11Device->CreateTexture2D(&textureDesc, nullptr, ExtraSavedD3D11BackBuffer.put());
-                }
-
-                // Take local copy for GPU operations outside the lock
-                localExtraBuffer = ExtraSavedD3D11BackBuffer;
-            }
-
-            // Perform GPU operations with local copy (outside mutex to avoid blocking)
-            if (localExtraBuffer) {
-                if (underui) {
-                    if (UnderUIHooks::bgfxCtx && UnderUIHooks::bgfxCtx->m_msaart) {
-                        context->ResolveSubresource(localExtraBuffer.get(), 0, UnderUIHooks::bgfxCtx->m_msaart, 0, DXGI_FORMAT_R8G8B8A8_UNORM);
-                    } else {
-                        context->CopyResource(localExtraBuffer.get(), SavedD3D11BackBuffer.get());
-                    }
-                } else {
-                    context->CopyResource(localExtraBuffer.get(), SavedD3D11BackBuffer.get());
-                }
-            }
-        }
-    } else {
-        HRESULT hr = D3D11Resources[currentBitmap]->QueryInterface(IID_PPV_ARGS(SavedD3D11BackBuffer.put()));
-        if (FAILED(hr)) {
-            std::cout << "Failed to query interface: " << std::hex << hr << std::endl;
-        }
-    }
-}
-
-void SwapchainHook::SaveDepthmap(ID3D11DeviceContext* pContext, ID3D11DepthStencilView* pDepthStencilView) {
-    static int callCounter = 0;
-
-    if (!pDepthStencilView || isDX12) {
-        if (++callCounter % 600 == 1) {
-            Logger::debug("[SaveDepthmap] Early return - pDepthStencilView={}, isDX12={}",
-                pDepthStencilView != nullptr, isDX12);
-        }
+    if (best.AdapterLuid.LowPart == used.AdapterLuid.LowPart && best.AdapterLuid.HighPart == used.AdapterLuid.HighPart)
         return;
-    }
-
-    // Check if either Depth of Field OR Real Motion Blur needs the depth buffer
-    auto depthOfFieldModule = ModuleManager::getModule("Depth Of Field");
-    auto motionBlurModule = ModuleManager::getModule("Motion Blur");
-
-    bool dofNeedsDepth = depthOfFieldModule && depthOfFieldModule->isEnabled();
-    bool motionBlurNeedsDepth = motionBlurModule && motionBlurModule->isEnabled()
-                                && motionBlurModule->getOps<std::string>("blurType") == "Real Motion Blur";
-
-    if (!dofNeedsDepth && !motionBlurNeedsDepth) {
-        if (++callCounter % 600 == 1 && motionBlurModule && motionBlurModule->isEnabled()) {
-            Logger::debug("[SaveDepthmap] No depth needed - blurType={}",
-                motionBlurModule->getOps<std::string>("blurType"));
-        }
-        return;
-    }
-
-    if (++callCounter % 300 == 1) {
-        Logger::debug("[SaveDepthmap] Capturing depth buffer - dof={}, motionBlur={}", dofNeedsDepth, motionBlurNeedsDepth);
-    }
-
-    ID3D11Resource* pResource = nullptr;
-    pDepthStencilView->GetResource(&pResource);
-    ID3D11Texture2D* pDepthBuffer = nullptr;
-    pResource->QueryInterface(__uuidof(ID3D11Texture2D), (void**)&pDepthBuffer);
-    pResource->Release();
-
-    D3D11_TEXTURE2D_DESC desc;
-    pDepthBuffer->GetDesc(&desc);
-
-    bool isMSAA = desc.SampleDesc.Count > 1;
-    DXGI_FORMAT targetFormat = DXGI_FORMAT_R24G8_TYPELESS;
-
-    bool needsRecreation = !cachedDepthMapTexture || !cachedDepthMapSRV ||
-                          lastDepthMapWidth != desc.Width ||
-                          lastDepthMapHeight != desc.Height ||
-                          lastDepthMapSampleCount != desc.SampleDesc.Count ||
-                          lastDepthMapFormat != targetFormat;
-
-    if (needsRecreation) {
-        // Release old resources
-        cachedDepthMapTexture = nullptr;
-        cachedDepthMapSRV = nullptr;
-
-        // Create new texture
-        D3D11_TEXTURE2D_DESC depthTexDesc = desc;
-        depthTexDesc.Usage = D3D11_USAGE_DEFAULT;
-        depthTexDesc.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
-        depthTexDesc.CPUAccessFlags = 0;
-        depthTexDesc.MiscFlags = 0;
-        depthTexDesc.SampleDesc = desc.SampleDesc;
-        depthTexDesc.Format = targetFormat;
-
-        HRESULT hr = d3d11Device->CreateTexture2D(&depthTexDesc, nullptr, cachedDepthMapTexture.put());
-        if (FAILED(hr)) {
-            Logger::debug("SwapchainHook::SaveDepthmap - Failed to create depth map texture, hr: {:x}", hr);
-            pDepthBuffer->Release();
-            return;
-        }
-
-        D3D11_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
-        srvDesc.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
-
-        if (isMSAA) {
-            srvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DMS;
-            srvDesc.Texture2DMS.UnusedField_NothingToDefine = 0;
-        } else {
-            srvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-            srvDesc.Texture2D.MipLevels = 1;
-        }
-
-        hr = d3d11Device->CreateShaderResourceView(cachedDepthMapTexture.get(), &srvDesc, cachedDepthMapSRV.put());
-        if (FAILED(hr)) {
-            Logger::debug("SwapchainHook::SaveDepthmap - Failed to create depth map SRV, hr: {:x}", hr);
-            cachedDepthMapTexture = nullptr;
-            pDepthBuffer->Release();
-            return;
-        }
-
-        lastDepthMapWidth = desc.Width;
-        lastDepthMapHeight = desc.Height;
-        lastDepthMapSampleCount = desc.SampleDesc.Count;
-        lastDepthMapFormat = targetFormat;
-    }
-
-    pContext->CopyResource(cachedDepthMapTexture.get(), pDepthBuffer);
-
-    DepthOfFieldHelper::pDepthMapSRV = cachedDepthMapSRV.get();
-
-    DepthOfFieldHelper::isMSAADepth = isMSAA;
-    DepthOfFieldHelper::msaaSampleCount = desc.SampleDesc.Count;
-
-    pDepthBuffer->Release();
+    adapterAdvice = "The game uses " + MC::GPU + ", but " + winrt::to_string(best.Description) +
+                    " is faster. You can choose it in the graphics settings of Windows.";
+    Logger::warn("[Display] {}", adapterAdvice);
 }
 
-SwapchainHook::SwapchainOriginal SwapchainHook::funcOriginal = nullptr;
-bool SwapchainHook::recreate = true;
-bool SwapchainHook::isDX12;
-std::atomic<bool> SwapchainHook::imguiCleanupInProgress{false};
-int SwapchainHook::dx12FrameCount = 0;
+bool SwapchainHook::createInterface() {
+    const std::lock_guard lock(imguiInputMutex);
 
-winrt::com_ptr<ID3D11Texture2D> SwapchainHook::SavedD3D11BackBuffer;
-// Backbuffer storage system for MotionBlur
-std::vector<SwapchainHook::BackbufferStorage> SwapchainHook::backbufferStorage;
-std::vector<SwapchainHook::BackbufferStorage> SwapchainHook::backbufferStorageUnderUI;
-int SwapchainHook::currentBackbufferIndex = 0;
-int SwapchainHook::currentBackbufferIndexUnderUI = 0;
-int SwapchainHook::maxBackbufferFrames = 0;
-int SwapchainHook::validBackbufferFrames = 0;
-int SwapchainHook::validBackbufferFramesUnderUI = 0;
-winrt::com_ptr<ID3D11Texture2D> SwapchainHook::ExtraSavedD3D11BackBuffer;
-std::mutex SwapchainHook::imguiInputMutex;
-std::mutex SwapchainHook::backbufferMutex;
-UINT SwapchainHook::lastBackbufferWidth = 0;
-UINT SwapchainHook::lastBackbufferHeight = 0;
+    IMGUI_CHECKVERSION();
+    if (!ImGui::GetCurrentContext()) ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr;                                // Nothing worth remembering between two starts
+    io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange; // The mouse pointer belongs to the game
 
-// Depth map storage system
-winrt::com_ptr<ID3D11Texture2D> SwapchainHook::cachedDepthMapTexture;
-winrt::com_ptr<ID3D11ShaderResourceView> SwapchainHook::cachedDepthMapSRV;
-UINT SwapchainHook::lastDepthMapWidth = 0;
-UINT SwapchainHook::lastDepthMapHeight = 0;
-UINT SwapchainHook::lastDepthMapSampleCount = 0;
-DXGI_FORMAT SwapchainHook::lastDepthMapFormat = DXGI_FORMAT_UNKNOWN;
+    if (!io.BackendPlatformUserData && !ImGui_ImplWin32_Init(gameWindow)) return fail("ImGui refused the window");
+    if (!io.BackendRendererUserData && !(isDX12 ? createBackendDX12() : createBackendDX11()))
+        return fail("ImGui could not start with DirectX");
 
-std::vector<winrt::com_ptr<IDXGISurface1>> SwapchainHook::DXGISurfaces;
-std::vector<winrt::com_ptr<ID2D1Bitmap1>> SwapchainHook::D2D1Bitmaps;
-std::vector<winrt::com_ptr<ID3D11Resource>> SwapchainHook::D3D11Resources;
-IDXGISwapChain3* SwapchainHook::swapchain;
-winrt::com_ptr<ID3D12DescriptorHeap> SwapchainHook::D3D12DescriptorHeap;
-winrt::com_ptr<ID3D11On12Device> SwapchainHook::d3d11On12Device;
-winrt::com_ptr<ID2D1Bitmap1> SwapchainHook::D2D1Bitmap;
-winrt::com_ptr<IDXGISurface1> SwapchainHook::backBuffer;
+    initImgui = true;
+    return true;
+}
 
-winrt::com_ptr<ID3D11DeviceContext> SwapchainHook::context;
-winrt::com_ptr<ID3D11Device> SwapchainHook::d3d11Device;
-uintptr_t SwapchainHook::bufferCount;
-winrt::com_ptr<ID3D11Texture2D> SwapchainHook::stageTex;
+void SwapchainHook::destroyInterface() {
+    const std::lock_guard lock(imguiInputMutex);
+    if (!ImGui::GetCurrentContext()) return;
+    initImgui = false;
 
-winrt::com_ptr<ID3D12Device5> SwapchainHook::d3d12Device5 = nullptr;
+    const ImGuiIO& io = ImGui::GetIO();
+    if (io.BackendRendererUserData) {
+        if (isDX12) ImGui_ImplDX12_Shutdown();
+        else ImGui_ImplDX11_Shutdown();
+    }
+    if (io.BackendPlatformUserData) ImGui_ImplWin32_Shutdown();
 
-winrt::com_ptr<ID3D12DescriptorHeap> SwapchainHook::d3d12DescriptorHeapImGuiRender = nullptr;
-winrt::com_ptr<ID3D12DescriptorHeap> SwapchainHook::d3d12DescriptorHeapBackBuffers = nullptr;
-winrt::com_ptr<ID3D12GraphicsCommandList> SwapchainHook::d3d12CommandList = nullptr;
-winrt::com_ptr<ID3D12CommandQueue> SwapchainHook::d3d12CommandQueue = nullptr;
-winrt::com_ptr<ID3D12CommandAllocator> SwapchainHook::allocator = nullptr;
+    FlarialGUI::ForgetFonts(); // They belong to the context
+    ImGui::DestroyContext();
+}
 
-UINT SwapchainHook::nextAvailableDescriptorIndex = SwapchainHook::IMGUI_FONT_DESCRIPTORS;
-std::mutex SwapchainHook::descriptorAllocationMutex;
+// ---------------------------------------------------------------------------------------------------------------------
+// Release
+// ---------------------------------------------------------------------------------------------------------------------
 
-uint64_t SwapchainHook::buffersCounts = 0;
-std::vector<FrameContext> SwapchainHook::frameContexts = {};
+void SwapchainHook::release(const bool everything, const bool onRenderThread) {
+    init = false;
+    frame = {};
+    nextAttempt = {};
+    tearingWorks = true;
+    direct3D11Failed = false;
+    direct2DFailed = false;
+    direct2DErrors = 0;
 
-std::mutex SwapchainHook::frameTransformsMtx;
-std::queue<FrameTransform> SwapchainHook::FrameTransforms;
-int SwapchainHook::transformDelay = 3;
+    waitForGpu();
 
-UINT SwapchainHook::flagsreal;
+    ScreenShader::releaseAll();
+    Blur::Cleanup();
+    DepthOfFieldHelper::Cleanup();
+    MotionBlur::releaseResources();
+    releaseDirect2D();
+    ownState = nullptr;
 
-winrt::com_ptr<ID3D11RenderTargetView> SwapchainHook::cachedDX11RTV = nullptr;
+    if (everything) {
+        FlarialGUI::ReleaseImages();
+        TabList::CleanupDX12Uploader();
+        TabList::CleanupPlayerHeadTextures();
+        TabList::ResetDescriptorState();
+        destroyInterface();
+    }
 
-std::vector<winrt::com_ptr<ID3D11RenderTargetView>> SwapchainHook::cachedDX12RTVs;
-winrt::com_ptr<ID3D12Fence> SwapchainHook::cachedDX12Fence = nullptr;
-UINT64 SwapchainHook::cachedDX12FenceValue = 0;
+    if (isDX12) releaseDX12(everything);
+    else releaseDX11(everything, onRenderThread);
 
-bool SwapchainHook::hasResized;
+    if (!everything) return;
+    swapchain = nullptr;
+    adopted = nullptr;
+    refused = nullptr;
+    description = {};
+    released = true;
+}
 
-// End of SwapchainHook.cpp
+void SwapchainHook::releaseDirect2D() {
+    FlarialGUI::ReleaseEffects();
+    for (auto& buffer : buffers) buffer.bitmap = nullptr;
+    if (D2D::context) D2D::context->SetTarget(nullptr);
+    D2D::context = nullptr;
+    d2dDevice = nullptr;
+}
+
+SwapchainHook::Pause::Pause(const Scope scope) {
+    ++pauses;
+    const std::unique_lock lock(renderMutex, 2s);
+    if (lock) release(scope == Everything);
+    else Logger::error("[Display] The game replaces its picture while the client is still drawing on it");
+}
+
+SwapchainHook::Pause::~Pause() { --pauses; }
+
+void SwapchainHook::rememberQueue(::IUnknown* queueOrDevice) {
+    announcedQueue = nullptr;
+    if (queueOrDevice) queueOrDevice->QueryInterface(IID_PPV_ARGS(announcedQueue.put()));
+}
+
+void SwapchainHook::shutdown() {
+    // The best place to release everything is the thread that draws. It does so at its next frame, because
+    // Client::disable is set, but a minimised game may not show anything any more.
+    for (int i = 0; i < 50 && !released; ++i) std::this_thread::sleep_for(10ms);
+
+    ++pauses; // For good
+    const std::unique_lock lock(renderMutex, 2s);
+    if (lock && !released) release(true, false);
+    announcedQueue = nullptr;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Better Frames
+// ---------------------------------------------------------------------------------------------------------------------
+
+void SwapchainHook::removeDevice() {
+    static bool done = false;
+    if (done) return;
+    done = true;
+
+    winrt::com_ptr<ID3D12Device5> device;
+    if (FAILED(swapchain->GetDevice(IID_PPV_ARGS(device.put())))) return;
+
+    Logger::info("[Display] Better Frames: the DirectX 12 device is removed, the game should go on with DirectX 11");
+    removed = adopted;
+    release(true);
+    device->RemoveDevice();
+}
+
+bool SwapchainHook::isRemoved(IDXGISwapChain* target) {
+    winrt::com_ptr<ID3D12Device> device;
+    return SUCCEEDED(target->GetDevice(IID_PPV_ARGS(device.put()))) && device->GetDeviceRemovedReason() != S_OK;
+}

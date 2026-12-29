@@ -1,154 +1,96 @@
 #include "NullMovement.hpp"
 
+#include <algorithm>
 
-void NullMovement::onEnable()
-{
-    parser.parseOptionsFile();
+#include "SDK/Client/Options/OptionsParser.hpp"
+
+void NullMovement::onEnable() {
+    OptionsParser options;
+    options.parseOptionsFile();
+    forwardKey = options.getKey("key.forward", 'W');
+    backKey = options.getKey("key.back", 'S');
+    leftKey = options.getKey("key.left", 'A');
+    rightKey = options.getKey("key.right", 'D');
+
     Listen(this, KeyEvent, &NullMovement::onKey)
     Listen(this, TickEvent, &NullMovement::onTick)
-
     Module::onEnable();
 }
 
-void NullMovement::onDisable()
-{
+void NullMovement::onDisable() {
     Deafen(this, KeyEvent, &NullMovement::onKey)
     Deafen(this, TickEvent, &NullMovement::onTick)
     Module::onDisable();
+
+    std::lock_guard lock(mutex);
+    heldKeys.clear();
 }
 
-void NullMovement::defaultConfig()
-{
+void NullMovement::defaultConfig() {
     Module::defaultConfig("core");
     setDef("horizontal", true);
     setDef("vertical", false);
-    
 }
 
-void NullMovement::settingsRender(float settingsOffset)
-{
+void NullMovement::settingsRender(float settingsOffset) {
     initSettingsPage();
 
     addHeader("Misc");
-    addToggle("Vertical Nulling", "W & S keys", "vertical");
-    addToggle("Horizontal Nulling", "A & D keys", "horizontal");
+    addToggle("Vertical Nulling", "Forward & back keys", "vertical");
+    addToggle("Horizontal Nulling", "Left & right keys", "horizontal");
 
     FlarialGUI::UnsetScrollView();
 
     resetPadding();
-
 }
 
-void NullMovement::onTick(TickEvent& event)
-{
+int NullMovement::getDirection(int firstKey, int secondKey) {
+    std::lock_guard lock(mutex);
+    const auto last = std::find_if(heldKeys.rbegin(), heldKeys.rend(),
+                                   [&](int key) { return key == firstKey || key == secondKey; });
+    if (last == heldKeys.rend()) return 0;
+    return *last == firstKey ? 1 : -1;
+}
+
+void NullMovement::onTick(TickEvent&) {
     if (!this->isEnabled()) return;
-    
-    static int forwardKey = safe_stoi(parser.options["keyboard_type_0_key.forward"]);
-    static int backwardKey = safe_stoi(parser.options["keyboard_type_0_key.back"]);
-    static int leftKey = safe_stoi(parser.options["keyboard_type_0_key.left"]);
-    static int rightKey = safe_stoi(parser.options["keyboard_type_0_key.right"]);
 
-    if (SDK::clientInstance != nullptr && SDK::clientInstance->getLocalPlayer() != nullptr && (
-        SDK::getCurrentScreen() == "hud_screen" ||
-        SDK::getCurrentScreen() == "zoom_screen" ||
-        SDK::getCurrentScreen() == "f3_screen"
-        )) {
-        auto handler = SDK::clientInstance->getLocalPlayer()->getHandler();
-        if (!movementKeyStack.empty()) {
-            int lastKey = movementKeyStack.back();
+    const std::string& screen = SDK::getCurrentScreen();
+    if (screen != "hud_screen" && screen != "zoom_screen" && screen != "f3_screen") return;
 
-            if (getOps<bool>("vertical")) {
-                if (lastKey == forwardKey) {
-                    handler.setForward(true);
-                    handler.setRawForward(true);
-                    handler.setBackward(false);
-                    handler.setRawBackward(false);
-                } else if (lastKey == backwardKey) {
-                    handler.setForward(false);
-                    handler.setRawForward(false);
-                    handler.setBackward(true);
-                    handler.setRawBackward(true);
-                }
-            }
+    LocalPlayer* player = SDK::localPlayer.load();
+    if (!player) return;
+    auto handler = player->getHandler();
 
-            if (getOps<bool>("horizontal")) {
-                if (lastKey == leftKey) {
-                    handler.setLeft(true);
-                    handler.setRawLeft(true);
-                    handler.setRight(false);
-                    handler.setRawRight(false);
-                } else if (lastKey == rightKey) {
-                    handler.setLeft(false);
-                    handler.setRawLeft(false);
-                    handler.setRight(true);
-                    handler.setRawRight(true);
-                }
-            }
-        } else {
-            if (getOps<bool>("vertical")) {
-                handler.setForward(false);
-                handler.setRawForward(false);
-                handler.setBackward(false);
-                handler.setRawBackward(false);
-            }
-
-            if (getOps<bool>("horizontal")) {
-                handler.setLeft(false);
-                handler.setRawLeft(false);
-                handler.setRight(false);
-                handler.setRawRight(false);
-            }
+    // Both axes are written once more after their last key goes up, so that nothing stays pressed
+    if (getOps<bool>("vertical")) {
+        const int direction = getDirection(forwardKey, backKey);
+        if (direction != 0 || wasMovingVertically) {
+            handler.setForward(direction > 0);
+            handler.setRawForward(direction > 0);
+            handler.setBackward(direction < 0);
+            handler.setRawBackward(direction < 0);
         }
+        wasMovingVertically = direction != 0;
+    }
+
+    if (getOps<bool>("horizontal")) {
+        const int direction = getDirection(leftKey, rightKey);
+        if (direction != 0 || wasMovingHorizontally) {
+            handler.setLeft(direction > 0);
+            handler.setRawLeft(direction > 0);
+            handler.setRight(direction < 0);
+            handler.setRawRight(direction < 0);
+        }
+        wasMovingHorizontally = direction != 0;
     }
 }
 
-void NullMovement::onKey(KeyEvent& event)
-{
-    if (!this->isEnabled() && (
-        SDK::getCurrentScreen() != "hud_screen" &&
-        SDK::getCurrentScreen() != "zoom_screen" &&
-        SDK::getCurrentScreen() != "f3_screen"
-        )) return;
-    lastKey = event.getKey();
-    lastKeys = event.keys;
-    lastAction = event.getAction();
+void NullMovement::onKey(KeyEvent& event) {
+    const int key = event.getKey();
+    if (key != forwardKey && key != backKey && key != leftKey && key != rightKey) return;
 
-    static int forwardKey = safe_stoi(parser.options["keyboard_type_0_key.forward"]);
-    static int backwardKey = safe_stoi(parser.options["keyboard_type_0_key.back"]);
-    static int leftKey = safe_stoi(parser.options["keyboard_type_0_key.left"]);
-    static int rightKey = safe_stoi(parser.options["keyboard_type_0_key.right"]);
-
-    bool isMovementKey = (lastKey == forwardKey ||
-        lastKey == backwardKey ||
-        lastKey == leftKey ||
-        lastKey == rightKey);
-
-    if (lastAction == ActionType::Pressed && isMovementKey) unpresser = true;
-
-    if (!isMovementKey)
-        return;
-        
-    if (lastAction == ActionType::Pressed) {
-        auto it = std::find(movementKeyStack.begin(), movementKeyStack.end(), lastKey);
-        if (it != movementKeyStack.end()) {
-            movementKeyStack.erase(it);
-        }
-        movementKeyStack.push_back(lastKey);
-    }
-    else if (lastAction == ActionType::Released) {
-        movementKeyStack.erase(
-            std::remove(movementKeyStack.begin(), movementKeyStack.end(), lastKey),
-            movementKeyStack.end()
-        );
-    }
-}
-
-int NullMovement::safe_stoi(const std::string& str)
-{
-    char* end;
-    long value = std::strtol(str.c_str(), &end, 10);
-    if (*end != '\0') {
-        throw std::invalid_argument("Invalid integer: " + str);
-    }
-    return static_cast<int>(value);
+    std::lock_guard lock(mutex);
+    std::erase(heldKeys, key);
+    if (event.getAction() == ActionType::Pressed) heldKeys.push_back(key);
 }

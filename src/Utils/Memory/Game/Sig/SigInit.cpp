@@ -5,6 +5,32 @@
 #include <Utils/Memory/Game/SignatureAndOffsetManager.hpp>
 
 
+void SigInit::init2670() {
+    Logger::custom(fg(fmt::color::gold), "Signatures", "Loading sigs for 1.26.7X");
+
+    // Interface
+    ADD_SIG("ScreenView::setupAndRender", "55 41 57 41 56 41 55 41 54 56 57 53 B8 48 12 00 00 E8 ? ? ? ? 48 29 C4 48 8D AC 24 80 00 00 00 44 0F 29 8D B0 11 00 00 44 0F 29 85 A0 11 00 00");
+    ADD_SIG("ClientInstance::_updateScreenSizeVariables", "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 38 01 00 00 48 8D AC 24 80 00 00 00 44 0F 29 8D A0 00 00 00 44 0F 29 85 90 00 00 00 0F 29 BD 80 00 00 00");
+
+    // Player and input
+    ADD_SIG("Actor::baseTick", "55 56 57 48 81 EC 90 00 00 00 48 8D AC 24 80 00 00 00 48 C7 45 08 FE FF FF FF 48 89 CE F3 0F 10 81 44 04 00 00 F3 0F 11 81 90 04 00 00");
+    ADD_SIG("LocalPlayer::applyTurnDelta", "55 41 57 41 56 41 54 56 57 53 48 81 EC E0 00 00 00 48 8D AC 24 80 00 00 00 44 0F 29 55 50 44 0F 29 4D 40 44 0F 29 45 30");
+    ADD_SIG("MouseDevice::feedDirect", "41 57 41 56 41 55 41 54 56 57 55 53 48 83 EC 48 44 89 CF 44 89 C3 89 D5 48 89 CE 44 8B B4 24 C8 00 00 00");
+    ADD_SIG("MouseDevice::mouse", "48 8D 0D ? ? ? ? B2 04 41 89 F8 45 31 C9 E8 ? ? ? ?"); // Loads the address of the device
+
+    // Options
+    ADD_SIG("Options::getGamma", "48 83 EC 38 48 8B 05 ? ? ? ? 48 31 E0 48 89 44 24 30 48 8B 01 48 8B 40 08 48 8D 54 24 28 41 B8 32 00 00 00 FF 15 ? ? ? ?");
+    ADD_SIG("getViewPerspective", "48 83 EC 38 48 8B 05 ? ? ? ? 48 31 E0 48 89 44 24 30 48 8B 01 48 8B 40 08 48 8D 54 24 28 41 B8 03 00 00 00 FF 15 ? ? ? ?");
+
+    // World rendering
+    ADD_SIG("LevelRendererPlayer::setupCamera", "41 57 41 56 41 54 56 57 53 48 81 EC E8 00 00 00 44 0F 29 9C 24 D0 00 00 00 44 0F 29 94 24 C0 00 00 00");
+    ADD_SIG("TickingTextureStage::render", "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC D8 02 00 00 48 8D AC 24 80 00 00 00 0F 29 BD 40 02 00 00 0F 29 B5 30 02 00 00 48 C7 85 28 02 00 00 FE FF FF FF 48 89 D7 48 89 CB 8B 05 ? ? ? ?");
+    ADD_SIG("Dimension::getBrightnessDependentFogColor", "48 89 D0 41 0F 10 00 0F 11 02 C3");
+    ADD_SIG("OverworldDimension::getBrightnessDependentFogColor", "48 89 D0 41 0F 10 00 0F 11 02 F3 0F 10 05 ? ? ? ? F3 0F 59 C3");
+    ADD_SIG("TimeChanger", "48 63 C2 48 69 C8 F1 19 76 05 48 89 CA 48 C1 EA 3F 48 C1 F9 29 01 D1 69 C9 C0 5D 00 00 29 C8 F3 0F 2A C0 F3 0F 58 C2 F3 0F 5E 05 ? ? ? ?");
+    ADD_SIG("OverworldDimension::getTimeOfDay", "80 B9 3C 05 00 00 01 75 2C 48 63 81 38 05 00 00 48 69 C8 F1 19 76 05");
+}
+
 void SigInit::init260() {
     Logger::custom(fg(fmt::color::gold), "Signatures", "Loading sigs for 1.26.X");
 
@@ -48,11 +74,10 @@ void SigInit::init260() {
     ADD_SIG("Inventory::addItem", "48 89 74 24 ? 57 48 83 EC ? 48 8B 81 ? ? ? ? 48 8B F2 48 8B F9 48 85 C0 74 ? 80 B8");
 
 	ADD_SIG("ClientInstance::_updateScreenSizeVariables", "48 8B C4 48 89 58 ? 48 89 70 ? 55 57 41 54 41 56 41 57 48 8D 68 ? 48 81 EC ? ? ? ? 0F 29 70 ? 0F 29 78 ? 44 0F 29 40 ? 44 0F 29 48 ? 44 0F 29 50 ? 44 0F 29 98 ? ? ? ? 48 8B 05 ? ? ? ? 48 33 C4 48 89 45 ? 0F 28 FB");
-    ADD_SIG("Actor::vtable", "48 8D 05 ? ? ? ? 48 89 01 49 8B 01 48 89 41 08 49 8B 41 08 48 89 41 10 41 8B 41 10 89 41 18 48 89 69"); // bruh
+    ADD_SIG("Actor::vtable", "48 8D 05 ? ? ? ? 48 89 01 49 8B 01 48 89 41 08 49 8B 41 08 48 89 41 10 41 8B 41 10 89 41 18 48 89 69");
 
     // the 1.21.130 RaknetTick sig was too short and matched both RaknetConnector::tick
-    // and some random ass entity spawn func. what the fuck
-    //you got this wrong
+    // and an unrelated function that spawns entities
     ADD_SIG("RaknetTick", "4C 8B DC 49 89 5B ? 49 89 6B ? 56 57 41 56 48 81 EC ? ? ? ? 48 8B 05 ? ? ? ? 48 33 C4 48 89 84 24 ? ? ? ? 48 8B F1 49 C7 43");
 
     ADD_SIG("idk", "40 55 56 41 54 41 55 41 57 48 8d 6c 24");
@@ -132,7 +157,6 @@ void SigInit::init21130() {
     // The stack size 0x480 makes this signature unique among similar function prologues
     ADD_SIG("ColorFormat::ColorFromColorCode", "48 89 5C 24 ? 48 89 74 24 ? 48 89 7C 24 ? 4C 89 64 24 ? 55 41 56 41 57 48 8D AC 24 ? ? ? ? 48 81 EC 80 04 00 00 48 8B F1");
 
-    // leslie kys
     ADD_SIG("ItemStack::isEnchanted", "48 83 EC ? 48 8B 49 ? 48 85 C9 74 ? 48 83 3D");
     ADD_SIG("BaseAttributeMap_getInstance", "40 56 41 56 48 83 EC ? 48 8B 05 ? ? ? ? 48 33 C4 48 89 44 24 ? 8B 05"); // WHY IS THIS UNDERLINE INSTEAD OF COLONS?
     ADD_SIG("drawSplashText", "48 8B C4 48 89 58 ? 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 ? 48 81 EC ? ? ? ? 0F 29 70 ? 0F 29 78 ? 44 0F 29 40 ? 44 0F 29 48 ? 48 8B 05 ? ? ? ? 48 33 C4 48 89 45 ? 49 8B F1 4D 8B E8");
@@ -474,7 +498,6 @@ void SigInit::init2190() {
     ADD_SIG("ResourcePackManager::_composeFullStack", "48 89 5C 24 ? 48 89 74 24 ? 48 89 7C 24 ? 41 56 48 83 EC ? 48 8B 05 ? ? ? ? 48 33 C4 48 89 44 24 ? 48 8B F9 40 B6"); // update notes in 2180
     ADD_SIG("ActorShaderManager::setupShaderParameter", "48 89 5C 24 ? 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 ? ? ? ? 48 81 EC ? ? ? ? 0F 29 B4 24 ? ? ? ? 48 8B 05 ? ? ? ? 48 33 C4 48 89 85 ? ? ? ? 48 8B 85"); // 15 params | go to hurt color sig, go to func with 10 ish params, then go to func with 15 params (this)
     // ADD_SIG("ActorShaderManager::setupShaderParameterHelper", "48 89 5C 24 ? 48 89 74 24 ? 57 48 83 EC ? 48 8B 79 ? 45 33 D2");
-    // idk how to use lol
     // ADD_SIG("ClientInstance::InGamePlayScreen", "48 89 01 BE ? ? ? ? 48 8B B9 ? ? ? ? 48 C7 81");
     ADD_SIG("LevelRenderer::renderLevel", "48 8B C4 48 89 58 ? 55 56 57 41 54 41 55 41 56 41 57 48 8D A8 ? ? ? ? 48 81 EC ? ? ? ? 0F 29 70 ? 0F 29 78 ? 44 0F 29 40 ? 44 0F 29 48 ? 48 8B 05 ? ? ? ? 48 33 C4 48 89 85 ? ? ? ? 4D 8B E8 4C 8B E2 4C 8B F9");
     // dont need these

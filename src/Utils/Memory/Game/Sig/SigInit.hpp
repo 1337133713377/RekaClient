@@ -2,6 +2,8 @@
 
 class SigInit {
 public:
+    /// Clang-compiled builds. Stands alone: no signature of the older builds matches them.
+    static void init2670();
     static void init260();
     static void init21131();
     static void init21130();

@@ -809,7 +809,6 @@ void ItemCounter::multiNormalRenderCore(
                 getColor("glow" + subIndex), rounde.x,
                 (getOps<float>("glowAmount" + subIndex) / 100.f) * Constraints::PercentageConstraint(0.1f, "top" + subIndex));
 
-        float blur = Client::settings.getSettingByName<float>("blurintensity")->value;
         if (getOps<bool>("BlurEffect" + subIndex)) FlarialGUI::BlurRect(D2D1::RoundedRect(D2D1::RectF(topleft.x, topleft.y, topleft.x + rectWidth, topleft.y + rectHeight), rounde.x, rounde.x));
 
         if (getOps<bool>("rectShadow" + subIndex))

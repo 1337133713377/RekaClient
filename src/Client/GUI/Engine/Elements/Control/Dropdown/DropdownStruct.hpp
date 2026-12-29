@@ -6,7 +6,6 @@ struct DropdownStruct {
     std::string selected;
     std::vector<std::string> options;
     bool isActive = false;
-    bool firstTime = true;
     float rotation = 0.0f;
     float yHover = 0.0f;
     int hoveredIndex = 0;

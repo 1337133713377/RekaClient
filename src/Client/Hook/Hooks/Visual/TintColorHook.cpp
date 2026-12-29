@@ -1,7 +1,7 @@
 #include "TintColorHook.hpp"
 
 MCCColor *TintColorHook::TintColorCallback(void *a1, MCCColor *color, void *a3) {
-    // auto event = nes::make_holder<HurtColorEvent>(funcOriginal(a1, color, a3));
+    // auto event = makeEvent<HurtColorEvent>(funcOriginal(a1, color, a3));
     //
     // if (VersionUtils::checkAboveOrEqual(21, 40)) {
     //     auto actor = hat::member_at<Actor *>(a3, 0x38);

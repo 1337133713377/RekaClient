@@ -12,24 +12,14 @@ void PitchDisplay::customSettings()
 
 std::string PitchDisplay::getDisplayValue()
 {
-	if (SDK::clientInstance == nullptr) return "";
-	LocalPlayer *player = SDK::clientInstance->getLocalPlayer();
+	LocalPlayer *player = SDK::localPlayer.load();
 	if (!player) return "";
 
-	bool shouldRender = true;
-
 	if (getOps<bool>("onlyRenderWhenElytraEquipped")) {
-		shouldRender = false;
-		if (player->getSupplies() != nullptr) {
-			if (auto *chestArmor = player->getArmor(1); chestArmor != nullptr) {
-				if (auto *item = chestArmor->getItem(); item != nullptr && item->name == "elytra") {
-					shouldRender = true;
-				}
-			}
-		}
+		const ItemStack *chestArmor = player->getArmor(1);
+		const Item *item = chestArmor ? chestArmor->getItem() : nullptr;
+		if (!item || item->name != "elytra") return "";
 	}
-
-	if (!shouldRender) return "";
 
 	ActorRotationComponent *rotComponent = player->getActorRotationComponent();
 	if (!rotComponent) return "";

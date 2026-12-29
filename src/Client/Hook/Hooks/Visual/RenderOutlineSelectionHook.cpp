@@ -4,7 +4,7 @@ void RenderOutlineSelectionHook::OutlineSelectioCallback(LevelRendererPlayer* ob
     void* region, Vec3<int> pos)
 {
     Vec3<float> woah = Vec3<float>(pos.x, pos.y, pos.z);
-    auto event = nes::make_holder<RenderOutlineSelectionEvent>(woah, scn);
+    auto event = makeEvent<RenderOutlineSelectionEvent>(woah, scn);
     eventMgr.trigger(event);
 
     if (!event->isCancelled()) funcOriginal(obj, scn, block, region, pos);

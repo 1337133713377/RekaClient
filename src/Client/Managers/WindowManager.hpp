@@ -1,39 +1,25 @@
 #pragma once
 
 #include <windows.h>
-#include <string>
-#include <thread>
 
 class WindowManager {
 public:
     static WindowManager& instance();
 
-    // Accessors
-    [[nodiscard]] HWND getWindow() const { return window_; }
-    [[nodiscard]] HMODULE getCurrentModule() const { return currentModule_; }
-    [[nodiscard]] std::thread::id getMainThreadId() const { return mainThreadId_; }
+    [[nodiscard]] HWND getWindow() const { return window; }
 
-    // Mutators
-    void setWindow(HWND hwnd) { window_ = hwnd; }
-    void setCurrentModule(HMODULE module) { currentModule_ = module; }
-    void setMainThreadId(std::thread::id id) { mainThreadId_ = id; }
-
-    // Window operations
-    void setWindowTitle(const std::string& title);
-    void centerCursor();
+    /// Looks for the window of the game. Waits for it when the client is loaded before the game is ready.
     void findGameWindow();
 
-    // Delete copy/move
+    /// Puts the cursor in the middle of the game each time a screen opens or closes, if the user wants it.
+    void centerCursor();
+
     WindowManager(const WindowManager&) = delete;
     WindowManager& operator=(const WindowManager&) = delete;
-    WindowManager(WindowManager&&) = delete;
-    WindowManager& operator=(WindowManager&&) = delete;
 
 private:
     WindowManager() = default;
-    ~WindowManager() = default;
 
-    HWND window_ = nullptr;
-    HMODULE currentModule_ = nullptr;
-    std::thread::id mainThreadId_;
+    HWND window = nullptr;
+    bool wasPlaying = false;
 };

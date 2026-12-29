@@ -1,634 +1,242 @@
 #include "../../../Engine.hpp"
-#include "../../../Constraints.hpp"
-#include "../../Structs/ImagesClass.hpp"
-#include "../../../../../../Assets/Assets.hpp"
-#include "../../../../../Client.hpp"
-#include "../../../../../Hook/Hooks/Render/DirectX/DXGI/SwapchainHook.hpp"
-#define IMGUI_DEFINE_MATH_OPERATORS
-#include <imgui/imgui.h>
+
+#include <chrono>
+#include <filesystem>
+#include <memory>
+#include <unordered_map>
+#include <utility>
+
+#include <d3d12.h>
+
+#include <Assets/Assets.hpp>
+#include <Client/Client.hpp>
+#include <Client/Hook/Hooks/Render/DirectX/DXGI/SwapchainHook.hpp>
+#include <Utils/Memory/Memory.hpp>
 
 #define STB_IMAGE_IMPLEMENTATION
 #include <imgui/stb.h>
-
-#include <memory>
-
-
-void FlarialGUI::image(const std::string& imageName, D2D1_RECT_F rect) {
-
-    if (isInScrollView) {
-        rect.top += scrollpos;
-        rect.bottom += scrollpos;
-    }
-    if (shouldAdditionalY) {
-        rect.top += additionalY[additionalIndex];
-        rect.bottom += additionalY[additionalIndex];
-    }
-
-    std::string among = Utils::getRoamingPath() + "\\" + imageName;
-
-    if (ImagesClass::eimages[imageName] == nullptr)
-        LoadImageFromFile(FlarialGUI::to_wide(among).c_str(), &ImagesClass::eimages[imageName]);
-
-	if (ImagesClass::eimages[imageName] == nullptr) return;
-
-
-    // Draw image
-    D2D1_RECT_F imageRect = D2D1::RectF(rect.left, rect.top, rect.right, rect.bottom);
-    D2D1_BITMAP_INTERPOLATION_MODE interpolationMode = D2D1_BITMAP_INTERPOLATION_MODE_LINEAR;
-
-    if (imageName == R"(\Flarial\Assets\transparent.png)")
-        interpolationMode = D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR;
-}
-
-struct ImageDataDX11 {
-    int width;
-    int height;
-    std::vector<unsigned char> data;
-};
-
-std::optional<ImageDataDX11> LoadImageDataDX11FromResource(int resourceId, LPCTSTR type) {
-    HRSRC imageResHandle = FindResource(Client::currentModule, MAKEINTRESOURCE(resourceId), type);
-    if (!imageResHandle) return std::nullopt;
-
-    HGLOBAL imageResDataHandle = LoadResource(Client::currentModule, imageResHandle);
-    if (!imageResDataHandle) return std::nullopt;
-
-    const unsigned char* pImageFile = (const unsigned char*)LockResource(imageResDataHandle);
-    if (!pImageFile) return std::nullopt;
-
-    DWORD imageFileSize = SizeofResource(Client::currentModule, imageResHandle);
-    if (imageFileSize == 0) return std::nullopt;
-
-    int width, height, channels;
-    unsigned char* image_data = stbi_load_from_memory(pImageFile, imageFileSize, &width, &height, &channels, 4);
-    if (!image_data) return std::nullopt;
-
-    ImageDataDX11 result;
-    result.width = width;
-    result.height = height;
-    result.data.assign(image_data, image_data + (width * height * 4));
-    stbi_image_free(image_data);
-    return result;
-}
-
-std::optional<ImageDataDX11> LoadImageDataDX11FromFile(const std::string& filePath) {
-    int width, height, channels;
-    unsigned char* image_data = stbi_load(filePath.c_str(), &width, &height, &channels, 4);
-    if (!image_data) return std::nullopt;
-
-    ImageDataDX11 result;
-    result.width = width;
-    result.height = height;
-    result.data.assign(image_data, image_data + (width * height * 4));
-    stbi_image_free(image_data);
-    return result;
-}
-
-bool FlarialGUI::LoadImageFromFile(const std::string& filePath, ID3D11ShaderResourceView** out_srv) {
-    if (!SwapchainHook::d3d11Device) return false;
-
-    // Load image data
-    auto image_data_opt = LoadImageDataDX11FromFile(filePath);
-    if (!image_data_opt) return false;
-    const auto& image_data = *image_data_opt;
-
-    // Create texture on main thread
-    D3D11_TEXTURE2D_DESC desc;
-    ZeroMemory(&desc, sizeof(desc));
-    desc.Width = image_data.width;
-    desc.Height = image_data.height;
-    desc.MipLevels = 1;
-    desc.ArraySize = 1;
-    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    desc.SampleDesc.Count = 1;
-    desc.Usage = D3D11_USAGE_DEFAULT;
-    desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
-    desc.CPUAccessFlags = 0;
-
-    winrt::com_ptr<ID3D11Texture2D> pTexture;
-    D3D11_SUBRESOURCE_DATA subResource;
-    subResource.pSysMem = image_data.data.data();
-    subResource.SysMemPitch = desc.Width * 4;
-    subResource.SysMemSlicePitch = 0;
-    HRESULT r = SwapchainHook::d3d11Device->CreateTexture2D(&desc, &subResource, pTexture.put());
-    if (FAILED(r)) return false;
-
-    // Create shader resource view
-    D3D11_SHADER_RESOURCE_VIEW_DESC srvDesc;
-    ZeroMemory(&srvDesc, sizeof(srvDesc));
-    srvDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    srvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-    srvDesc.Texture2D.MipLevels = desc.MipLevels;
-    srvDesc.Texture2D.MostDetailedMip = 0;
-    r = SwapchainHook::d3d11Device->CreateShaderResourceView(pTexture.get(), &srvDesc, out_srv);
-    if (FAILED(r)) return false;
-
-    return true;
-}
-
-bool FlarialGUI::LoadImageFromResource(int resourceId, ID3D11ShaderResourceView** out_srv, LPCTSTR type) {
-    // Load image data on a background thread
-    auto future = std::async(std::launch::async, LoadImageDataDX11FromResource, resourceId, type);
-    auto image_data_opt = future.get();
-    if (!image_data_opt) return false;
-    const auto& image_data = *image_data_opt;
-
-    // Create texture on main thread
-    D3D11_TEXTURE2D_DESC desc;
-    ZeroMemory(&desc, sizeof(desc));
-    desc.Width = image_data.width;
-    desc.Height = image_data.height;
-    desc.MipLevels = 1;
-    desc.ArraySize = 1;
-    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    desc.SampleDesc.Count = 1;
-    desc.Usage = D3D11_USAGE_DEFAULT;
-    desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-    desc.CPUAccessFlags = 0;
-
-    winrt::com_ptr<ID3D11Texture2D> pTexture;
-    D3D11_SUBRESOURCE_DATA subResource;
-    subResource.pSysMem = image_data.data.data();
-    subResource.SysMemPitch = desc.Width * 4;
-    subResource.SysMemSlicePitch = 0;
-    HRESULT r = SwapchainHook::d3d11Device->CreateTexture2D(&desc, &subResource, pTexture.put());
-    if (FAILED(r)) return false;
-
-    // Create shader resource view
-    D3D11_SHADER_RESOURCE_VIEW_DESC srvDesc;
-    ZeroMemory(&srvDesc, sizeof(srvDesc));
-    srvDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    srvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-    srvDesc.Texture2D.MipLevels = desc.MipLevels;
-    srvDesc.Texture2D.MostDetailedMip = 0;
-    r = SwapchainHook::d3d11Device->CreateShaderResourceView(pTexture.get(), &srvDesc, out_srv);
-    if (FAILED(r)) return false;
-
-    return true;
-}
-
-#include <future>
-
-struct ImageData {
-    int width;
-    int height;
-    std::vector<unsigned char> data;
-    winrt::com_ptr<ID3D12Resource> uploadBuffer;
-    UINT uploadPitch;
-    UINT uploadSize;
-};
-
-std::optional<ImageData> LoadImageDataFromFile(const std::string& filePath, ID3D12Device* device) {
-    int width, height, channels;
-    unsigned char* image_data = stbi_load(filePath.c_str(), &width, &height, &channels, 4);
-    if (!image_data) return std::nullopt;
-
-    // Prepare upload buffer
-    UINT uploadPitch = (width * 4 + D3D12_TEXTURE_DATA_PITCH_ALIGNMENT - 1u) & ~(D3D12_TEXTURE_DATA_PITCH_ALIGNMENT - 1u);
-    UINT uploadSize = height * uploadPitch;
-
-    D3D12_RESOURCE_DESC desc = {};
-    desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
-    desc.Alignment = 0;
-    desc.Width = uploadSize;
-    desc.Height = 1;
-    desc.DepthOrArraySize = 1;
-    desc.MipLevels = 1;
-    desc.Format = DXGI_FORMAT_UNKNOWN;
-    desc.SampleDesc.Count = 1;
-    desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
-    desc.Flags = D3D12_RESOURCE_FLAG_NONE;
-
-    D3D12_HEAP_PROPERTIES props = {};
-    props.Type = D3D12_HEAP_TYPE_UPLOAD;
-
-    winrt::com_ptr<ID3D12Resource> uploadBuffer;
-    HRESULT hr = device->CreateCommittedResource(&props, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_GENERIC_READ, NULL, IID_PPV_ARGS(uploadBuffer.put()));
-    if (FAILED(hr) || !uploadBuffer) {
-        stbi_image_free(image_data);
-        return std::nullopt;
-    }
-
-    void* mapped = nullptr;
-    D3D12_RANGE range = { 0, uploadSize };
-    if (FAILED(uploadBuffer->Map(0, &range, &mapped)) || !mapped) {
-        stbi_image_free(image_data);
-        return std::nullopt;
-    }
-
-    for (int y = 0; y < height; y++)
-        memcpy((void*)((uintptr_t)mapped + y * uploadPitch), image_data + y * width * 4, width * 4);
-    uploadBuffer->Unmap(0, &range);
-
-    ImageData result;
-    result.width = width;
-    result.height = height;
-    result.data.assign(image_data, image_data + (width * height * 4));
-    result.uploadBuffer = std::move(uploadBuffer);
-    result.uploadPitch = uploadPitch;
-    result.uploadSize = uploadSize;
-    stbi_image_free(image_data);
-    return result;
-}
-
-std::optional<ImageData> LoadImageDataFromResource(int resourceId, LPCTSTR type, ID3D12Device* device) {
-    HRSRC imageResHandle = FindResource(Client::currentModule, MAKEINTRESOURCE(resourceId), type);
-    if (!imageResHandle) return std::nullopt;
-
-    HGLOBAL imageResDataHandle = LoadResource(Client::currentModule, imageResHandle);
-    if (!imageResDataHandle) return std::nullopt;
-
-    const unsigned char* pImageFile = (const unsigned char*)LockResource(imageResDataHandle);
-    if (!pImageFile) return std::nullopt;
-
-    DWORD imageFileSize = SizeofResource(Client::currentModule, imageResHandle);
-    if (imageFileSize == 0) return std::nullopt;
-
-    int width, height, channels;
-    unsigned char* image_data = stbi_load_from_memory(pImageFile, imageFileSize, &width, &height, &channels, 4);
-    if (!image_data) return std::nullopt;
-
-    // Prepare upload buffer
-    UINT uploadPitch = (width * 4 + D3D12_TEXTURE_DATA_PITCH_ALIGNMENT - 1u) & ~(D3D12_TEXTURE_DATA_PITCH_ALIGNMENT - 1u);
-    UINT uploadSize = height * uploadPitch;
-
-    D3D12_RESOURCE_DESC desc = {};
-    desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
-    desc.Alignment = 0;
-    desc.Width = uploadSize;
-    desc.Height = 1;
-    desc.DepthOrArraySize = 1;
-    desc.MipLevels = 1;
-    desc.Format = DXGI_FORMAT_UNKNOWN;
-    desc.SampleDesc.Count = 1;
-    desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
-    desc.Flags = D3D12_RESOURCE_FLAG_NONE;
-
-    D3D12_HEAP_PROPERTIES props = {};
-    props.Type = D3D12_HEAP_TYPE_UPLOAD;
-
-    winrt::com_ptr<ID3D12Resource> uploadBuffer;
-    HRESULT hr = device->CreateCommittedResource(&props, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_GENERIC_READ, NULL, IID_PPV_ARGS(uploadBuffer.put()));
-    if (FAILED(hr) || !uploadBuffer) {
-        stbi_image_free(image_data);
-        return std::nullopt;
-    }
-
-    void* mapped = nullptr;
-    D3D12_RANGE range = { 0, uploadSize };
-    if (FAILED(uploadBuffer->Map(0, &range, &mapped)) || !mapped) {
-        stbi_image_free(image_data);
-        return std::nullopt;
-    }
-
-    for (int y = 0; y < height; y++)
-        memcpy((void*)((uintptr_t)mapped + y * uploadPitch), image_data + y * width * 4, width * 4);
-    uploadBuffer->Unmap(0, &range);
-
-    ImageData result;
-    result.width = width;
-    result.height = height;
-    result.data.assign(image_data, image_data + (width * height * 4));
-    result.uploadBuffer = std::move(uploadBuffer);
-    result.uploadPitch = uploadPitch;
-    result.uploadSize = uploadSize;
-    stbi_image_free(image_data);
-    return result;
-}
-
-static winrt::com_ptr<ID3D12CommandQueue> uploadCommandQueue = nullptr;
-static winrt::com_ptr<ID3D12CommandAllocator> uploadCommandAllocator = nullptr;
-static winrt::com_ptr<ID3D12Fence> uploadFence = nullptr;
-static UINT64 uploadFenceValue = 0;
-static HANDLE uploadEvent = nullptr;
-
-bool FlarialGUI::LoadImageFromResource(int resourceId, D3D12_CPU_DESCRIPTOR_HANDLE srv_cpu_handle, ID3D12Resource** out_tex_resource, LPCTSTR type) {
-    if (!SwapchainHook::swapchain || !SwapchainHook::d3d12Device5) return false;
-
-    // Initialize static resources
-    if (!uploadCommandQueue) {
-        D3D12_COMMAND_QUEUE_DESC queueDesc = {};
-        queueDesc.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
-        queueDesc.NodeMask = 1;
-        if (FAILED(SwapchainHook::d3d12Device5->CreateCommandQueue(&queueDesc, IID_PPV_ARGS(uploadCommandQueue.put())))) return false;
-    }
-    if (!uploadCommandAllocator) {
-        if (FAILED(SwapchainHook::d3d12Device5->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(uploadCommandAllocator.put())))) return false;
-    }
-    if (!uploadFence) {
-        if (FAILED(SwapchainHook::d3d12Device5->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(uploadFence.put())))) return false;
-    }
-    if (!uploadEvent) {
-        uploadEvent = CreateEvent(0, 0, 0, 0);
-        if (!uploadEvent) return false;
-    }
-
-    // Load image data and prepare upload buffer on background thread
-    auto future = std::async(std::launch::async, LoadImageDataFromResource, resourceId, type, SwapchainHook::d3d12Device5.get());
-    auto image_data_opt = future.get();
-    if (!image_data_opt) return false;
-    const auto& image_data = *image_data_opt;
-
-    // Create texture resource
-    D3D12_HEAP_PROPERTIES props = {};
-    props.Type = D3D12_HEAP_TYPE_DEFAULT;
-
-    D3D12_RESOURCE_DESC desc = {};
-    desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
-    desc.Width = image_data.width;
-    desc.Height = image_data.height;
-    desc.DepthOrArraySize = 1;
-    desc.MipLevels = 1;
-    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    desc.SampleDesc.Count = 1;
-    desc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
-    desc.Flags = D3D12_RESOURCE_FLAG_NONE;
-
-    winrt::com_ptr<ID3D12Resource> pTexture;
-    HRESULT hr = SwapchainHook::d3d12Device5->CreateCommittedResource(&props, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COPY_DEST, NULL, IID_PPV_ARGS(pTexture.put()));
-    if (FAILED(hr) || !pTexture) {
-        return false;
-    }
-
-    // Set up command list
-    uploadCommandAllocator->Reset();
-    winrt::com_ptr<ID3D12GraphicsCommandList> cmdList;
-    hr = SwapchainHook::d3d12Device5->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, uploadCommandAllocator.get(), NULL, IID_PPV_ARGS(cmdList.put()));
-    if (FAILED(hr) || !cmdList) {
-        return false;
-    }
-
-    D3D12_TEXTURE_COPY_LOCATION srcLocation = {};
-    srcLocation.pResource = image_data.uploadBuffer.get();
-    srcLocation.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
-    srcLocation.PlacedFootprint.Footprint.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    srcLocation.PlacedFootprint.Footprint.Width = image_data.width;
-    srcLocation.PlacedFootprint.Footprint.Height = image_data.height;
-    srcLocation.PlacedFootprint.Footprint.Depth = 1;
-    srcLocation.PlacedFootprint.Footprint.RowPitch = image_data.uploadPitch;
-
-    D3D12_TEXTURE_COPY_LOCATION dstLocation = {};
-    dstLocation.pResource = pTexture.get();
-    dstLocation.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
-    dstLocation.SubresourceIndex = 0;
-
-    D3D12_RESOURCE_BARRIER barrier = {};
-    barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-    barrier.Transition.pResource = pTexture.get();
-    barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-    barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST;
-    barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
-
-    cmdList->CopyTextureRegion(&dstLocation, 0, 0, 0, &srcLocation, NULL);
-    cmdList->ResourceBarrier(1, &barrier);
-    cmdList->Close();
-
-    ID3D12CommandList* cmdListPtr = cmdList.get();
-    uploadCommandQueue->ExecuteCommandLists(1, &cmdListPtr);
-    uploadCommandQueue->Signal(uploadFence.get(), ++uploadFenceValue);
-    uploadFence->SetEventOnCompletion(uploadFenceValue, uploadEvent);
-    WaitForSingleObject(uploadEvent, INFINITE);
-
-    // Create shader resource view
-    D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
-    srvDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-    srvDesc.Texture2D.MipLevels = desc.MipLevels;
-    srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-    SwapchainHook::d3d12Device5->CreateShaderResourceView(pTexture.get(), &srvDesc, srv_cpu_handle);
-
-    *out_tex_resource = pTexture.detach();
-
-    return true;
-}
-
-bool FlarialGUI::LoadImageFromFile(const std::string& filePath, D3D12_CPU_DESCRIPTOR_HANDLE srv_cpu_handle, ID3D12Resource** out_tex_resource) {
-    if (!SwapchainHook::swapchain || !SwapchainHook::d3d12Device5) return false;
-
-    // Initialize static resources (reuse existing ones)
-    if (!uploadCommandQueue) {
-        D3D12_COMMAND_QUEUE_DESC queueDesc = {};
-        queueDesc.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
-        queueDesc.NodeMask = 1;
-        if (FAILED(SwapchainHook::d3d12Device5->CreateCommandQueue(&queueDesc, IID_PPV_ARGS(uploadCommandQueue.put())))) return false;
-    }
-    if (!uploadCommandAllocator) {
-        if (FAILED(SwapchainHook::d3d12Device5->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(uploadCommandAllocator.put())))) return false;
-    }
-    if (!uploadFence) {
-        if (FAILED(SwapchainHook::d3d12Device5->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(uploadFence.put())))) return false;
-    }
-    if (!uploadEvent) {
-        uploadEvent = CreateEvent(0, 0, 0, 0);
-        if (!uploadEvent) return false;
-    }
-
-    // Load image data and prepare upload buffer
-    auto image_data_opt = LoadImageDataFromFile(filePath, SwapchainHook::d3d12Device5.get());
-    if (!image_data_opt) return false;
-    const auto& image_data = *image_data_opt;
-
-    // Create texture resource
-    D3D12_HEAP_PROPERTIES props = {};
-    props.Type = D3D12_HEAP_TYPE_DEFAULT;
-
-    D3D12_RESOURCE_DESC desc = {};
-    desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
-    desc.Width = image_data.width;
-    desc.Height = image_data.height;
-    desc.DepthOrArraySize = 1;
-    desc.MipLevels = 1;
-    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    desc.SampleDesc.Count = 1;
-    desc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
-    desc.Flags = D3D12_RESOURCE_FLAG_NONE;
-
-    winrt::com_ptr<ID3D12Resource> pTexture;
-    HRESULT hr = SwapchainHook::d3d12Device5->CreateCommittedResource(&props, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COPY_DEST, NULL, IID_PPV_ARGS(pTexture.put()));
-    if (FAILED(hr) || !pTexture) {
-        return false;
-    }
-
-    // Set up command list
-    uploadCommandAllocator->Reset();
-    winrt::com_ptr<ID3D12GraphicsCommandList> cmdList;
-    hr = SwapchainHook::d3d12Device5->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, uploadCommandAllocator.get(), NULL, IID_PPV_ARGS(cmdList.put()));
-    if (FAILED(hr) || !cmdList) {
-        return false;
-    }
-
-    D3D12_TEXTURE_COPY_LOCATION srcLocation = {};
-    srcLocation.pResource = image_data.uploadBuffer.get();
-    srcLocation.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
-    srcLocation.PlacedFootprint.Footprint.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    srcLocation.PlacedFootprint.Footprint.Width = image_data.width;
-    srcLocation.PlacedFootprint.Footprint.Height = image_data.height;
-    srcLocation.PlacedFootprint.Footprint.Depth = 1;
-    srcLocation.PlacedFootprint.Footprint.RowPitch = image_data.uploadPitch;
-
-    D3D12_TEXTURE_COPY_LOCATION dstLocation = {};
-    dstLocation.pResource = pTexture.get();
-    dstLocation.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
-    dstLocation.SubresourceIndex = 0;
-
-    D3D12_RESOURCE_BARRIER barrier = {};
-    barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-    barrier.Transition.pResource = pTexture.get();
-    barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-    barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST;
-    barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
-
-    cmdList->CopyTextureRegion(&dstLocation, 0, 0, 0, &srcLocation, NULL);
-    cmdList->ResourceBarrier(1, &barrier);
-    cmdList->Close();
-
-    ID3D12CommandList* cmdListPtr = cmdList.get();
-    uploadCommandQueue->ExecuteCommandLists(1, &cmdListPtr);
-    uploadCommandQueue->Signal(uploadFence.get(), ++uploadFenceValue);
-    uploadFence->SetEventOnCompletion(uploadFenceValue, uploadEvent);
-    WaitForSingleObject(uploadEvent, INFINITE);
-
-    // Create shader resource view
-    D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
-    srvDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-    srvDesc.Texture2D.MipLevels = desc.MipLevels;
-    srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-    SwapchainHook::d3d12Device5->CreateShaderResourceView(pTexture.get(), &srvDesc, srv_cpu_handle);
-
-    *out_tex_resource = pTexture.detach();
-
-    return true;
-}
-
-//void FlarialGUI::LoadImageFromResource()
-
-void FlarialGUI::image(int resourceId, D2D1_RECT_F rect, LPCTSTR type, bool shouldadd, ImColor col) {
-
-	if(Client::settings.getSettingByName<bool>("noicons")->value) return;
-
-	if (!ImGui::GetBackgroundDrawList()) {
-		LOG_ERROR("BG Drawlist is nullptr");
-		return;
+#undef STB_IMAGE_IMPLEMENTATION
+
+namespace {
+	struct DecodedImage {
+		int width = 0;
+		int height = 0;
+		std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> pixels{nullptr, &stbi_image_free}; ///< Four bytes each
+	};
+
+	/// Commands that send one image to the graphics card. They are kept until it has executed them.
+	struct ImageUpload {
+		winrt::com_ptr<ID3D12CommandAllocator> allocator;
+		winrt::com_ptr<ID3D12GraphicsCommandList> commands;
+		winrt::com_ptr<ID3D12Resource> buffer;
+		UINT64 fenceValue = 0;
+	};
+
+	struct LoadedImage {
+		ImTextureID id = 0; ///< 0 when the image cannot be used
+		winrt::com_ptr<ID3D11ShaderResourceView> view;
+		winrt::com_ptr<ID3D12Resource> texture;
+		ImageUpload upload;
+	};
+
+	/// Copies the images beside the work of the game, so that nobody has to wait. DirectX 12 only.
+	struct ImageUploadQueue {
+		winrt::com_ptr<ID3D12CommandQueue> queue;
+		winrt::com_ptr<ID3D12Fence> fence;
+		UINT64 lastValue = 0;
+	};
+
+	std::unordered_map<int, LoadedImage> loadedImages;
+	ImageUploadQueue imageUploads;
+
+	DecodedImage decodeImage(const void* bytes, const size_t size) {
+		DecodedImage image;
+		if (!bytes || size == 0) return image;
+		int channels = 0;
+		image.pixels.reset(stbi_load_from_memory(static_cast<const stbi_uc*>(bytes), static_cast<int>(size), &image.width,
+												 &image.height, &channels, 4));
+		return image;
 	}
 
-    if (isInScrollView and shouldadd) {
-        rect.top += scrollpos;
-        rect.bottom += scrollpos;
-    }
-    if (shouldAdditionalY) {
-        rect.top += additionalY[additionalIndex];
-        rect.bottom += additionalY[additionalIndex];
-    }
-
-    D2D1_RECT_F imageRect = D2D1::RectF(rect.left, rect.top, rect.right, rect.bottom);
-
-	/*
-    if (ImagesClass::images[resourceId] == nullptr)
-        LoadImageFromResource(resourceId, &ImagesClass::images[resourceId], type);
-        */
-
-    if (!SwapchainHook::isDX12) {
-		if (ImagesClass::ImguiDX11Images[resourceId] == nullptr) {
-            LoadImageFromResource(resourceId, &ImagesClass::ImguiDX11Images[resourceId], type);
-		} else  {
-			ImGui::GetBackgroundDrawList()->AddImage(ImTextureID(ImagesClass::ImguiDX11Images[resourceId]), ImVec2(imageRect.left, imageRect.top), ImVec2(imageRect.right, imageRect.bottom), ImVec2(0, 0), ImVec2(1, 1), col);
-		}
-        return;
+	DecodedImage decodeImageResource(const int id, const LPCTSTR type) {
+		HRSRC resource = FindResource(Client::currentModule, MAKEINTRESOURCE(id), type);
+		HGLOBAL handle = resource ? LoadResource(Client::currentModule, resource) : nullptr;
+		return handle ? decodeImage(LockResource(handle), SizeofResource(Client::currentModule, resource)) : DecodedImage{};
 	}
 
-		if (!ImagesClass::ImguiDX12Images[resourceId]) {
-			ID3D12Resource* my_texture = nullptr;
+	bool sendImageDX11(const DecodedImage& image, LoadedImage& loaded) {
+		ID3D11Device* device = SwapchainHook::d3d11Device.get();
+		if (!device) return false;
 
-			if (!SwapchainHook::d3d12Device5) return;
+		const CD3D11_TEXTURE2D_DESC description(DXGI_FORMAT_R8G8B8A8_UNORM, image.width, image.height, 1, 1,
+												D3D11_BIND_SHADER_RESOURCE, D3D11_USAGE_IMMUTABLE);
+		const D3D11_SUBRESOURCE_DATA content{image.pixels.get(), static_cast<UINT>(image.width) * 4, 0};
+		winrt::com_ptr<ID3D11Texture2D> texture;
+		if (FAILED(device->CreateTexture2D(&description, &content, texture.put())) ||
+			FAILED(device->CreateShaderResourceView(texture.get(), nullptr, loaded.view.put())))
+			return false;
 
-            if(!SwapchainHook::d3d12DescriptorHeapImGuiRender) return;
+		loaded.id = reinterpret_cast<ImTextureID>(loaded.view.get());
+		return true;
+	}
 
-			bool ret = false;
-            
-            D3D12_CPU_DESCRIPTOR_HANDLE cpu;
-            D3D12_GPU_DESCRIPTOR_HANDLE gpu;
-            
-            if (!SwapchainHook::AllocateImageDescriptor(resourceId, &cpu, &gpu)) return;
+	bool startImageUploads(ID3D12Device* device) {
+		if (imageUploads.fence) return true;
 
-			ret = LoadImageFromResource(resourceId, cpu, &my_texture, type);
-			if (!ret) return;
-            
-			ImagesClass::ImguiDX12Images[resourceId] = (ImTextureID)gpu.ptr;
-			ImagesClass::ImguiDX12Textures[resourceId] = my_texture;
+		D3D12_COMMAND_QUEUE_DESC description{};
+		description.Type = D3D12_COMMAND_LIST_TYPE_COPY;
+		imageUploads.queue = nullptr;
+		return SUCCEEDED(device->CreateCommandQueue(&description, IID_PPV_ARGS(imageUploads.queue.put()))) &&
+			   SUCCEEDED(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(imageUploads.fence.put())));
+	}
 
+	bool sendImageDX12(const DecodedImage& image, const int slot, LoadedImage& loaded) {
+		ID3D12Device* device = SwapchainHook::d3d12Device5.get();
+		D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle{};
+		D3D12_GPU_DESCRIPTOR_HANDLE gpuHandle{};
+		if (!device || !SwapchainHook::AllocateImageDescriptor(slot, &cpuHandle, &gpuHandle) || !startImageUploads(device))
+			return false;
+
+		D3D12_RESOURCE_DESC description{};
+		description.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+		description.Width = image.width;
+		description.Height = image.height;
+		description.DepthOrArraySize = 1;
+		description.MipLevels = 1;
+		description.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+		description.SampleDesc.Count = 1;
+
+		D3D12_PLACED_SUBRESOURCE_FOOTPRINT layout{};
+		D3D12_RESOURCE_DESC bufferDescription{};
+		device->GetCopyableFootprints(&description, 0, 1, 0, &layout, nullptr, nullptr, &bufferDescription.Width);
+		bufferDescription.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+		bufferDescription.Height = 1;
+		bufferDescription.DepthOrArraySize = 1;
+		bufferDescription.MipLevels = 1;
+		bufferDescription.SampleDesc.Count = 1;
+		bufferDescription.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+
+		// In the common state, a texture can be written by the copy and then read by the shaders without any barrier.
+		ImageUpload& upload = loaded.upload;
+		D3D12_HEAP_PROPERTIES onCard{}, shared{};
+		onCard.Type = D3D12_HEAP_TYPE_DEFAULT;
+		shared.Type = D3D12_HEAP_TYPE_UPLOAD;
+		if (FAILED(device->CreateCommittedResource(&onCard, D3D12_HEAP_FLAG_NONE, &description,
+												   D3D12_RESOURCE_STATE_COMMON, nullptr,
+												   IID_PPV_ARGS(loaded.texture.put()))) ||
+			FAILED(device->CreateCommittedResource(&shared, D3D12_HEAP_FLAG_NONE, &bufferDescription,
+												   D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
+												   IID_PPV_ARGS(upload.buffer.put()))) ||
+			FAILED(device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_COPY, IID_PPV_ARGS(upload.allocator.put()))) ||
+			FAILED(device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_COPY, upload.allocator.get(), nullptr,
+											 IID_PPV_ARGS(upload.commands.put()))))
+			return false;
+
+		void* mapped = nullptr;
+		constexpr D3D12_RANGE nothingToRead{0, 0};
+		if (FAILED(upload.buffer->Map(0, &nothingToRead, &mapped))) return false;
+		const size_t rowSize = static_cast<size_t>(image.width) * 4;
+		for (int row = 0; row < image.height; ++row)
+			std::memcpy(static_cast<std::byte*>(mapped) + static_cast<size_t>(row) * layout.Footprint.RowPitch,
+						image.pixels.get() + row * rowSize, rowSize);
+		upload.buffer->Unmap(0, nullptr);
+
+		D3D12_TEXTURE_COPY_LOCATION source{}, destination{};
+		source.pResource = upload.buffer.get();
+		source.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+		source.PlacedFootprint = layout;
+		destination.pResource = loaded.texture.get();
+		destination.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+		upload.commands->CopyTextureRegion(&destination, 0, 0, 0, &source, nullptr);
+		if (FAILED(upload.commands->Close())) return false;
+
+		ID3D12CommandList* lists[] = {upload.commands.get()};
+		imageUploads.queue->ExecuteCommandLists(1, lists);
+		upload.fenceValue = ++imageUploads.lastValue;
+		if (FAILED(imageUploads.queue->Signal(imageUploads.fence.get(), upload.fenceValue))) return false;
+
+		device->CreateShaderResourceView(loaded.texture.get(), nullptr, cpuHandle);
+		loaded.id = gpuHandle.ptr;
+		return true;
+	}
+
+	/// False while the graphics card is still copying the image, and for an image that cannot be used.
+	bool isImageReady(LoadedImage& image) {
+		if (image.upload.commands) {
+			if (imageUploads.fence->GetCompletedValue() < image.upload.fenceValue) return false;
+			image.upload = {};
 		}
-		else {
-			ImGui::GetBackgroundDrawList()->AddImage(ImagesClass::ImguiDX12Images[resourceId],
-														 ImVec2(imageRect.left, imageRect.top),
-														 ImVec2(imageRect.right, imageRect.bottom), ImVec2(0, 0),
-														 ImVec2(1, 1),
-														 col);
+		return image.id != 0;
+	}
+
+	/// Loads the image the first time it is needed. Opening the menu asks for dozens of them at once, so they are spread
+	/// over a few frames instead of freezing the game.
+	template <typename Decode>
+	LoadedImage* findImage(const int slot, Decode&& decode) {
+		using Clock = std::chrono::steady_clock;
+		constexpr auto limitPerFrame = std::chrono::milliseconds(3);
+
+		if (const auto known = loadedImages.find(slot); known != loadedImages.end())
+			return isImageReady(known->second) ? &known->second : nullptr;
+
+		static int frame = -1;
+		static Clock::duration spent{};
+		if (std::exchange(frame, ImGui::GetFrameCount()) != ImGui::GetFrameCount()) spent = {};
+		if (spent > limitPerFrame) return nullptr;
+
+		const auto start = Clock::now();
+		LoadedImage& loaded = loadedImages[slot];
+		const DecodedImage decoded = decode();
+		if (!decoded.pixels ||
+			!(SwapchainHook::isDX12 ? sendImageDX12(decoded, slot, loaded) : sendImageDX11(decoded, loaded))) {
+			Logger::warn("The image {} cannot be shown", slot);
+			loaded = {};
 		}
-}
+		spent += Clock::now() - start;
+		return isImageReady(loaded) ? &loaded : nullptr;
+	}
 
-void FlarialGUI::LoadAllImages() {
-	if(SwapchainHook::isDX12) {
-        // Check if consolidated descriptor heap is available
-        if(!SwapchainHook::d3d12DescriptorHeapImGuiRender) return;
+	template <typename Decode>
+	void drawImage(const int slot, D2D1_RECT_F rect, const bool followsScroll, const ImColor color, Decode&& decode) {
+		const auto* withoutIcons = Client::settings.getSettingByName<bool>("noicons");
+		if (withoutIcons && withoutIcons->value) return;
 
-		for(int i = 100; i <= MAX_IMAGE_ID; i++) {
-			if(i != IDR_PATAR_JPG) {
-				ID3D12Resource* my_texture = nullptr;
+		float offset = 0;
+		if (FlarialGUI::isInScrollView && followsScroll) offset += FlarialGUI::scrollpos;
+		if (FlarialGUI::shouldAdditionalY) offset += FlarialGUI::additionalY[FlarialGUI::additionalIndex];
+		rect.top += offset;
+		rect.bottom += offset;
+		if (FlarialGUI::isInScrollView && !FlarialGUI::isRectInRect(FlarialGUI::ScrollViewRect, rect)) return;
 
-                D3D12_CPU_DESCRIPTOR_HANDLE cpu;
-                D3D12_GPU_DESCRIPTOR_HANDLE gpu;
-                
-                if (!SwapchainHook::AllocateImageDescriptor(i, &cpu, &gpu)) continue;
-
-				if(LoadImageFromResource(i, cpu, &my_texture, "PNG")) {
-                    ImagesClass::ImguiDX12Images[i] = (ImTextureID)gpu.ptr;
-                    ImagesClass::ImguiDX12Textures[i] = my_texture;
-                }
-			} else {
-				ID3D12Resource* my_texture = nullptr;
-
-                D3D12_CPU_DESCRIPTOR_HANDLE cpu;
-                D3D12_GPU_DESCRIPTOR_HANDLE gpu;
-                
-                if (!SwapchainHook::AllocateImageDescriptor(i, &cpu, &gpu)) continue;
-
-				if(LoadImageFromResource(i, cpu, &my_texture, "JPG")) {
-                    ImagesClass::ImguiDX12Images[i] = (ImTextureID)gpu.ptr;
-                    ImagesClass::ImguiDX12Textures[i] = my_texture;
-                }
-			}
-		}
-
-	} else {
-		for(int i = 100; i <= MAX_IMAGE_ID; i++) {
-			if(i != IDR_PATAR_JPG)
-				LoadImageFromResource(i, &ImagesClass::ImguiDX11Images[i], "PNG");
-			else LoadImageFromResource(i, &ImagesClass::ImguiDX11Images[i], "JPG");
-		}
+		if (const LoadedImage* image = findImage(slot, std::forward<Decode>(decode)))
+			ImGui::GetBackgroundDrawList()->AddImage(image->id, ImVec2(rect.left, rect.top), ImVec2(rect.right, rect.bottom),
+													 ImVec2(0, 0), ImVec2(1, 1), color);
 	}
 }
 
+void FlarialGUI::image(const int resourceId, const D2D1_RECT_F rect, const LPCTSTR type, const bool shouldadd,
+	const ImColor col) {
+	drawImage(resourceId, rect, shouldadd, col, [&] { return decodeImageResource(resourceId, type); });
+}
 
-std::future<void> FlarialGUI::LoadImagesAsync() {
-	std::promise<void> promise;
-	auto future = promise.get_future();
-	std::thread loadThread([promise = std::move(promise)]() mutable {
-		FlarialGUI::LoadAllImages();
-		promise.set_value();
+void FlarialGUI::image(const std::string& imageName, const D2D1_RECT_F rect) {
+	static std::unordered_map<std::string, int> slots; // After those of our own images
+	const auto slot = slots.try_emplace(imageName, MAX_IMAGE_ID + 1 + static_cast<int>(slots.size())).first;
+	drawImage(slot->second, rect, true, IM_COL32_WHITE, [&] {
+		const auto bytes = Memory::readFile(std::filesystem::path(Utils::getClientPath()) / to_wide(imageName));
+		return decodeImage(bytes.data(), bytes.size());
 	});
-	loadThread.detach();
-	return future;
 }
 
-void FlarialGUI::CleanupImageResources() {
-	// Clean up static D3D12 upload resources
-	uploadCommandQueue = nullptr;
-	uploadCommandAllocator = nullptr;
-	uploadFence = nullptr;
-	uploadFenceValue = 0;
-	if (uploadEvent) {
-		CloseHandle(uploadEvent);
-		uploadEvent = nullptr;
+void FlarialGUI::ReleaseImages() {
+	// The graphics card must not lose an image it is still copying.
+	if (imageUploads.fence && imageUploads.fence->GetCompletedValue() < imageUploads.lastValue) {
+		if (const HANDLE copied = CreateEventW(nullptr, FALSE, FALSE, nullptr)) {
+			if (SUCCEEDED(imageUploads.fence->SetEventOnCompletion(imageUploads.lastValue, copied)))
+				WaitForSingleObject(copied, 1000);
+			CloseHandle(copied);
+		}
 	}
+	loadedImages.clear();
+	imageUploads = {};
 }

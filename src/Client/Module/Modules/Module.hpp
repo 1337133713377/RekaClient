@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <string_view>
 #include <vector>
 #include <unordered_map>
 #include <functional>
@@ -8,6 +9,7 @@
 #include <filesystem>
 #include <map>
 #include <array>
+#include <Utils/GameSupport.hpp>
 #include "../../../Config/Settings.hpp"
 #include "../IModule.hpp"
 
@@ -33,7 +35,6 @@ public:
 	int totalKeybinds = 0;
 	int totalWaypoints = 0;
 	int totalmaps = 0;
-	std::filesystem::path legacySettingsPath;
 
 	std::map<std::string, DWRITE_TEXT_ALIGNMENT> alignments;
 
@@ -42,6 +43,9 @@ public:
 	Module(const std::string& ename, const std::string& etooltip, const std::string& edescription, int eicon, const std::string& ekey, bool isScripting = false, const std::vector<std::string>& ealiases = {});
 
 	void postConstructInitialize();
+
+	/// The least that must be known of the running game version for this module to work.
+	SupportLevel requiredLevel = SupportLevel::Full;
 
 	bool active = false;
 	bool enabledState = false;
@@ -90,15 +94,31 @@ public:
 
 	/// Retrieves a module setting value by name. Commonly used to read config options.
 	template <typename T>
-	T& getOps(std::string setting) {
-		return this->settings.getSettingByName<T>(setting)->value;
+	T& getOps(const SettingName& setting) {
+		if (auto* found = this->settings.getSettingByName<T>(setting)) [[likely]] return found->value;
+
+		// A default is always better than a crash, but this is a mistake in the module: see setDef.
+		Logger::warn("{} uses a setting that it never declared: {}", name, setting.str());
+		return this->settings.getOrAddSettingByName<T>(setting.str(), T{})->value;
+	}
+
+	/// Gives a setting its default value again. The setting stays where it is: the menu may be holding a reference to it.
+	template <typename T>
+	T& resetSetting(const std::string& setting) {
+		T& value = getOps<T>(setting);
+		auto kept = settings.settings.extract(setting);
+		defaultConfig();
+		if (const auto* fresh = settings.getSettingByName<T>(setting)) value = fresh->value;
+		settings.settings.erase(setting);
+		settings.settings.insert(std::move(kept));
+		return value;
 	}
 
 	/// Gets a D2D color from this module's settings, respecting RGB mode and opacity.
-	D2D_COLOR_F getColor(const std::string &text);
+	D2D_COLOR_F getColor(std::string_view text);
 
 	/// Gets a D2D color from a specific module's settings by module name.
-	static D2D_COLOR_F getColor(const std::string& text, const std::string& mod);
+	static D2D_COLOR_F getColor(std::string_view text, const std::string& mod);
 
 	/// Initializes the scrollable settings panel layout for this module in the ClickGUI.
 	void initSettingsPage();
@@ -158,7 +178,6 @@ public:
 
 	virtual void postLoad(bool softLoad = false);
 
-	virtual void loadLegacySettings();
 	virtual void loadSettings(bool softLoad = false);
 
 	virtual void toggle();
@@ -174,7 +193,7 @@ public:
 
 	void setEnabled(bool enabled);
 	void setKeybind(const std::string& newKeybind);
-	std::string& getKeybind(int keybindCount, bool whoCaresIfItsZeroOrNotTf);
+	/// Keys chosen by the player, separated by dashes. Empty for an additional keybind that does not exist.
 	std::string& getKeybind(int keybindCount = 0);
 	virtual void defaultConfig(std::string type);
 	virtual void defaultConfig();

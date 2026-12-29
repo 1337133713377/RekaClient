@@ -2,7 +2,7 @@
 
 /**
  * @file ClientLib.hpp
- * @brief Lua bindings for Flarial client functions
+ * @brief Lua bindings for the functions of the client
  *
  * Provides scripts with access to client features like notifications,
  * screen info, and basic controls.
@@ -20,7 +20,7 @@
  *
  * ### Client Info
  * - `client.fps()` - Get current FPS
- * - `client.version()` - Get Flarial client version
+ * - `client.version()` - Get the version of the client
  * - `client.mcVersion()` - Get Minecraft version
  * - `client.isInGame()` - Check if player is in a world
  * - `client.isSingleplayer()` - Check if in singleplayer
@@ -56,8 +56,9 @@
 #include <Client/GUI/Engine/Engine.hpp>
 #include <Client/Command/CommandManager.hpp>
 #include <Client/Module/Manager.hpp>
+#include <Client/Module/Modules/ClickGUI/ClickGUI.hpp>
 #include <Client/Client.hpp>
-#include <Utils/Telemetry.hpp>
+#include <Utils/BuildInfo.hpp>
 
 class ClientLib : public ScriptLib {
 public:
@@ -83,12 +84,10 @@ public:
                     return SDK::clientInstance->getScreenName();
                 })
                 .addFunction("freeMouse", []() {
-                    if (!SDK::clientInstance) return;
-                    SDK::clientInstance->releaseMouse();
+                    ClickGUI::freeCursor();
                 })
                 .addFunction("grabMouse", []() {
-                    if (!SDK::clientInstance) return;
-                    SDK::clientInstance->grabMouse();
+                    ClickGUI::lockCursor();
                 })
 
                 // === Client Info ===
@@ -96,10 +95,10 @@ public:
                     return static_cast<int>(MC::fps);
                 })
                 .addFunction("version", []() -> std::string {
-                    return std::string(FLARIAL_VERSION);
+                    return BuildInfo::version;
                 })
                 .addFunction("mcVersion", []() -> std::string {
-                    return Telemetry::getClientVersion();
+                    return Client::version;
                 })
                 .addFunction("isInGame", []() -> bool {
                     if (!SDK::clientInstance) return false;
@@ -137,12 +136,8 @@ public:
                 })
 
                 // === Misc ===
-                .addFunction("exit", []() {
-                    std::exit(0);
-                })
-                .addFunction("crash", []() {
-                    std::exit(0);
-                })
+                .addFunction("exit", []() { Client::disable = true; })
+                .addFunction("crash", []() { Client::disable = true; })
             .endNamespace();
     }
 };

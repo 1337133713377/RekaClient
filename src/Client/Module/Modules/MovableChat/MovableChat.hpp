@@ -1,8 +1,6 @@
 #pragma once
 
 #include "../Module.hpp"
-#include "../../Utils/WinrtUtils.hpp"
-#include "../../Utils/PlatformUtils.hpp"
 
 
 class MovableChat : public Module {
@@ -26,8 +24,6 @@ public:
 	void defaultConfig() override;
 
 	void settingsRender(float settingsOffset) override;
-
-	void onPacket(PacketEvent& event);
 
 	void onRender(RenderEvent& event);
 

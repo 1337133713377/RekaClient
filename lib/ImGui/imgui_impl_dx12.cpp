@@ -168,10 +168,10 @@ static void ImGui_ImplDX12_SetupRenderState(ImDrawData* draw_data, ID3D12Graphic
     command_list->SetGraphicsRootSignature(bd->pRootSignature);
     command_list->SetGraphicsRoot32BitConstants(0, 16, &vertex_constant_buffer, 0);
 
-    // NEW: Set sampler descriptor heap and bind default linear sampler
+    // Setting heaps replaces all of the previous ones: the heap of the textures has to be given again with this one.
     if (bd->pd3dSamplerDescHeap) {
-        ID3D12DescriptorHeap* samplerHeaps[] = { bd->pd3dSamplerDescHeap };
-        command_list->SetDescriptorHeaps(1, samplerHeaps);
+        ID3D12DescriptorHeap* heaps[] = { bd->pd3dSrvDescHeap, bd->pd3dSamplerDescHeap };
+        command_list->SetDescriptorHeaps(2, heaps);
         command_list->SetGraphicsRootDescriptorTable(2, bd->linearSamplerHandle);  // Bind default linear at slot 2
     }
 

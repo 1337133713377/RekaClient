@@ -64,11 +64,11 @@ void Mousestrokes::onRender(RenderEvent& event)
 void Mousestrokes::normalRender(int index, std::string& value)
 {
 	if (!this->isEnabled()) return;
-	if (!SDK::hasInstanced) return;
-	if (SDK::clientInstance->getLocalPlayer() == nullptr) return;
+
+	LocalPlayer* player = SDK::localPlayer.load();
+	if (!player) return;
 
 	// Get rotation delta from player's ActorRotationComponent
-	LocalPlayer* player = SDK::clientInstance->getLocalPlayer();
 	ActorRotationComponent* rotComponent = player->getActorRotationComponent();
 	if (rotComponent) {
 		// rot.x = pitch, rot.y = yaw

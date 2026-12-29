@@ -1,6 +1,7 @@
-#pragma once
-
 #include "Manager.hpp"
+
+#include <Utils/GameSupport.hpp>
+
 #include "Hooks/Input/KeyHook.hpp"
 #include "Hooks/Input/MouseHook.hpp"
 #include "Hooks/Render/DirectX/DXGI/SwapchainHook.hpp"
@@ -8,6 +9,7 @@
 #include "Hooks/Render/DirectX/DXGI/ResizeHook.hpp"
 #include "Hooks/Render/DirectX/DXGI/CommandListHook.hpp"
 #include "Hooks/Render/SetupAndRenderHook.hpp"
+#include "Hooks/Render/SetupCameraHook.hpp"
 #include "Hooks/Game/ActorBaseTick.hpp"
 #include "Hooks/Visual/getGammaHook.hpp"
 #include "Hooks/Game/GameModeAttack.hpp"
@@ -36,13 +38,10 @@
 #include "Hooks/Render/HudCursorRenderer.hpp"
 #include "Hooks/Render/GeneralSettingsScreenControllerCtorHook.hpp"
 #include "Hooks/Render/TickingTextureStageRenderHook.hpp"
-//#include "Hooks/Game/RenderItemGroup.hpp"
-//#include "Hooks/Game/getCurrentSwingDuration.hpp"
 #include "Hooks/Game/ItemInHandRendererRenderItem.hpp"
 #include "Hooks/Visual/RenderOutlineSelectionHook.hpp"
 #include "Hooks/Game/displayClientMessage.hpp"
-#include "Hooks/Game/getTimeOfDayHook.hpp"
-#include "Hooks/game/ReadFileHook.hpp"
+#include "Hooks/Game/ReadFileHook.hpp"
 #include "Hooks/Game/ApplyTurnDeltaHook.hpp"
 #include "Hooks/Game/ChatScreenControllerHook.hpp"
 #include "Hooks/Game/HudScreenControllerHook.hpp"
@@ -54,87 +53,98 @@
 #include "Hooks/Render/RenderLevelHook.hpp"
 #include "Hooks/Visual/ActorShaderParams.hpp"
 #include "Hooks/Visual/TintColorHook.hpp"
-#include "Hooks/Visual/Level_addParticleEffect.hpp"
-#include "Hooks/Visual/Level_sendServerLegacyParticle.hpp"
 #include "Hooks/Game/ActorDropItem.hpp"
 #include "Hooks/Game/InventoryAddItem.hpp"
-#include "Hooks/Game/AnimationComponent_playAnimation.hpp"
-#include "Hooks/Game/SplashTextHook.hpp"
 #include "Hooks/Game/UnicodeWndProcHack.hpp"
-#include "Hooks/Input/ClipCursorHook.hpp"
-#include "Hooks/Input/CursorHandler.hpp"
 #include "Hooks/Input/TabOutFix.hpp"
 #include "Hooks/Render/UpdateCameraHook.hpp"
-#include "Utils/WinrtUtils.hpp"
 #include "Hooks/Render/BgfxFrameExtractorInsertHook.hpp"
 #include "Hooks/Game/ClientInstanceUpdate.hpp"
-#include "Hooks/Game/ParseThirdPartyServersHook.hpp"
 #include "Hooks/Render/BoneTransformHook.hpp"
 
 std::vector<std::shared_ptr<Hook>> HookManager::hooks;
 
-std::string dxVersion[5] = {"Couldn't initialize", "DX9", "DX10", "DX11", "DX12"};
+namespace {
+    /// Finds the functions of the graphics driver, for the most recent DirectX version available.
+    void findGraphicsFunctions() {
+        for (const auto renderType : {kiero::RenderType::D3D12, kiero::RenderType::D3D11, kiero::RenderType::D3D10}) {
+            kiero::init(renderType);
+            if (kiero::getRenderType() != kiero::RenderType::None) return;
+        }
+        Logger::error("No supported DirectX version was found: nothing can be drawn over the game");
+    }
+}
 
-void HookManager::initialize()
-{
-    uint64_t start = Utils::getCurrentMs();
+void HookManager::initialize() {
+    const uint64_t start = Utils::getCurrentMs();
     MH_Initialize();
+    findGraphicsFunctions();
 
-    kiero::init(kiero::RenderType::D3D12);
+    addRenderHooks();
+    addInputHooks();
+    if (GameSupport::level() == SupportLevel::Verified) addVerifiedHooks();
+    if (GameSupport::level() == SupportLevel::Full) addFullHooks();
 
-    if (kiero::getRenderType() == 0) kiero::init(kiero::RenderType::D3D11);
+    for (const auto& hook : hooks) hook->enableHook();
 
-    if (kiero::getRenderType() == 0)
-    {
-        kiero::init(kiero::RenderType::D3D10);
-        Logger::debug("[Kiero] Trying d3d10");
-    }
+    const float elapsed = (Utils::getCurrentMs() - start) / 1000.0f;
+    Logger::custom(fg(fmt::color::deep_sky_blue), "Hook", "Initialized {} hooks in {:.2f}s", hooks.size(), elapsed);
+}
 
-    if (VersionUtils::checkAboveOrEqual(21, 120))
-    {
-        addHook<CursorHandler>();
-        addHook<UnicodeWndProcHack>();
-    }
-
-    if (VersionUtils::checkEqual(21, 121))
-        addHook<TabOutFixHook>();
-    if (VersionUtils::checkAboveOrEqual(21, 130))
-    {
-        addHook<UpdateCameraHook>();
-    }
-
-  //  addHook<ParseThirdPartyServersHook>();
-    addHook<KeyHook>();
-    addHook<MouseHook>();
-
-    if(VersionUtils::checkAboveOrEqual(21, 130)) {
-        addHook<ClientInstanceUpdateHook>();
-    }
-
-    // Always add CommandListHook - we need it to capture the DX12 command queue
-    // even when killdx is enabled, because the DX11 fallback might not work on GDK
+void HookManager::addRenderHooks() {
+    // CommandListHook captures the DX12 command queue. It is needed even when killdx is enabled, because the fallback
+    // to DX11 might not work with the GDK version of the game.
     addHook<CommandListHook>();
-
     addHook<SwapchainHook>();
     addHook<ResizeHook>();
+}
 
-    if (VersionUtils::checkAboveOrEqual(21, 40))
-    {
-        addHook<TextureGroup_getTextureHook>();
+void HookManager::addInputHooks() {
+    // The versions before 1.21.12x have a window without Unicode, and a function that receives each key instead.
+    if (!GameSupport::has(SupportLevel::Full) || VersionUtils::checkAboveOrEqual(21, 120))
+        addHook<UnicodeWndProcHack>();
+
+    addHook<KeyHook>();
+    addHook<MouseHook>();
+}
+
+void HookManager::addVerifiedHooks() {
+    addHook<SetUpAndRenderHook>();
+    addHook<SetupCameraHook>();
+    addHook<TickingTextureStageRenderHook>();
+    addHook<getViewPerspectiveHook>();
+    addHook<getGammaHook>();
+    addHook<DimensionFogColorHook>();
+    addHook<OverworldFogColorHook>();
+    addHook<TimeChangerHook>();
+    addHook<ApplyTurnDeltaHook>();
+    addHook<ActorBaseTick>();
+}
+
+void HookManager::addFullHooks() {
+    if (VersionUtils::checkEqual(21, 121)) addHook<TabOutFixHook>();
+
+    if (VersionUtils::checkAboveOrEqual(21, 130)) {
+        addHook<UpdateCameraHook>();
+        addHook<ClientInstanceUpdateHook>();
+        addHook<HurtColorHook>();
+        addHook<BgfxFrameExtractorInsertHook>();
+        addHook<BoneTransformHook>();
+#ifdef __DEBUG__
+        addHook<BedrockLogHook>();
+#endif
     }
+
     addHook<getViewPerspectiveHook>();
     addHook<RaknetTickHook>();
     addHook<SetUpAndRenderHook>();
     addHook<GameModeAttackHook>();
-
     addHook<getFovHook>();
     addHook<displayClientMessageHook>();
     addHook<ActorBaseTick>();
     addHook<OnSuspendHook>();
     addHook<OnDeviceLostHook>();
     addHook<getGammaHook>();
-    if (!VersionUtils::checkAboveOrEqual(21, 120)) addHook<FontDrawTransformedHook>();
-    if (VersionUtils::checkAboveOrEqual(21, 130)) addHook<HurtColorHook>();
     addHook<ColorFormatHook>();
     addHook<DimensionFogColorHook>();
     addHook<OverworldFogColorHook>();
@@ -142,95 +152,49 @@ void HookManager::initialize()
     addHook<ItemRendererRenderGroupHook>();
     addHook<SendPacketHook>();
     addHook<ApplyTurnDeltaHook>();
-    //addHook<AnimationComponent_playAnimation>();
-    if (VersionUtils::checkBelow(21, 80)) {
-        addHook<getSensHook>(); // Sensitivity is now handled in ApplyTurnDeltaHook (for .80+)
-    }
     addHook<HudMobEffectsRendererHook>();
-    if (VersionUtils::checkAboveOrEqual(20, 60))
-    {
-        // due to texture group offset
-        addHook<HudCursorRendererHook>();
-        addHook<BaseActorRendererRenderTextHook>();
-
-        addHook<TickingTextureStageRenderHook>(); // due to mv
-    }
     addHook<UIControl_updateCachedPositionHook>();
-
-    if (VersionUtils::checkAboveOrEqual(21, 40))
-    {
-        addHook<ContainerScreenControllerHook>();
-    }
-
     addHook<_composeFullStackHook>();
-
-    // packchanger hooks
-    if (!VersionUtils::checkAboveOrEqual(21, 60))
-    {
-        addHook<isPreGameHook>();
-
-        addHook<RenderOrderExecuteHook>();
-        addHook<RenderChunkCoordinatorHandleVisibilityUpdatesHook>();
-        addHook<SettingsScreenOnExitHook>();
-        addHook<GeneralSettingsScreenControllerCtorHook>();
-    }
-
-        addHook<ItemInHandRendererRenderItem>();
-
+    addHook<ItemInHandRendererRenderItem>();
     addHook<RenderOutlineSelectionHook>();
-    addHook<getTimeOfDayHook>();
-
     addHook<BobHurtHook>();
     addHook<RenderLevelHook>();
     addHook<TintColorHook>();
     addHook<ActorShaderParamsHook>();
     addHook<ChatScreenControllerHook>();
     addHook<HudScreenControllerHook>();
-    //addHook<Level_addParticleEffect>();
-    //addHook<Level_sendServerLegacyParticle>();
     addHook<SoundEnginePlayHook>();
     addHook<getCurrentSwingDurationHook>();
     addHook<ActorDropItem>();
     addHook<InventoryAddItem>();
-    if (VersionUtils::checkAboveOrEqual(21, 40))
-    {
+
+    if (VersionUtils::checkBelow(21, 120)) addHook<FontDrawTransformedHook>();
+    if (VersionUtils::checkBelow(21, 80)) addHook<getSensHook>(); // Later versions: see ApplyTurnDeltaHook
+
+    if (VersionUtils::checkAboveOrEqual(20, 60)) {
+        addHook<HudCursorRendererHook>(); // Due to the offset of the texture group
+        addHook<BaseActorRendererRenderTextHook>();
+        addHook<TickingTextureStageRenderHook>();
+    }
+
+    if (VersionUtils::checkAboveOrEqual(21, 40)) {
+        addHook<TextureGroup_getTextureHook>();
+        addHook<ContainerScreenControllerHook>();
         addHook<UpdatePlayerHook>();
     }
 
-    if (VersionUtils::checkAboveOrEqual(21, 50))
-    {
-        addHook<ReadFileHook>();
+    if (VersionUtils::checkAboveOrEqual(21, 50)) addHook<ReadFileHook>();
+
+    // Hooks of the PackChanger module
+    if (VersionUtils::checkBelow(21, 60)) {
+        addHook<isPreGameHook>();
+        addHook<RenderOrderExecuteHook>();
+        addHook<RenderChunkCoordinatorHandleVisibilityUpdatesHook>();
+        addHook<SettingsScreenOnExitHook>();
+        addHook<GeneralSettingsScreenControllerCtorHook>();
     }
-
-    // Better Inventory hooks (1.21.130+)
-    if (VersionUtils::checkAboveOrEqual(21, 130))
-    {
-        // TODO: Re-enable when hook classes are restored in BetterInventory port refactor.
-        // addHook<FlyingItemRendererHook>();
-        // addHook<IconBlitMultiColorHook>();
-    }
-
-    if (VersionUtils::checkAboveOrEqual(21, 130)) {
-        addHook<BgfxFrameExtractorInsertHook>();
-        addHook<BoneTransformHook>();
-    }
-
-#ifdef __DEBUG__
-    if (VersionUtils::checkAboveOrEqual(21, 130)) addHook<BedrockLogHook>();
-#endif
-
-    // if (VersionUtils::checkEqual(21, 130)) addHook<SplashTextHook>();
-    for (const auto& hook : hooks)
-    {
-        hook->enableHook();
-    }
-
-    float elapsed = (Utils::getCurrentMs() - start) / 1000.0;
-    Logger::custom(fg(fmt::color::deep_sky_blue), "Hook", "Initialized {} hooks in {:.2f}s",
-                   hooks.size(), elapsed);
 }
 
-void HookManager::terminate()
-{
+void HookManager::terminate() {
     hooks.clear();
 }

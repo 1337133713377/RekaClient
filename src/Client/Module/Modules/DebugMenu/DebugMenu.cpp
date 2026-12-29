@@ -1,4 +1,5 @@
 #include <numbers>
+#include <Utils/BuildInfo.hpp>
 #include <cmath>
 #include <algorithm>
 #include <deque>
@@ -519,7 +520,7 @@ void JavaDebugMenu::onRender(RenderEvent &event) {
 
         bool spoof = this->getOps<bool>("imPoorButIWannaLookRich");
 
-        if (this->versionName.empty()) this->versionName = std::format("Flarial V2 [{}], Minecraft {}", COMMIT_HASH, WinrtUtils::getFormattedVersion());
+        if (this->versionName.empty()) this->versionName = std::format("Rekaclient {}, Minecraft {}", BuildInfo::version, WinrtUtils::getFormattedVersion());
         left.emplace_back(this->versionName);
 
         if (this->isOnBlock(1)) {
@@ -1029,7 +1030,7 @@ void JavaDebugMenu::onRender(RenderEvent &event) {
 
         // frametime graph end
 
-        if (ModuleManager::getModule("ClickGUI")->active || (!this->getOps<bool>("f5crosshair") && this->curPerspective != Perspective::FirstPerson)) return;
+        if (ClickGUI::menuOpen || (!this->getOps<bool>("f5crosshair") && this->curPerspective != Perspective::FirstPerson)) return;
 
         // debug menu crosshair start
 

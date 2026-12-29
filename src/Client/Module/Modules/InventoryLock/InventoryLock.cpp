@@ -48,19 +48,15 @@ void InventoryLock::onKey(KeyEvent& event)
     bool recentlyHovered = timeSinceHover < 50;
 
     ItemStack* item = nullptr;
-    auto player = SDK::clientInstance->getLocalPlayer();
 
-    if (SDK::currentScreen == "hud_screen")
+    if (SDK::getCurrentScreen() == "hud_screen")
     {
         // Handle hotbar drops
-        auto inventory = player->getSupplies()->getInventory();
-        auto selectedSlot = player->getSupplies()->getSelectedSlot();
-        if (inventory->getItem(selectedSlot)->getItem() != nullptr)
-        {
-            item = inventory->getItem(selectedSlot);
-        }
+        const auto player = SDK::clientInstance ? SDK::clientInstance->getLocalPlayer() : nullptr;
+        const auto supplies = player ? player->getSupplies() : nullptr;
+        if (const auto inventory = supplies ? supplies->getInventory() : nullptr) item = inventory->getItem(supplies->getSelectedSlot());
     }
-    else if (recentlyHovered)
+    else if (recentlyHovered && lastContainer)
     {
         auto srcContainerType = lastContainer->getContainerType(currentCollectionName);
 

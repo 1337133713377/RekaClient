@@ -35,8 +35,7 @@ void DVD::settingsRender(float settingsOffset) {
 }
 
 void DVD::onRender(RenderEvent &event) {
-    if (isEnabled() &&
-        ClientInstance::getTopScreenName() == "hud_screen") {
+    if (isEnabled() && SDK::getCurrentScreen() == "hud_screen") {
         float height = 83 * getOps<float>("scale");
         float width = 187 * getOps<float>("scale");
 

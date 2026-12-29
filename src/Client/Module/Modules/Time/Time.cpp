@@ -1,67 +1,25 @@
 #include "Time.hpp"
 #include "Client.hpp"
 
+/// hour: from 0 to 23
+static std::string formatTime(const int hour, const int minute, const bool military) {
+    if (military) return std::format("{}:{:02}", hour, minute);
+    return std::format("{}:{:02} {}", hour % 12 == 0 ? 12 : hour % 12, minute, hour < 12 ? "AM" : "PM");
+}
+
 std::string Time::getDisplayValue() {
-    std::string text;
+    if (getOps<bool>("igTime")) return formatMCTime(curTime, getOps<bool>("24"));
 
-    if (getOps<bool>("igTime")) {
-        text = formatMCTime(Time::curTime, getOps<bool>("24"));
-    }
-    else {
-        const auto now = std::time(nullptr);
-        const std::tm calendarTime = localtime_xp(now);
+    const std::tm now = localtime_xp(std::time(nullptr));
+    const std::string time = formatTime(now.tm_hour, now.tm_min, getOps<bool>("24"));
+    if (!getOps<bool>("showDate")) return time;
 
-        std::string meridiem;
-        std::string seperator;
+    const bool monthFirst = getOps<bool>("donaldTrumpMode");
+    const int month = now.tm_mon + 1;
+    const int year = now.tm_year + (getOps<bool>("4letterYear") ? 1900 : -100);
+    const std::string date = std::format("{}/{}/{}", monthFirst ? month : now.tm_mday, monthFirst ? now.tm_mday : month, year);
 
-        int hour = calendarTime.tm_hour;
-        int minute = calendarTime.tm_min;
-
-        if (hour - 12 < 0) {
-            meridiem = "AM";
-        }
-        else if (hour == 0) {
-            hour = 12;
-            meridiem = "AM";
-        }
-        else if (hour == 12) {
-            hour = 12;
-            meridiem = "PM";
-        }
-        else {
-            meridiem = "PM";
-            hour -= 12;
-        }
-        if (getOps<bool>("24") && meridiem == "PM") {
-            hour += 12;
-            meridiem = "";
-        }
-        else if (getOps<bool>("24") && meridiem == "AM") meridiem = "";
-
-        seperator = minute < 10 ? ":0" : ":";
-
-        if (hour == 24) hour = 0;
-
-        text = FlarialGUI::cached_to_string(hour) + seperator + FlarialGUI::cached_to_string(minute) + " " + meridiem;
-
-        if (getOps<bool>("showDate")) {
-            struct tm date;
-            localtime_s(&date, &now);
-            std::string dateStr;
-
-            int sub;
-            if (getOps<bool>("4letterYear")) sub = 1900;
-            else sub = -100;
-
-            if (getOps<bool>("donaldTrumpMode")) dateStr = std::format("{}/{}/{}", date.tm_mon + 1, date.tm_mday, date.tm_year + sub);
-            else dateStr = std::format("{}/{}/{}", date.tm_mday, date.tm_mon + 1, date.tm_year + sub);
-
-            if (getOps<bool>("timeBeforeDate")) text += "\n" + dateStr;
-            else text = dateStr + "\n" + text;
-        }
-    }
-
-    return text;
+    return getOps<bool>("timeBeforeDate") ? time + "\n" + date : date + "\n" + time;
 }
 
 void Time::customConfig() {
@@ -79,7 +37,7 @@ void Time::customSettings() {
     addToggle("24 Hour Format", "", "24");
     addToggle("In Game Time Mode", "", "igTime");
     addConditionalToggle(!getOps<bool>("igTime"), "Show Date", "", "showDate");
-    addConditionalToggle(!getOps<bool>("igTime"), "4 Letter Year", "2025 instead of 25", "4letterYear");
+    addConditionalToggle(!getOps<bool>("igTime"), "4 Letter Year", "2026 instead of 26", "4letterYear");
     addConditionalToggle(!getOps<bool>("igTime"), "Show Time Before Date", "", "timeBeforeDate");
     addConditionalToggle(!getOps<bool>("igTime") && getOps<bool>("showDate"), "mm/dd/yyyy mode", "", "donaldTrumpMode");
     extraPadding();
@@ -93,12 +51,8 @@ void Time::onTimeEvent(TimeEvent& event) {
     Time::curTime = event.getTime();
 }
 
-std::string Time::formatMCTime(float time, bool military) {
-    int hour = floor(time * 24) - 12;
-    while (hour <= 0) hour += 12;
-    int minute = floor(static_cast<int>(time * 1440) % 60);
-
-    if (military && time < 0.5f) hour += 12;
-
-    return std::format("{}:{:02} {}", hour, minute, military ? "" : time < 0.5f ? "PM" : "AM");
+std::string Time::formatMCTime(const float time, const bool military) {
+    // The day of the game starts at noon
+    const int minutes = static_cast<int>(time * 24 * 60) + 12 * 60;
+    return formatTime(minutes / 60 % 24, minutes % 60, military);
 }

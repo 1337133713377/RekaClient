@@ -25,7 +25,7 @@ TexturePtr* TextureGroup_getTextureHook::TextureGroup_getTextureCallback(Texture
 
     BedrockTextureData* bypassRefIncrement = *(BedrockTextureData**)&retTexture->clientTexture;
 
-    auto event = nes::make_holder<GetTextureEvent>(location, bypassRefIncrement);
+    auto event = makeEvent<GetTextureEvent>(location, bypassRefIncrement);
     eventMgr.trigger(event);
 
     return retTexture;

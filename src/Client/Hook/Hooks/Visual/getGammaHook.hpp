@@ -5,6 +5,7 @@
 #include "../../../../Utils/Logger/Logger.hpp"
 #include "../../../../SDK/Client/Core/Options.hpp"
 #include "../../../Client.hpp"
+#include "../../../../Utils/GameSupport.hpp"
 
 class getGammaHook : public Hook {
 private:

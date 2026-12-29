@@ -13,7 +13,7 @@ private:
     static std::string *readFile(void *This, std::string *retstr, Core::Path &path) {
         std::string *result = funcOriginal(This, retstr, path);
 
-        auto event = nes::make_holder<ReadFileEvent>(This, retstr, path, result);
+        auto event = makeEvent<ReadFileEvent>(This, retstr, path, result);
         eventMgr.trigger(event);
 
         return event->result;

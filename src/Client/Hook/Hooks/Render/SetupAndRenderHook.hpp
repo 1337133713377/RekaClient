@@ -8,7 +8,11 @@
 #include "../../../../SDK/Client/Render/Font.hpp"
 #include "../../../../SDK/Client/GUI/RectangleArea.hpp"
 #include "../../../../Utils/Utils.hpp"
+#include "../../../../Utils/GameSupport.hpp"
+#include "../../../../Utils/SehGuard.hpp"
 #include <format>
+#include <mutex>
+#include <optional>
 
 #include "../../../../Utils/Render/MaterialUtils.hpp"
 #include "../../Hooks/Render/DirectX/DXGI/SwapchainHook.hpp"
@@ -23,7 +27,7 @@ inline bool renderedText = false;
 class SetUpAndRenderHook : public Hook {
 private:
     static void drawTextCallback(MinecraftUIRenderContext *ctx, Font *font, RectangleArea *pos, std::string *text, MCCColor *color, float alpha, ui::TextAlignment textAlignment, TextMeasureData *textMeasureData, CaretMeasureData *caretMeasureData) {
-        auto event = nes::make_holder<DrawTextEvent>(text);
+        auto event = makeEvent<DrawTextEvent>(text);
         eventMgr.trigger(event);
 
         funcOriginalText(ctx, font, pos, text, color, alpha, textAlignment, textMeasureData, caretMeasureData);
@@ -45,7 +49,7 @@ private:
         Vec2<float> &uvPos,
         Vec2<float> &uvSize
     ) {
-        auto event = nes::make_holder<DrawImageEvent>(texturePtr, imagePos, imageDimension);
+        auto event = makeEvent<DrawImageEvent>(texturePtr, imagePos, imageDimension);
         eventMgr.trigger(event);
         auto newPos = event->getImagePos();
 
@@ -69,7 +73,7 @@ private:
         Vec2<float> &uvSize,
         bool unk
     ) {
-        auto event = nes::make_holder<DrawImageEvent>(texturePtr, imagePos, imageDimension);
+        auto event = makeEvent<DrawImageEvent>(texturePtr, imagePos, imageDimension);
         eventMgr.trigger(event);
         auto newPos = event->getImagePos();
 
@@ -94,7 +98,7 @@ private:
         Vec2<float> &uvSize,
         bool unk
     ) {
-        auto event = nes::make_holder<DrawImageEvent>(textureData, imagePos, imageDimension);
+        auto event = makeEvent<DrawImageEvent>(textureData, imagePos, imageDimension);
         eventMgr.trigger(event);
         auto newPos = event->getImagePos();
 
@@ -121,7 +125,7 @@ private:
         const auto *z = reinterpret_cast<float *>(reinterpret_cast<__int64>(nineSliceInfo) + 0x60); // funny cuh offset
         const auto *w = reinterpret_cast<float *>(reinterpret_cast<__int64>(nineSliceInfo) + 0x64);
         Vec4<float> position(*x, *y, *z, *w);
-        auto event = nes::make_holder<DrawNineSliceEvent>(texturePtr, position);
+        auto event = makeEvent<DrawNineSliceEvent>(texturePtr, position);
         eventMgr.trigger(event);
 
         Memory::CallFunc<void *, MinecraftUIRenderContext *, TexturePtr *, NinesliceInfo *>(oDrawNineSlice, _this, texturePtr, nineSliceInfo);
@@ -137,7 +141,7 @@ private:
         const float *z = reinterpret_cast<float *>(reinterpret_cast<__int64>(nineSliceInfo) + 0x60); // funny cuh offset
         const float *w = reinterpret_cast<float *>(reinterpret_cast<__int64>(nineSliceInfo) + 0x64);
         Vec4<float> position(*x, *y, *z, *w);
-        auto event = nes::make_holder<DrawNineSliceEvent>(textureData, position);
+        auto event = makeEvent<DrawNineSliceEvent>(textureData, position);
         eventMgr.trigger(event);
 
         Memory::CallFunc<void *, MinecraftUIRenderContext *, BedrockTextureData *, NinesliceInfo *>(oDrawNineSlice, _this, textureData, nineSliceInfo);
@@ -165,74 +169,95 @@ private:
         }
     }
 
+    /// What one screen of the game looks like just before it is drawn.
+    struct Frame {
+        ScreenView *screenView;
+        MinecraftUIRenderContext *context;
+        std::string screenName = "unknown_screen";
+        std::optional<FrameTransform> transform;
+    };
+
+    /// Refreshes the game objects used by the rest of the client. Runs under SehGuard: it must not hold any lock.
+    static void readFrame(void *data) {
+        auto &frame = *static_cast<Frame *>(data);
+
+        SDK::gameThreadId = GetCurrentThreadId();
+        SDK::screenView = frame.screenView;
+        SDK::clientInstance = frame.context->getClientInstance();
+        SDK::scn = frame.context->getScreenContext();
+        SDK::hasInstanced = SDK::clientInstance != nullptr;
+        if (SDK::clientInstance == nullptr) {
+            SDK::localPlayer = nullptr;
+            return;
+        }
+
+        LocalPlayer *player = SDK::clientInstance->getLocalPlayer();
+        SDK::localPlayer = player;
+        Client::getPlayerState().update(player);
+
+        // start_screen, play_screen, world_loading_progress_screen, pause_screen, hud_screen
+        if (frame.screenView->VisualTree && frame.screenView->VisualTree->root)
+            frame.screenName = frame.screenView->VisualTree->root->getLayerName();
+
+        if (!GameSupport::has(SupportLevel::Full)) return;
+
+        MaterialUtils::update();
+        if (funcOriginalText == nullptr || oDrawImage == nullptr) hookDrawTextAndDrawImage(frame.context);
+
+        // Use player's render position as the camera origin
+        // (LevelRender path was broken due to missing offsets for 21.110+)
+        Vec3<float> origin{0, 0, 0};
+        if (const auto renderPos = player ? player->getRenderPositionComponent() : nullptr) origin = renderPos->renderPos;
+
+        frame.transform = FrameTransform{SDK::clientInstance->getViewMatrix(), origin, SDK::clientInstance->getFov()};
+    }
+
     static void setUpAndRenderCallback(ScreenView *pScreenView, MinecraftUIRenderContext *muirc) {
         renderedText = false;
-        MaterialUtils::update();
 
-        // Fail-safe: let vanilla path run when render context/screenview is not ready yet.
-        if (!pScreenView || !muirc) {
+        if (Client::disable || !pScreenView || !muirc || !GameSupport::verifyLayouts(pScreenView, muirc)) {
             funcOriginal(pScreenView, muirc);
             return;
         }
 
-        SDK::screenView = pScreenView;
-        SDK::clientInstance = muirc->getClientInstance();
-        SDK::scn = muirc->getScreenContext();
-        SDK::hasInstanced = true;
-
-        if (!SDK::clientInstance) {
+        Frame frame{pScreenView, muirc};
+        if (!SehGuard::run(readFrame, &frame)) {
+            static int faults = 0;
+            if (++faults >= 3) GameSupport::dropToBasic("the interface could not be read, " + SehGuard::lastFault());
             funcOriginal(pScreenView, muirc);
             return;
         }
 
-        Client::getPlayerState().update(SDK::clientInstance);
-
-        if (funcOriginalText == nullptr || oDrawImage == nullptr) hookDrawTextAndDrawImage(muirc);
-
-        std::string layer = "unknown_screen";
-        if (pScreenView->VisualTree && pScreenView->VisualTree->root) {
-            layer = pScreenView->VisualTree->root->getLayerName();
+        if (SDK::clientInstance == nullptr) {
+            funcOriginal(pScreenView, muirc);
+            return;
         }
 
-        if (layer != "debug_screen" && layer != "toast_screen") {
-            // start_screen, play_screen, world_loading_progress_screen, pause_screen, hud_screen
-            auto event = nes::make_holder<SetTopScreenNameEvent>(layer);
-            eventMgr.trigger(event);
-            SDK::setCurrentScreen(event->getLayer()); // updates every 16 ms
+        if (frame.transform) {
+            std::lock_guard lock(SwapchainHook::frameTransformsMtx);
+            SwapchainHook::FrameTransforms.push(*frame.transform);
         }
 
-        Vec3<float> origin{0, 0, 0};
-
-        const auto player = SDK::clientInstance->getLocalPlayer();
-
-        if (player) {
-            // Use player's render position as the camera origin
-            // (LevelRender path was broken due to missing offsets for 21.110+)
-            if (const auto renderPos = player->getRenderPositionComponent()) {
-                // TODO: This thing is broken.
-                // auto renderPos = SDK::clientInstance->getLevelRender()->getOrigin();
-                origin = renderPos->renderPos;
-            }
+        // These two are drawn on top of the real screen.
+        if (frame.screenName == "debug_screen" || frame.screenName == "toast_screen") {
+            funcOriginal(pScreenView, muirc);
+            return;
         }
 
-        const FrameTransform transform = {SDK::clientInstance->getViewMatrix(), origin, SDK::clientInstance->getFov()};
-
-        SwapchainHook::frameTransformsMtx.lock();
-        SwapchainHook::FrameTransforms.push(transform);
-        SwapchainHook::frameTransformsMtx.unlock();
+        auto nameEvent = makeEvent<SetTopScreenNameEvent>(frame.screenName);
+        eventMgr.trigger(nameEvent);
+        SDK::setCurrentScreen(nameEvent->getLayer());
 
         // Fire PreSetupAndRenderEvent BEFORE the screen renders (for rendering under UI)
-        if (layer != "debug_screen" && layer != "toast_screen") {
-            auto preEvent = nes::make_holder<PreSetupAndRenderEvent>(muirc, layer);
+        if (eventMgr.hasListeners<PreSetupAndRenderEvent>()) {
+            auto preEvent = makeEvent<PreSetupAndRenderEvent>(muirc, frame.screenName);
             eventMgr.trigger(preEvent);
         }
 
         funcOriginal(pScreenView, muirc);
 
-        if (layer != "debug_screen" && layer != "toast_screen") {
-            auto event = nes::make_holder<SetupAndRenderEvent>(muirc);
-            eventMgr.trigger(event);
-        }
+        auto event = makeEvent<SetupAndRenderEvent>(muirc);
+        eventMgr.trigger(event);
     }
 
 public:

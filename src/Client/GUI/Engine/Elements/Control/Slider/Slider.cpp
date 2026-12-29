@@ -10,9 +10,9 @@ float FlarialGUI::Slider(int index, float x, float y, float& startingPoint, cons
 	D2D1_COLOR_F disabledColor = ClickGUI::getColor("primary3");
 	D2D1_COLOR_F circleColor = ClickGUI::getColor("primary2");
 
-	color.a *= clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value;
-	disabledColor.a *= clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value;
-	circleColor.a *= clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value;
+	color.a *= FlarialGUI::overriddenAlpha;
+	disabledColor.a *= FlarialGUI::overriddenAlpha;
+	circleColor.a *= FlarialGUI::overriddenAlpha;
 
 	if (ClickGUI::settingsOpacity != 1) {
 		color.a = ClickGUI::settingsOpacity;
@@ -203,7 +203,7 @@ float FlarialGUI::Slider(int index, float x, float y, float& startingPoint, cons
 	if (CursorInRect(farLeftX, y - (height * 3) / 2, totalWidth, height * 3) &&
 		MC::held &&
 		(SliderRects[index].isMovingElement || activeSliders == 0) &&
-		clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value > 0.95f) {
+		FlarialGUI::overriddenAlpha > 0.95f) {
 
 		SliderRects[index].movedX = MC::mousePos.x;
 		SliderRects[index].hasBeenMoved = true;
@@ -217,7 +217,7 @@ float FlarialGUI::Slider(int index, float x, float y, float& startingPoint, cons
 	}
 
 	if (Utils::CursorInEllipse(circleX, circleY, Constraints::SpacingConstraint(circleRadius, 1.5f), Constraints::SpacingConstraint(circleRadius, 1.5f)) && MC::held &&
-		(activeSliders == 0 || SliderRects[index].isMovingElement) && clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value > 0.95f) {
+		(activeSliders == 0 || SliderRects[index].isMovingElement) && FlarialGUI::overriddenAlpha > 0.95f) {
 
 		if (MC::mousePos.x > farLeftX && MC::mousePos.x < farRightX) {
 
@@ -234,7 +234,7 @@ float FlarialGUI::Slider(int index, float x, float y, float& startingPoint, cons
 		percentage = ((SliderRects[index].movedX - rectangleLeft) / rectangleWidth) * (maxValue - minValue) + minValue;
 		SliderRects[index].percentageX = percentage;
 	}
-	else if (MC::held && SliderRects[index].isMovingElement && clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value > 0.95f) {
+	else if (MC::held && SliderRects[index].isMovingElement && FlarialGUI::overriddenAlpha > 0.95f) {
 
 		if (MC::mousePos.x > farLeftX && MC::mousePos.x < farRightX) {
 
@@ -277,9 +277,9 @@ void FlarialGUI::RangeSlider(int index, float x, float y, float& minValueRef, fl
 	D2D1_COLOR_F disabledColor = ClickGUI::getColor("primary3");
 	D2D1_COLOR_F circleColor = ClickGUI::getColor("primary2");
 
-	color.a *= clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value;
-	disabledColor.a *= clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value;
-	circleColor.a *= clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value;
+	color.a *= FlarialGUI::overriddenAlpha;
+	disabledColor.a *= FlarialGUI::overriddenAlpha;
+	circleColor.a *= FlarialGUI::overriddenAlpha;
 
 	if (ClickGUI::settingsOpacity != 1) {
 		color.a = ClickGUI::settingsOpacity;
@@ -496,7 +496,7 @@ void FlarialGUI::RangeSlider(int index, float x, float y, float& minValueRef, fl
 	// Handle left handle dragging
 	if (Utils::CursorInEllipse(leftCircleX, sliderCircleY, Constraints::SpacingConstraint(circleRadius, 1.5f), Constraints::SpacingConstraint(circleRadius, 1.5f)) && MC::held &&
 		(activeSliders == 0 || RangeSliderRects[index].isMovingLeftHandle) && !RangeSliderRects[index].isMovingRightHandle &&
-		clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value > 0.95f) {
+		FlarialGUI::overriddenAlpha > 0.95f) {
 
 		float clampedX = std::clamp(MC::mousePos.x, farLeftX, rightCircleX - circleRadius * 2);
 		RangeSliderRects[index].leftMovedX = clampedX;
@@ -508,7 +508,7 @@ void FlarialGUI::RangeSlider(int index, float x, float y, float& minValueRef, fl
 		RangeSliderRects[index].leftPercentageX = leftPercentage;
 	}
 	else if (MC::held && RangeSliderRects[index].isMovingLeftHandle && !RangeSliderRects[index].isMovingRightHandle &&
-		clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value > 0.95f) {
+		FlarialGUI::overriddenAlpha > 0.95f) {
 
 		float clampedX = std::clamp(MC::mousePos.x, farLeftX, rightCircleX - circleRadius * 2);
 		RangeSliderRects[index].leftMovedX = clampedX;
@@ -521,7 +521,7 @@ void FlarialGUI::RangeSlider(int index, float x, float y, float& minValueRef, fl
 	// Handle right handle dragging
 	if (Utils::CursorInEllipse(rightCircleX, sliderCircleY, Constraints::SpacingConstraint(circleRadius, 1.5f), Constraints::SpacingConstraint(circleRadius, 1.5f)) && MC::held &&
 		(activeSliders == 0 || RangeSliderRects[index].isMovingRightHandle) && !RangeSliderRects[index].isMovingLeftHandle &&
-		clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value > 0.95f) {
+		FlarialGUI::overriddenAlpha > 0.95f) {
 
 		float clampedX = std::clamp(MC::mousePos.x, leftCircleX + circleRadius * 2, farRightX);
 		RangeSliderRects[index].rightMovedX = clampedX;
@@ -533,7 +533,7 @@ void FlarialGUI::RangeSlider(int index, float x, float y, float& minValueRef, fl
 		RangeSliderRects[index].rightPercentageX = rightPercentage;
 	}
 	else if (MC::held && RangeSliderRects[index].isMovingRightHandle && !RangeSliderRects[index].isMovingLeftHandle &&
-		clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value > 0.95f) {
+		FlarialGUI::overriddenAlpha > 0.95f) {
 
 		float clampedX = std::clamp(MC::mousePos.x, leftCircleX + circleRadius * 2, farRightX);
 		RangeSliderRects[index].rightMovedX = clampedX;

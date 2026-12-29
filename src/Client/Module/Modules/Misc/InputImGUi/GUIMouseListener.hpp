@@ -1,42 +1,23 @@
 #pragma once
 
-#include <format>
-#include <windows.h>
-#include <unknwn.h>
-#include "../../../../Client.hpp"
+#include <imgui/imgui.h>
 
+#include <Client/Client.hpp>
+#include <Events/Input/MouseEvent.hpp>
+#include <Hook/Hooks/Render/DirectX/DXGI/SwapchainHook.hpp>
+
+/// Gives the buttons of the mouse to ImGui, for the scripts that open windows of their own.
 class ImGUIMouseListener : public Listener {
 public:
-    void onMouse(MouseEvent &event) {
-        // Multiple safety checks to prevent crashes during initialization/teardown
-        if (!SwapchainHook::init.load()) return;
-        if (!SwapchainHook::initImgui.load()) return;
-        if (SwapchainHook::imguiCleanupInProgress.load()) return;
+    ImGUIMouseListener() { Listen(this, MouseEvent, &ImGUIMouseListener::onMouse) }
+    ~ImGUIMouseListener() { Deafen(this, MouseEvent, &ImGUIMouseListener::onMouse) }
 
-        ImGuiContext* ctx = ImGui::GetCurrentContext();
-        if (!ctx) return;
+    void onMouse(MouseEvent& event) {
+        // The game counts left, right and middle from 1, ImGui from 0
+        const int button = static_cast<int>(event.getButton()) - 1;
+        if (Client::disable || button < 0 || button > 2) return;
 
-        // Ensure IO is properly initialized before accessing
-        ImGuiIO& io = ImGui::GetIO();
-        if (!io.BackendPlatformUserData || !io.BackendRendererUserData) return;
-
-        // Check if ImGui is currently accepting events (safe to access input queue)
-        if (!io.AppAcceptingEvents) return;
-
-        const int button = event.getButton();
-        // ImGui expects button indices 0, 1, 2 (left, right, middle)
-        // Our event uses 1, 2, 3, so we subtract 1
-        if (button >= 1 && button <= 3) {
-            std::lock_guard<std::mutex> lock(SwapchainHook::imguiInputMutex);
-            io.AddMouseButtonEvent(button - 1, event.getAction() == 1);
-        }
-    };
-
-    ImGUIMouseListener() {
-        Listen(this, MouseEvent, &ImGUIMouseListener::onMouse);
-    }
-
-    ~ImGUIMouseListener() {
-        Deafen(this, MouseEvent, &ImGUIMouseListener::onMouse);
+        const bool pressed = event.getAction() == MouseAction::Press;
+        SwapchainHook::feedImGui([&](ImGuiIO& io) { io.AddMouseButtonEvent(button, pressed); });
     }
 };

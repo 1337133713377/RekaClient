@@ -54,6 +54,8 @@ namespace FlarialGUI {
 	ImColor D2DColorToImColor(D2D1_COLOR_F color);
 
 	// ImGui alpha override utilities
+	/// Opacity of the controls being drawn, from 0 to 1. It changes while a conditional setting appears or disappears.
+	inline float overriddenAlpha = 1.f;
 	void OverrideAlphaValues(float percent);
 	void ResetOverrideAlphaValues();
 
@@ -73,8 +75,6 @@ namespace FlarialGUI {
 
 	bool Button(float x, float y, D2D_COLOR_F color, D2D_COLOR_F textColor, const wchar_t* text,
 		float width = 100.0f, float height = 160.0f);
-
-	void FlarialText(float x, float y, const wchar_t* text, float width, float height, DWRITE_TEXT_ALIGNMENT alignment);
 
 	/// Creates a clipped scrollable region; pair with UnsetScrollView() to end.
 	void SetScrollView(float x, float y, float width, float height);
@@ -119,7 +119,6 @@ namespace FlarialGUI {
 	std::string TextBoxVisual(int index, std::string& text, int limit, float x, float y, const std::string& real = "", std::string moduleName = "", std::string settingName = "");
 
 	// Color picker
-	void ColorWheel(float x, float y, float radius);
 	HSV RGBtoHSV(D2D1_COLOR_F rgb);
 	void resetColorPicker(size_t index);
 	void ColorPicker(const int index, float x, float y, std::string& hex, bool& rgb, std::string moduleName = "", std::string settingName = "");
@@ -151,27 +150,22 @@ namespace FlarialGUI {
 	void displayToolTips();
 
 	// Image and rendering utilities
+	/// Draws an image file of the client folder.
 	void image(const std::string& imageName, D2D1_RECT_F rect);
+	/// Draws one of the images that come with the client.
 	void image(int resourceId, D2D1_RECT_F rect, LPCTSTR type = "PNG", bool shouldadd = true, ImColor col = IM_COL32_WHITE);
-	void RoundedRectWithImageAndText(int index, float x, float y, const float width, const float height,
-		const D2D1_COLOR_F color, const std::string& imagePath,
-		const float imageWidth, const float imageHeight);
-	void RoundedRectWithImageAndText(int index, float x, float y, const float width, const float height,
-		const D2D1_COLOR_F color, int iconId, const float imageWidth,
-		const float imageHeight);
 
-	// Image loading and caching
-	/// Synchronously loads all images from resources into cache.
-	void LoadAllImages();
-	/// Asynchronously loads images from resources; returns a future for completion tracking.
-	std::future<void> LoadImagesAsync();
-	void CleanupImageResources();
-	/// Preloads all common UI image assets into cache for faster rendering.
-	void LoadAllImageToCache();
-	void ExtractImageResource(int resourceId, std::string fileName, LPCTSTR type);
-	void LoadFont(int resourceId);
-	void queueFontMemoryLoad(std::wstring filepath, FontKey fontK, int ResourceID = 0);
-	bool LoadFontFromFontFamily(FontKey fontK);
+	/// Copies a file of the client into the assets folder.
+	void ExtractResource(int id, const std::string& fileName, LPCTSTR type);
+	/// Forgets the images already on the graphics card. They are loaded again when they are needed.
+	void ReleaseImages();
+
+	// Fonts
+	/// Loads the fonts that the texts asked for since the last call. Returns true when ImGui has to send its fonts to the
+	/// graphics card again. To be called between two frames.
+	bool LoadRequestedFonts();
+	/// Must be called while ImGui still exists.
+	void ForgetFonts();
 
 	// Dropdown
 	std::string Dropdown(int index, float x, float y, const std::vector<std::string>& options, std::string& value, const std::string& label, std::string moduleName = "", std::string settingName = "");

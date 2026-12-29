@@ -1,6 +1,9 @@
-﻿#pragma once
+#pragma once
 
+#include <exception>
 #include <string>
+#include <string_view>
+
 #include <fmt/format.h>
 #include <fmt/args.h>
 #include <fmt/base.h>
@@ -10,130 +13,76 @@
 #include <fmt/core.h>
 #include <fmt/os.h>
 #include <fmt/ranges.h>
-#include <windows.h>  // For HRESULT
 
-#define LOG_DEBUG(fmt, ...) Logger::debug(fmt, __FILE__, __LINE__, ##__VA_ARGS__)
-#define LOG_ERROR(fmt, ...) Logger::error(fmt, __FILE__, __LINE__, ##__VA_ARGS__)
-#define LOG_FATAL(fmt, ...) Logger::fatal(fmt, __FILE__, __LINE__, ##__VA_ARGS__)
-#define LOG_HRESULT_ERROR(msg, hr) Logger::error("{}: {}", msg, Logger::getHRESULTError(hr))
+#include <windows.h>
 
+/// An error with the place in the code where it happened.
+#define LOG_ERROR(message, ...) Logger::errorAt(__FILE__, __LINE__, message, ##__VA_ARGS__)
 
+/// Writes in logs\latest.log, and also on a console in the Debug version. Can be used from any thread.
 namespace Logger {
-    void writeToFile(const std::string& string);
+    /// Starts a new file. The one of the previous start becomes previous.log.
     void initialize();
     void shutdown();
-    void printColors();
-    
-    // Helper function to format HRESULT errors
-    inline std::string getHRESULTError(HRESULT hr) {
-        LPSTR messageBuffer = nullptr;
-        size_t size = FormatMessageA(
-            FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
-            NULL, hr, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), 
-            (LPSTR)&messageBuffer, 0, NULL);
-        
-        std::string message = (size > 0 && messageBuffer) ? messageBuffer : "Unknown error";
-        if (messageBuffer) LocalFree(messageBuffer);
-        
-        // Remove trailing newlines
-        while (!message.empty() && (message.back() == '\n' || message.back() == '\r')) {
-            message.pop_back();
-        }
-        
-        return fmt::format("0x{:08X} - {}", static_cast<unsigned long>(hr), message);
-    }
 
-    void print(const fmt::text_style& ts, const std::string& level, const std::string& fmt, auto&& ... args) {
+    /// Writes one line.
+    void write(const fmt::text_style& style, std::string_view level, std::string_view message) noexcept;
+
+    /// The text of an error of Windows or DirectX.
+    std::string getHRESULTError(HRESULT result);
+
+    template <typename... Args>
+    void custom(const fmt::text_style& style, const std::string_view level, const std::string_view format,
+                Args&&... args) {
         try {
-            auto message = fmt::format(fmt::runtime(fmt), args...);
-
-            auto fullMessage = fmt::format("{}{}{} {}",
-                fmt::format(fmt::fg(fmt::color::gray), "["),
-                fmt::format(ts, "{}", level),
-                fmt::format(fmt::fg(fmt::color::gray), "]"),
-                fmt::format(ts, "{}", message)
-            );
-
-            fmt::print("{}\n", fullMessage);
-            fflush(stdout);
-
-            writeToFile("[" + level + "] " + message);
-        }
-        catch (const std::exception& e) {
-            fmt::print("Logging error: {}\n", e.what());
+            write(style, level, fmt::format(fmt::runtime(format), args...));
+        } catch (const std::exception& error) {
+            write(style, level, fmt::format(FMT_STRING("{} ({})"), format, error.what()));
         }
     }
 
-    void print(const std::string& fmt, auto&& ... args) {
-        try {
-            auto message = fmt::format(fmt::runtime(fmt), args...);
-            fmt::print("{}", message);
-            fflush(stdout);
-
-            writeToFile(message);
-        }
-        catch (const std::exception& e) {
-            fmt::print("Logging error: {}\n", e.what());
-        }
+    /// For the developer only: the Release version ignores it.
+    template <typename... Args>
+    void debug([[maybe_unused]] const std::string_view format, [[maybe_unused]] Args&&... args) {
+#if defined(__DEBUG__)
+        custom(fg(fmt::color::orchid), "DEBUG", format, args...);
+#endif
     }
 
-    void println(const std::string& fmt, auto&& ... args) {
-        try {
-            auto message = fmt::format(fmt::runtime(fmt), args...);
-            fmt::print("{}\n", message);
-            fflush(stdout);
-
-            writeToFile(message);
-        }
-        catch (const std::exception& e) {
-            fmt::print("Logging error: {}\n", e.what());
-        }
+    template <typename... Args>
+    void info(const std::string_view format, Args&&... args) {
+        custom(fg(fmt::color::light_steel_blue), "INFO", format, args...);
     }
 
-    void success(const std::string& fmt, auto&& ... args) {
-        Logger::print(fg(fmt::color::forest_green), "SUCCESS", fmt, args...);
+    template <typename... Args>
+    void success(const std::string_view format, Args&&... args) {
+        custom(fg(fmt::color::forest_green), "SUCCESS", format, args...);
     }
 
-    void debug(const std::string& fmt, auto&& ... args) {
-        Logger::print(fg(fmt::color::orchid), "DEBUG", fmt, args...);
+    template <typename... Args>
+    void warn(const std::string_view format, Args&&... args) {
+        custom(fg(fmt::color::orange), "WARN", format, args...);
     }
 
-    void info(const std::string& fmt, auto&& ... args) {
-        Logger::print(fg(fmt::color::light_steel_blue), "INFO", fmt, args...);
+    template <typename... Args>
+    void error(const std::string_view format, Args&&... args) {
+        custom(fg(fmt::color::crimson), "ERROR", format, args...);
     }
 
-    void warn(const std::string& fmt, auto&& ... args) {
-        Logger::print(fg(fmt::color::orange), "WARN", fmt, args...);
+    template <typename... Args>
+    void errorAt(const std::string_view file, const int line, const std::string_view format, Args&&... args) {
+        const auto name = file.substr(file.find_last_of("\\/") + 1);
+        custom(fg(fmt::color::crimson), fmt::format("ERROR {}:{}", name, line), format, args...);
     }
 
-    // Simple error without file/line info
-    template<typename... Args>
-    void error(const std::string& fmt, Args&&... args) {
-        Logger::print(fg(fmt::color::crimson), "ERROR", fmt, std::forward<Args>(args)...);
-    }
-    
-    // Error with file/line info (no default parameters to avoid ambiguity)
-    template<typename... Args>
-    void error(const std::string& fmt, const std::string& file, int line, Args&&... args) {
-        std::string n = fmt; 
-        n.insert(0, "[at {}:{}] ");
-        Logger::print(fg(fmt::color::crimson), "ERROR", n, file, line, std::forward<Args>(args)...);
+    template <typename... Args>
+    void fatal(const std::string_view format, Args&&... args) {
+        custom(fg(fmt::color::rebecca_purple), "FATAL", format, args...);
     }
 
-    void fatal(const std::string& fmt, std::string f = __FILE__, int l = __LINE__, auto&& ... args) {
-        std::string n = fmt; n.insert(0, "[at {}:{}] ");
-        Logger::print(fg(fmt::color::rebecca_purple), "FATAL", n, f, l, args...);
+    template <typename... Args>
+    void script(const bool isError, const std::string_view format, Args&&... args) {
+        if (isError) custom(fg(fmt::color::crimson), "SCRIPT ERROR", format, args...);
+        else custom(fg(fmt::color::aqua), "SCRIPT", format, args...);
     }
-
-    void custom(const fmt::text_style& ts, const std::string& level, const std::string& fmt, auto&& ... args) {
-        Logger::print(ts, level, fmt, args...);
-    }
-
-    void script(const bool error, const std::string& fmt, auto&& ... args) {
-        if (!error) {
-            Logger::print(fg(fmt::color::aqua), "SCRIPT", fmt, args...);
-        } else {
-            Logger::print(fg(fmt::color::crimson), "SCRIPT ERROR", fmt, args...);
-        }
-    }
-};
+}

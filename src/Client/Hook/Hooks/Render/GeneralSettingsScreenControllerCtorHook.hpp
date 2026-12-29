@@ -6,7 +6,7 @@
 class GeneralSettingsScreenControllerCtorHook : public Hook {
 private:
     static void* GeneralSettingsScreenController__GeneralSettingsScreenController(void* _this, void* model, bool isGlobalSettings, bool reloadTexturePacksOnExit) {
-        auto event = nes::make_holder<GeneralSettingsScreenControllerOnCreateEvent>(isGlobalSettings, reloadTexturePacksOnExit);
+        auto event = makeEvent<GeneralSettingsScreenControllerOnCreateEvent>(isGlobalSettings, reloadTexturePacksOnExit);
         eventMgr.trigger(event);
         return funcOriginal(_this, model, event->getIsGlobalSettings(), event->getReloadTexturePacksOnExit());
     }

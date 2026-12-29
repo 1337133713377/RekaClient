@@ -1,6 +1,5 @@
 #include "HiveStat.hpp"
 
-#include <thread>
 #include <vector>
 #include <algorithm>
 #include <optional>
@@ -10,6 +9,7 @@
 #include "Client.hpp"
 #include "Events/Render/RenderEvent.hpp"
 #include "Modules/ClickGUI/ClickGUI.hpp"
+#include <Utils/BackgroundTasks.hpp>
 
 namespace
 {
@@ -136,27 +136,31 @@ void HiveStat::onEnable()
 
 void HiveStat::onDisable()
 {
-    stopThread = true;
-    for (auto& thread : playerThreads | std::views::values)
+    Deafen(this, RenderEvent, &HiveStat::onRender)
+    Deafen(this, PacketEvent, &HiveStat::onPacketReceive)
+    Deafen(this, KeyEvent, &HiveStat::onKey)
+    clearResults();
+    Module::onDisable();
+}
+
+void HiveStat::clearResults()
+{
     {
-        if (thread.joinable())
-        {
-            thread.join();
-        }
+        std::unique_lock lock(statsMutex);
+        playerStats.clear();
+        requestedPlayers.clear();
+        ++statsGeneration;
     }
-    playerThreads.clear();
-    playerStatsList.clear();
-    queueList.clear();
     {
         std::unique_lock lock(playerTeamMutex);
         playerTeamCache.clear();
     }
     {
-        std::unique_lock l(loggedMissingTeamMutex);
+        std::unique_lock lock(loggedMissingTeamMutex);
         loggedMissingTeamPlayers.clear();
     }
     {
-        std::lock_guard<std::mutex> lock(leaderboardMutex);
+        std::lock_guard lock(leaderboardMutex);
         leaderboardEntries.clear();
         leaderboardCode = 0;
         leaderboardGameId.clear();
@@ -164,10 +168,6 @@ void HiveStat::onDisable()
         leaderboardLastFetch = std::chrono::steady_clock::time_point::min();
         leaderboardFetchInProgress = false;
     }
-    Deafen(this, RenderEvent, &HiveStat::onRender)
-    Deafen(this, PacketEvent, &HiveStat::onPacketReceive)
-    Deafen(this, KeyEvent, &HiveStat::onKey)
-    Module::onDisable();
 }
 
 void HiveStat::defaultConfig()
@@ -435,15 +435,26 @@ void HiveStat::settingsRender(float settingsOffset)
     resetPadding();
 }
 
-void HiveStat::fetchPlayerStats(const std::string& playerName)
+std::shared_ptr<const Hive::PlayerStats> HiveStat::findStats(const std::string& playerName)
 {
-    const std::string cg = resolveSupportedHiveStatsGame(HiveModeCatcherListener::currentGame,
-                                                         getOps<bool>("showInHubs"));
-    if (cg.empty()) return;
+    std::shared_lock lock(statsMutex);
+    const auto it = playerStats.find(playerName);
+    return it != playerStats.end() ? it->second : nullptr;
+}
 
-    Hive::PlayerStats stats = Hive::GetStats(cg, playerName);
-    std::unique_lock<std::shared_mutex> lock(queueMutex);
-    playerStatsList.emplace_back(playerName, stats);
+void HiveStat::requestPlayerStats(const std::string& gameId, const std::string& playerName)
+{
+    std::unique_lock lock(statsMutex);
+    if (!requestedPlayers.insert(playerName).second) return;
+
+    // The module outlives the job: the client waits for the background tasks before it destroys the modules
+    BackgroundTasks::run([this, gameId, playerName, generation = statsGeneration]
+    {
+        auto stats = std::make_shared<const Hive::PlayerStats>(Hive::GetStats(gameId, playerName));
+
+        std::unique_lock lock(statsMutex);
+        if (generation == statsGeneration) playerStats.insert_or_assign(playerName, std::move(stats));
+    });
 }
 
 void HiveStat::fetchLeaderboard(const std::string& gameId, bool monthly)
@@ -616,10 +627,7 @@ void HiveStat::onRender(RenderEvent& event)
 
         if (shouldFetch)
         {
-            std::thread([this, cg, monthlyLeaderboard]()
-            {
-                fetchLeaderboard(cg, monthlyLeaderboard);
-            }).detach();
+            BackgroundTasks::run([this, cg, monthlyLeaderboard] { fetchLeaderboard(cg, monthlyLeaderboard); });
         }
     }
 
@@ -694,12 +702,7 @@ void HiveStat::onRender(RenderEvent& event)
             std::string name = String::removeNonAlphanumeric(
                 String::removeColorCodes(pair.second.name));
 
-            auto it = std::ranges::find_if(playerStatsList,
-                                           [&name](
-                                           const std::pair<std::string, Hive::PlayerStats>& element)
-                                           {
-                                               return element.first == name;
-                                           });
+            const std::shared_ptr<const Hive::PlayerStats> stats = findStats(name);
 
             ImGui::TableNextRow();
             ImGui::TableSetColumnIndex(0);
@@ -773,14 +776,14 @@ void HiveStat::onRender(RenderEvent& event)
                 int columnIndex = 1;
 
                 ImGui::TableSetColumnIndex(columnIndex);
-                if (it != playerStatsList.end())
+                if (stats)
                 {
-                    if (it->second.getCode() == 0 || it->second.getCode() == 2)
+                    if (stats->getCode() == 0 || stats->getCode() == 2)
                     {
                         if (getOps<bool>("showFKDR") == true && cg == "bed")
                         {
                             std::ostringstream oss;
-                            float fkdr = it->second.getFKDR();
+                            float fkdr = stats->getFKDR();
                             oss << std::fixed << std::setprecision(2) << fkdr;
 
                             if (fkdr >= getOps<float>("threshold-FKDR-1"))
@@ -812,7 +815,7 @@ void HiveStat::onRender(RenderEvent& event)
                         if (getOps<bool>("showKD") == true)
                         {
                             ImGui::TableSetColumnIndex(columnIndex);
-                            float kd = it->second.getKD();
+                            float kd = stats->getKD();
                             std::ostringstream oss;
                             oss << std::fixed << std::setprecision(2) << kd;
 
@@ -846,7 +849,7 @@ void HiveStat::onRender(RenderEvent& event)
                         {
                             ImGui::TableSetColumnIndex(columnIndex);
                             std::ostringstream oss;
-                            float winrate = it->second.getWinRate();
+                            float winrate = stats->getWinRate();
                             oss << std::fixed << std::setprecision(0) << winrate << "%";
 
                             if (winrate >= getOps<float>("threshold-WR-1"))
@@ -879,7 +882,7 @@ void HiveStat::onRender(RenderEvent& event)
                         {
                             ImGui::TableSetColumnIndex(columnIndex);
                             std::ostringstream oss;
-                            int level = it->second.getLevel();
+                            int level = stats->getLevel();
                             oss << std::fixed << std::setprecision(0) << level;
 
                             if (level >= getOps<int>("threshold-Level-1"))
@@ -915,7 +918,7 @@ void HiveStat::onRender(RenderEvent& event)
                                 ImGui::PushStyleColor(ImGuiCol_Text, colorMap.at("gray"));
                             }
 
-                            ImGui::Text("%s%s", it->second.getPrestige(), oss.str().c_str());
+                            ImGui::Text("%s%s", stats->getPrestige(), oss.str().c_str());
                             ImGui::PopStyleColor();
                             columnIndex++;
                         }
@@ -924,7 +927,7 @@ void HiveStat::onRender(RenderEvent& event)
                         {
                             ImGui::TableSetColumnIndex(columnIndex);
                             std::ostringstream oss;
-                            int victories = it->second.getVictories();
+                            int victories = stats->getVictories();
                             oss << std::fixed << std::setprecision(0) << victories;
 
                             if (victories >= 10000)
@@ -969,7 +972,7 @@ void HiveStat::onRender(RenderEvent& event)
                         {
                             ImGui::TableSetColumnIndex(columnIndex);
                             std::ostringstream oss;
-                            int losses = it->second.getLosses();
+                            int losses = stats->getLosses();
                             oss << std::fixed << std::setprecision(0) << losses;
 
                             if (losses >= 10000)
@@ -1014,7 +1017,7 @@ void HiveStat::onRender(RenderEvent& event)
                         {
                             ImGui::TableSetColumnIndex(columnIndex);
                             std::ostringstream oss;
-                            int kills = it->second.getKills();
+                            int kills = stats->getKills();
                             oss << std::fixed << std::setprecision(0) << kills;
 
                             if (kills >= 10000)
@@ -1058,7 +1061,7 @@ void HiveStat::onRender(RenderEvent& event)
                         if (getOps<bool>("showFinalKills") == true && cg == "bed")
                         {
                             ImGui::TableSetColumnIndex(columnIndex);
-                            int fkills = it->second.getExtraStat("final_kills", -1);
+                            int fkills = stats->getExtraStat("final_kills", -1);
                             if (fkills >= 0)
                             {
                                 bool useThresholds = getOps<bool>("showThresholdFinalKills");
@@ -1096,7 +1099,7 @@ void HiveStat::onRender(RenderEvent& event)
                         {
                             ImGui::TableSetColumnIndex(columnIndex);
                             std::ostringstream oss;
-                            int deaths = it->second.getDeaths();
+                            int deaths = stats->getDeaths();
                             oss << std::fixed << std::setprecision(0) << deaths;
 
                             if (deaths >= 20000)
@@ -1144,7 +1147,7 @@ void HiveStat::onRender(RenderEvent& event)
                         if (getOps<bool>("showPlayed") == true)
                         {
                             ImGui::TableSetColumnIndex(columnIndex);
-                            int played = it->second.getPlayed();
+                            int played = stats->getPlayed();
                             bool usePlayedThresh = getOps<bool>("showThresholdPlayed");
                             if (usePlayedThresh)
                             {
@@ -1175,7 +1178,7 @@ void HiveStat::onRender(RenderEvent& event)
                             has_value())
                         {
                             ImGui::TableSetColumnIndex(columnIndex);
-                            int primaryValue = it->second.getExtraStat(primaryExtraColumn->key, -1);
+                            int primaryValue = stats->getExtraStat(primaryExtraColumn->key, -1);
                             if (primaryValue >= 0)
                             {
                                 bool useBedsThresh = getOps<bool>("showThresholdBeds") && primaryExtraColumn->key == "beds_destroyed";
@@ -1207,7 +1210,7 @@ void HiveStat::onRender(RenderEvent& event)
                             has_value())
                         {
                             ImGui::TableSetColumnIndex(columnIndex);
-                            int secondaryValue = it->second.getExtraStat(
+                            int secondaryValue = stats->getExtraStat(
                                 secondaryExtraColumn->key, -1);
                             if (secondaryValue >= 0) ImGui::Text("%d", secondaryValue);
                             else ImGui::Text("-");
@@ -1218,14 +1221,14 @@ void HiveStat::onRender(RenderEvent& event)
                         {
                             ImGui::TableSetColumnIndex(columnIndex);
                             std::string firstPlayedDate = formatFirstPlayedDate(
-                                it->second.getFirstPlayed());
+                                stats->getFirstPlayed());
                             ImGui::Text("%s", firstPlayedDate.c_str());
                             columnIndex++;
                         }
                     }
                     else
                     {
-                        switch (it->second.getCode())
+                        switch (stats->getCode())
                         {
                         case 1:
                             ImGui::Text("err");
@@ -1260,16 +1263,7 @@ void HiveStat::onRender(RenderEvent& event)
                 }
                 else
                 {
-                    std::unique_lock lock(queueMutex);
-                    if (std::ranges::find(queueList, name) == queueList.end())
-                    {
-                        queueList.push_back(name);
-                        playerThreads[name] = std::thread([this, name]()
-                        {
-                            fetchPlayerStats(name);
-                        });
-                        playerThreads[name].detach();
-                    }
+                    requestPlayerStats(cg, name);
                     ImGui::Text("Loading stats...");
                     for (int col = 2; col < columnAmount; ++col)
                     {
@@ -1453,29 +1447,7 @@ void HiveStat::onPacketReceive(PacketEvent& event)
 
     if (shouldReset)
     {
-        if (id == MinecraftPacketIds::ChangeDimension)
-        {
-            playerThreads.clear();
-            playerStatsList.clear();
-            queueList.clear();
-            {
-                std::unique_lock lock(playerTeamMutex);
-                playerTeamCache.clear();
-            }
-            {
-                std::unique_lock l(loggedMissingTeamMutex);
-                loggedMissingTeamPlayers.clear();
-            }
-            {
-                std::lock_guard lock(leaderboardMutex);
-                leaderboardEntries.clear();
-                leaderboardCode = 0;
-                leaderboardGameId.clear();
-                leaderboardMonthly = false;
-                leaderboardLastFetch = std::chrono::steady_clock::time_point::min();
-                leaderboardFetchInProgress = false;
-            }
-        }
+        if (id == MinecraftPacketIds::ChangeDimension) clearResults();
     }
     else shouldReset = true;
 }
@@ -1487,19 +1459,7 @@ void HiveStat::onKey(const KeyEvent& event)
         event.getAction() == ActionType::Released)
     {
         renderOverlay = !renderOverlay;
-        if (renderOverlay)
-        {
-            playerThreads.clear();
-            playerStatsList.clear();
-            queueList.clear();
-            std::lock_guard lock(leaderboardMutex);
-            leaderboardEntries.clear();
-            leaderboardCode = 0;
-            leaderboardGameId.clear();
-            leaderboardMonthly = false;
-            leaderboardLastFetch = std::chrono::steady_clock::time_point::min();
-            leaderboardFetchInProgress = false;
-        }
+        if (renderOverlay) clearResults();
     }
 }
 

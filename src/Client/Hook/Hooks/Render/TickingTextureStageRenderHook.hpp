@@ -2,6 +2,7 @@
 
 #include "../Hook.hpp"
 #include "../../../../Utils/Memory/Game/SignatureAndOffsetManager.hpp"
+#include "../../../Client.hpp"
 #include <chrono>
 
 class TickingTextureStageRenderHook : public Hook {
@@ -10,8 +11,9 @@ private:
     static constexpr std::chrono::milliseconds minInterval{1000 / 20}; // 50ms = 20 calls per second
 
     static void TickingTextureStage__Render(class TickingTextureStage* _this, class ScreenContext* ctx, class FrameRenderObject* obj) {
+        // The game animates its textures 20 times per second: redrawing them on each frame changes nothing on screen.
         auto now = std::chrono::steady_clock::now();
-        if (now - lastCallTime < minInterval)
+        if (!Client::disable && now - lastCallTime < minInterval)
             return;
         lastCallTime = now;
         return funcOriginal(_this, ctx, obj);

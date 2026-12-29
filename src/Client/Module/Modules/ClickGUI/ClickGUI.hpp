@@ -3,21 +3,18 @@
 #include "../Module.hpp"
 #include "../../../Client.hpp"
 #include "Elements/ClickGUIElements.hpp"
-#include "SDK/Client/Network/Packet/TextPacket.hpp"
-#include "Utils/APIUtils.hpp"
 #include "Utils/WinrtUtils.hpp"
 #include "Utils/PlatformUtils.hpp"
 #include <atomic>
 #include <chrono>
 #include <algorithm>
 #include <Modules/Misc/Input/GUIMouseListener.hpp>
+#include <Hook/Hooks/Input/CursorHandler.hpp>
 #include "../../../GUI/Engine/Constraints.hpp"
 #include "../../../GUI/D2D.hpp"
 #include "../../../../Assets/Assets.hpp"
 
 #define clickgui ModuleManager::getModule("ClickGUI")
-
-class TextPacket;
 
 struct PageType {
     std::string type = "normal";
@@ -33,8 +30,7 @@ class ClickGUI : public Module {
 private:
     bool grab = false;
     std::atomic<bool> pendingClose = false;
-    std::string pendingSearchString;
-    bool pendingGrabMouse = false;
+
     bool pendingSaveScrollPos = false;
     float pendingSavedAccumPos = 0;
     float pendingSavedAccumBarPos = 0;
@@ -47,8 +43,6 @@ private:
     float width3 = 0.000001f;
     std::string searchBarString;
     Module *ghostMainModule;
-
-    std::string lastmesg; // Using this to prevent double watermarks in messages
 
 public:
     static inline float baseHeightActual = 0.00001f;
@@ -69,34 +63,11 @@ public:
     static bool inline isAnimatingModSet = false;
     static std::chrono::time_point<std::chrono::high_resolution_clock> favoriteStart;
 
-    static constexpr uint8_t section1stPart{0xC2}, section2ndPart{0xA7};
-
-    static constexpr auto roleColors = std::to_array<std::pair<std::string_view, std::string_view> >({
-        {"Dev", "§b"},
-        {"Staff", "§f"},
-        {"Gamer", "§u"},
-        {"Media", "§a"},
-        {"Booster", "§d"},
-        {"Supporter", "§5"},
-        {"Regular", "§4"}
-    });
-
-    static inline D2D_COLOR_F getColor(const std::string &text);
+    static D2D_COLOR_F getColor(std::string_view text);
     static D2D_COLOR_F getFormatColor(const std::string& colorName);
 
-private:
-    template<typename WordContainer>
-    static std::optional<std::pair<std::string_view /*first word match*/, size_t /*text index*/> > findFirstOf(std::string_view text, WordContainer &&words);
-
-    static size_t sanitizedToRawIndex(std::string_view raw, size_t sanIdx);
-
-    // static std::string& getMutableTextForWatermark(TextPacket& pkt);
-
-public:
-    void onPacketReceive(PacketEvent &event);
-    void onDrawText(DrawTextEvent &event);
-
     ClickGUI();
+    ~ClickGUI() override;
 
     void onSetup() override {
     }
@@ -111,69 +82,61 @@ public:
         Deafen(this, MouseEvent, &ClickGUI::onMouse);
         Deafen(this, KeyEvent, &ClickGUI::onKey);
         Deafen(this, RenderEvent, &ClickGUI::onRender);
-        Deafen(this, PacketEvent, &ClickGUI::onPacketReceive);
+        Deafen(this, SetupAndRenderEvent, &ClickGUI::onSetupAndRender);
         Module::terminate();
-        //
+    }
+
+    /// Hides the cursor and gives the mouse back to the game.
+    static void lockCursor() {
+        if (SDK::clientInstance != nullptr) SDK::clientInstance->grabMouse(10);
+        else CursorHandler::grabCursor();
+    }
+
+    /// Frees the cursor so that the player can use a menu.
+    static void freeCursor() {
+        if (SDK::clientInstance != nullptr) SDK::clientInstance->releaseMouse();
+        else CursorHandler::releaseCursor();
+    }
+
+    /// True on the screens where the game itself holds the mouse.
+    static bool isGameHoldingMouse() {
+        const std::string& screen = SDK::getCurrentScreen();
+        return screen == "hud_screen" || screen == "f3_screen" || screen == "zoom_screen";
     }
 
     void defaultConfig() override {
-        settings.renameSetting("colors_FlarialLogo", "o_colors_FlarialLogo", "colors_FlarialLogo_rgb", "flariallogo");
-        settings.renameSetting("colors_radiobutton_enabled", "o_colors_radiobutton_enabled", "colors_radiobutton_enabled_rgb", "enabledRadioButton");
-        settings.renameSetting("colors_radiobutton_disabled", "o_colors_radiobutton_disabled", "colors_radiobutton_disabled_rgb", "disabledRadioButton");
-        settings.renameSetting("colors_text", "o_colors_text", "colors_text_rgb", "globalText");
-        settings.renameSetting("colors_enabled", "o_colors_enabled", "colors_enabled_rgb", "modCardEnabled");
-        settings.renameSetting("colors_disabled", "o_colors_disabled", "colors_disabled_rgb", "modCardDisabled");
-        settings.renameSetting("colors_primary1", "o_colors_primary1", "colors_primary1_rgb", "primary1");
-        settings.renameSetting("colors_primary2", "o_colors_primary2", "colors_primary2_rgb", "primary2");
-        settings.renameSetting("colors_primary3", "o_colors_primary3", "colors_primary3_rgb", "primary3");
-        settings.renameSetting("colors_primary4", "o_colors_primary4", "colors_primary4_rgb", "primary4");
-        settings.renameSetting("colors_secondary1", "o_colors_secondary1", "colors_secondary1_rgb", "secondary1");
-        settings.renameSetting("colors_secondary2", "o_colors_secondary2", "colors_secondary2_rgb", "secondary2");
-        settings.renameSetting("colors_secondary3", "o_colors_secondary3", "colors_secondary3_rgb", "secondary3");
-        settings.renameSetting("colors_secondary4", "o_colors_secondary4", "colors_secondary4_rgb", "secondary4");
-        settings.renameSetting("colors_secondary5", "o_colors_secondary5", "colors_secondary5_rgb", "secondary5");
-        settings.renameSetting("colors_secondary6", "o_colors_secondary6", "colors_secondary6_rgb", "secondary6");
-        settings.renameSetting("colors_secondary7", "o_colors_secondary7", "colors_secondary7_rgb", "secondary7");
-        settings.renameSetting("colors_secondary8", "o_colors_secondary8", "colors_secondary8_rgb", "secondary8");
-        settings.renameSetting("colors_mod1", "o_colors_mod1", "colors_mod1_rgb", "modcard1");
-        settings.renameSetting("colors_mod2", "o_colors_mod2", "colors_mod2_rgb", "modcard2");
-        settings.renameSetting("colors_mod3", "o_colors_mod3", "colors_mod3_rgb", "modcard3");
-        settings.renameSetting("colors_mod4", "o_colors_mod4", "colors_mod4_rgb", "modcard4");
-        settings.renameSetting("colors_modicon", "o_colors_modicon", "colors_modicon_rgb", "modicon");
-        settings.renameSetting("colors_mod_settings_icon", "o_colors_mod_settings_icon", "colors_mod_settings_icon_rgb", "modsettings");
         getKeybind();
         Module::defaultConfig("core");
         setDef("editmenubind", (std::string) "L");
-        setDef("custom_logo", false);
         setDef("globalText", (std::string) "ffffff", 1.f, false);
         setDef("headerText", (std::string) "ffffff", 1.f, false);
         setDef("settingsText", (std::string) "ffffff", 1.f, false);
-        setDef("settingsSubtext", (std::string) "473b3d", 1.f, false);
-        setDef("modNameText", (std::string) "8b767a", 1.f, false);
+        setDef("settingsSubtext", (std::string) "8f88a3", 1.f, false);
+        setDef("modNameText", (std::string) "b4adc4", 1.f, false);
         setDef("modCardEnabled", (std::string) "188830", 1.f, false);
         setDef("modCardDisabled", (std::string) "7d1820", 1.f, false);
-        setDef("primary1", (std::string) "ff233a", 1.f, false);
+        setDef("primary1", (std::string) "7c4dff", 1.f, false);
         setDef("primary2", (std::string) "ffffff", 1.f, false);
-        setDef("primary3", (std::string) "9a6b72", 1.f, false);
-        setDef("primary4", (std::string) "704b52", 1.f, false);
-        setDef("secondary1", (std::string) "3f2a2d", 1.f, false);
-        setDef("secondary2", (std::string) "201a1b", 1.f, false);
-        setDef("secondary3", (std::string) "120e0f", 1.f, false);
-        setDef("secondary4", (std::string) "1c1616", 1.f, false);
-        setDef("secondary5", (std::string) "8b1b25", 1.f, false);
-        setDef("secondary6", (std::string) "ff2438", 1.f, false);
-        setDef("secondary7", (std::string) "943c3c", 1.f, false);
-        setDef("secondary8", (std::string) "302728", 1.0f, false);
-        setDef("modcard1", (std::string) "201a1b", 1.0f, false);
-        setDef("modcard2", (std::string) "2f2022", 1.0f, false);
-        setDef("modcard3", (std::string) "3f2a2d", 1.0f, false);
-        setDef("modcard4", (std::string) "705d60", 1.0f, false);
-        setDef("modicon", (std::string) "1A1313", 1.0f, false);
-        setDef("flariallogo", (std::string) "FE4443", 1.0f, false);
+        setDef("primary3", (std::string) "7c6b9a", 1.f, false);
+        setDef("primary4", (std::string) "594b70", 1.f, false);
+        setDef("secondary1", (std::string) "322a3f", 1.f, false);
+        setDef("secondary2", (std::string) "1c1a20", 1.f, false);
+        setDef("secondary3", (std::string) "0f0e12", 1.f, false);
+        setDef("secondary4", (std::string) "18161c", 1.f, false);
+        setDef("secondary5", (std::string) "441b8b", 1.f, false);
+        setDef("secondary6", (std::string) "8a5cff", 1.f, false);
+        setDef("secondary7", (std::string) "5c3c94", 1.f, false);
+        setDef("secondary8", (std::string) "2a2730", 1.0f, false);
+        setDef("modcard1", (std::string) "1c1a20", 1.0f, false);
+        setDef("modcard2", (std::string) "25202f", 1.0f, false);
+        setDef("modcard3", (std::string) "322a3f", 1.0f, false);
+        setDef("modcard4", (std::string) "645d70", 1.0f, false);
+        setDef("modicon", (std::string) "a07cff", 1.0f, false);
+        setDef("logo", (std::string) "a874ff", 1.0f, false);
         setDef("modsettings", (std::string) "FFFFFF", 1.0f, false);
-        setDef("enabledRadioButton", (std::string) "D0A0A8", 1.0f, false);
+        setDef("enabledRadioButton", (std::string) "b2a0d0", 1.0f, false);
         setDef("disabledRadioButton", (std::string) "FFFFFF", 1.0f, false);
-        setDef("_overrideAlphaValues_", 1.f);
+
 
         // Format tag colors for HUD labels (used with {red}, {green}, etc. in label text)
         setDef("formatColor_red", (std::string) "ff0000", 1.0f, false);
@@ -201,14 +164,7 @@ public:
         this->extraPadding();
 
         this->addHeader("Logo");
-        // this->addToggle("Custom logo", "", "custom_logo");
-        // if (!getOps<bool>("custom_logo")) {
-        this->addColorPicker("Logo Color", "Color of the client's logo", "flariallogo");
-        // } else {
-        //     this->addButton("", "To customize the logo, change the 'custom-logo.png' file in Flarial's Assets folder.", "Open Subfolder", [this]() {
-        //         WinrtUtils::openSubFolder("Flarial\\assets");
-        //     });
-        // }
+        this->addColorPicker("Logo Color", "", "logo");
 
         addHeader("Colors");
         addColorPicker("Radio Button Icon Disabled", "", "enabledRadioButton");
@@ -289,7 +245,6 @@ public:
 
     void onRender(RenderEvent &event);
 
-    //void fov(FOVEvent& event);
 
     void onKey(KeyEvent &event) {
         std::string &clickguiKey = getOps<std::string>("keybind");
@@ -325,56 +280,16 @@ public:
         if (event.getKey() == VK_CONTROL && event.getAction() == ActionType::Pressed) MC::holdingCTRL = true;
         else if (event.getKey() == VK_CONTROL && event.getAction() == ActionType::Released) MC::holdingCTRL = false;
 
-        if (this->isKeybind(event.keys) && this->isKeyPartOfKeybind(event.key) && event.getAction() == ActionType::Pressed) {
-            bool wasActive = this->active;
-#if !defined(__DEBUG__)
-            if (SDK::getCurrentScreen() != "hud_screen" && SDK::getCurrentScreen() != "pause_screen" && SDK::getCurrentScreen() != "f3_screen" && SDK::getCurrentScreen() != "zoom_screen") {
-                WinrtUtils::setCursorTypeThreaded(winrt::Windows::UI::Core::CoreCursorType::Arrow);
-                // Immediately hide cursor + set inactive, defer state cleanup to render thread
-                if (wasActive) {
-                    this->active = false;
-                    menuOpen = false;
-                    SDK::clientInstance->grabMouse(10);
-                    pendingGrabMouse = false;
-                    pendingSaveScrollPos = false;
-                    pendingSearchString = searchBarString;
-                    pendingClose = true;
-                } else {
-                    SDK::clientInstance->releaseMouse();
-                }
-            } else {
-#endif
-                if (!editmenu) {
-                    if (!Client::settings.getSettingByName<bool>("nochaticon")->value) {
-                        Listen(this, PacketEvent, &ClickGUI::onPacketReceive);
-                    } else {
-                        Deafen(this, PacketEvent, &ClickGUI::onPacketReceive);
-                    }
-                    ModuleManager::cguiRefresh = true;
-                    if (wasActive) {
-                        // Immediately hide cursor + set inactive, defer state cleanup to render thread
-                        this->active = false;
-                        menuOpen = false;
-                        SDK::clientInstance->grabMouse(10);
-                        pendingGrabMouse = false;
-                        pendingSaveScrollPos = Client::settings.getSettingByName<bool>("saveScrollPos")->value;
-                        if (pendingSaveScrollPos) {
-                            pendingSavedAccumPos = accumilatedPos;
-                            pendingSavedAccumBarPos = accumilatedBarPos;
-                        }
-                        pendingSearchString = searchBarString;
-                        pendingClose = true;
+        // The key of the menu is also a letter: it must not close the menu while the player is typing
+        const bool isTyping = this->active && std::ranges::any_of(FlarialGUI::TextBoxes, [](const auto& box) { return box.second.isActive; });
 
-                        Client::SaveSettings();
-                        Client::SavePrivate();
-                    } else {
-                        // Opening - safe to toggle directly
-                        keybindActions[0]({});
-                    }
-                }
-#if !defined(__DEBUG__)
+        if (!isTyping && this->isKeybind(event.keys) && this->isKeyPartOfKeybind(event.key) && event.getAction() == ActionType::Pressed) {
+            bool wasActive = this->active;
+            if (!editmenu) {
+                ModuleManager::cguiRefresh = true;
+                if (wasActive) closeMenu();
+                else keybindActions[0]({}); // Opening - safe to toggle directly
             }
-#endif
 
             if (!wasActive && this->active) {
                 // Just opened — release any held mouse buttons so in-game
@@ -411,27 +326,7 @@ public:
                     FlarialGUI::activeColorPickerWindows = 0;
                     return;
                 }
-                if (this->active) {
-                    // Immediately hide cursor + set inactive, defer state cleanup to render thread
-                    this->active = false;
-                    menuOpen = false;
-                    if (SDK::getCurrentScreen() == "hud_screen" ||
-                        SDK::getCurrentScreen() == "f3_screen" ||
-                        SDK::getCurrentScreen() == "zoom_screen") {
-                        SDK::clientInstance->grabMouse(10);
-                    }
-                    pendingGrabMouse = false;
-                    pendingSaveScrollPos = Client::settings.getSettingByName<bool>("saveScrollPos")->value;
-                    if (pendingSaveScrollPos) {
-                        pendingSavedAccumPos = accumilatedPos;
-                        pendingSavedAccumBarPos = accumilatedBarPos;
-                    }
-                    pendingSearchString = searchBarString;
-                    pendingClose = true;
-
-                    Client::SaveSettings();
-                    Client::SavePrivate();
-                }
+                if (this->active) closeMenu();
             } else {
                 // switch from edit mode back to ClickGUI
                 WinrtUtils::setCursorTypeThreaded(winrt::Windows::UI::Core::CoreCursorType::Arrow);
@@ -443,10 +338,8 @@ public:
         }
 
         if (this->active && !pendingClose.load()) {
-            SDK::clientInstance->releaseMouse(); // release mouse lets cursor move
+            freeCursor();
 
-            // Check if any textbox is active to prevent Edit Menu from opening when typing
-            bool anyTextBoxActive = std::any_of(FlarialGUI::TextBoxes.begin(), FlarialGUI::TextBoxes.end(), [](const auto &pair) { return pair.second.isActive; });
 
             if (page.type == "normal" && curr == "modules" && event.getAction() == ActionType::Pressed) {
                 if (!isKeyPartOfAdditionalKeybind(event.key, this->settings.getSettingByName<std::string>("editmenubind")->value) && !FlarialGUI::TextBoxes[0].text.empty()) {
@@ -471,7 +364,7 @@ public:
                 };
             }
 
-            if (((!anyTextBoxActive && curr == "settings") || curr == "modules") && !FlarialGUI::TextBoxes[0].isActive && isKeyPartOfAdditionalKeybind(event.key, this->settings.getSettingByName<std::string>("editmenubind")->value)) {
+            if (((!isTyping && curr == "settings") || curr == "modules") && !FlarialGUI::TextBoxes[0].isActive && isKeyPartOfAdditionalKeybind(event.key, this->settings.getSettingByName<std::string>("editmenubind")->value)) {
                 event.setKey(MouseButton::None);
                 event.setAction(MouseAction::Release);
                 if (!editmenu) {
@@ -498,12 +391,10 @@ public:
             menuOpen = true;
         }
 
-        if ((this->active && !pendingClose.load()) || editmenu && SDK::getCurrentScreen() == "hud_screen") SDK::clientInstance->releaseMouse(); // release mouse lets cursor move
+        if ((this->active && !pendingClose.load()) || (editmenu && SDK::getCurrentScreen() == "hud_screen")) freeCursor();
 
         if (this->active || editmenu) event.cancel(); // do not pass key event to the game
     }
-
-    static inline bool gdkCursorReleased = false;
 
     static HCURSOR getGdkCursorFromType(winrt::Windows::UI::Core::CoreCursorType type) {
         using namespace winrt::Windows::UI::Core;
@@ -521,70 +412,52 @@ public:
     }
 
     void onSetupAndRender(SetupAndRenderEvent &event) {
-        if ((this->active && !pendingClose.load()) || editmenu) {
-            if (PlatformUtils::isGDK()) {
-                // On GDK, release mouse once
-                if (!gdkCursorReleased) {
-                    SDK::clientInstance->releaseMouse();
-                    gdkCursorReleased = true;
-                }
-                // Keep cursor unclipped each frame
-                ClipCursor(nullptr);
-                // Force cursor visible each frame (game may hide it)
-                while (ShowCursor(TRUE) < 0);
-                // Set cursor based on what the GUI requested
-                SetCursor(getGdkCursorFromType(WinrtUtils::currentCursorType));
-            } else {
-                SDK::clientInstance->releaseMouse();
-            }
+        if ((!this->active || pendingClose.load()) && !editmenu) return;
 
-            // Clear movement inputs when menu is open to prevent player movement
-            if (SDK::clientInstance && SDK::clientInstance->getLocalPlayer()) {
-                auto handler = SDK::clientInstance->getLocalPlayer()->getHandler();
-                handler.setForward(false);
-                handler.setRawForward(false);
-                handler.setBackward(false);
-                handler.setRawBackward(false);
-                handler.setLeft(false);
-                handler.setRawLeft(false);
-                handler.setRight(false);
-                handler.setRawRight(false);
-            }
-        } else if (PlatformUtils::isGDK()) {
-            gdkCursorReleased = false;
+        // Every frame: the game may take the mouse back at any time
+        freeCursor();
+        if (PlatformUtils::isGDK()) SetCursor(getGdkCursorFromType(WinrtUtils::currentCursorType));
+
+        // Clear movement inputs when menu is open to prevent player movement
+        if (auto* player = SDK::localPlayer.load()) {
+            auto handler = player->getHandler();
+            handler.setForward(false);
+            handler.setRawForward(false);
+            handler.setBackward(false);
+            handler.setRawBackward(false);
+            handler.setLeft(false);
+            handler.setRawLeft(false);
+            handler.setRight(false);
+            handler.setRawRight(false);
         }
     }
 
-    void onMouse(MouseEvent &event) {
-        // On GDK platform, get mouse position directly from the window
-        if (PlatformUtils::isGDK() && (this->active || editmenu)) {
-            if (Client::window) {
-                POINT cursorPos;
-                if (GetCursorPos(&cursorPos)) {
-                    if (ScreenToClient(Client::window, &cursorPos)) {
-                        MC::mousePos.x = static_cast<float>(cursorPos.x);
-                        MC::mousePos.y = static_cast<float>(cursorPos.y);
-                    }
-                }
-            }
-            // Still process button state and other event data
-            MC::mouseButton = event.getButton();
-            MC::mouseAction = event.getAction();
-            if (event.getButton() != MouseButton::None) MC::lastMouseButton = event.getButton();
+    /// Closes the menu from the input thread. The render thread cleans up later: it may be using the same texts.
+    void closeMenu() {
+        this->active = false;
+        menuOpen = false;
+        if (isGameHoldingMouse()) lockCursor();
 
-            if (event.getButton() != MouseButton::None && event.getAction() == MouseAction::Press) {
-                MC::held = true;
-                if (event.getButton() == MouseButton::Left) MC::heldLeft = true;
-                if (event.getButton() == MouseButton::Right) MC::heldRight = true;
-            }
-            if (event.getButton() != MouseButton::None && event.getAction() == MouseAction::Release) {
-                MC::held = false;
-                if (event.getButton() == MouseButton::Left) MC::heldLeft = false;
-                if (event.getButton() == MouseButton::Right) MC::heldRight = false;
-            }
-        } else {
-            // Use standard event-based mouse handling for UWP/other platforms
-            GUIMouseListener::handleMouse(event);
+        pendingSaveScrollPos = Client::settings.getSettingByName<bool>("saveScrollPos")->value;
+        if (pendingSaveScrollPos) {
+            pendingSavedAccumPos = accumilatedPos;
+            pendingSavedAccumBarPos = accumilatedBarPos;
+        }
+        pendingClose = true;
+
+        Client::SaveSettings();
+        Client::SavePrivate();
+    }
+
+    void onMouse(MouseEvent &event) {
+        GUIMouseListener::trackMouse(event);
+
+        if (!this->active && !editmenu) {
+            GUIMouseListener::countClick(event);
+        } else if (POINT cursor; PlatformUtils::isGDK() && GetCursorPos(&cursor) && ScreenToClient(Client::window, &cursor)) {
+            // The game does not follow the free cursor while it plays
+            MC::mousePos.x = static_cast<float>(cursor.x);
+            MC::mousePos.y = static_cast<float>(cursor.y);
         }
 
         if (event.getButton() == MouseButton::Scroll) {
@@ -606,11 +479,6 @@ public:
             } else if (scrollActionValue == static_cast<int>(MouseAction::ScrollDown)) {
                 accumilatedPos -= FlarialGUI::scrollposmodifier;
                 accumilatedBarPos -= FlarialGUI::barscrollposmodifier;
-            } else {
-                float sensitivity = 0.5f; // Adjust this value to control scroll speed for trackpad
-
-                accumilatedPos += scrollActionValue * sensitivity;
-                accumilatedBarPos += scrollActionValue * sensitivity * (FlarialGUI::barscrollposmodifier / FlarialGUI::scrollposmodifier);
             }
         }
 

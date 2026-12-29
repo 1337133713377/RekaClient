@@ -1,101 +1,102 @@
 #include "ConfigManager.hpp"
-#include "ClientSettingsManager.hpp"
-#include <Client/Client.hpp>
-#include <Utils/Utils.hpp>
-#include <Utils/Logger/Logger.hpp>
-#include <fstream>
+
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
+
+#include <lib/json/json.hpp>
+
+#include <Client/Client.hpp>
+#include <Client/Module/ModuleState.hpp>
+#include <Config/Settings.hpp>
+#include <Utils/Logger/Logger.hpp>
+#include <Utils/Utils.hpp>
 
 ConfigManager& ConfigManager::instance() {
     static ConfigManager instance;
     return instance;
 }
 
-ConfigManager::ConfigManager()
-    : path_(Utils::getConfigsPath() + "\\default.json"),
-      legacyPath_(Utils::getConfigsPath() + "\\main.flarial"),
-      legacyDir_(Utils::getConfigsPath() + "\\Legacy") {
+std::string ConfigManager::getCurrentConfig() const {
+    const auto* setting = Client::settings.getSettingByName<std::string>("currentConfig");
+    return setting != nullptr && isValidName(setting->value) ? setting->value : defaultConfig;
 }
 
-void ConfigManager::createConfig(const std::string& name) {
-    if (name.empty()) return;
-
-    std::ofstream file(Utils::getConfigsPath() + "\\" + name, std::ios::app);
-    if (!file) {
-        LOG_ERROR("Failed to create new config file '{}'", name);
-    } else {
-        switchConfig(name);
-    }
+std::string ConfigManager::getPath(const std::string& name) {
+    return Utils::getConfigsPath() + "\\" + name;
 }
 
-void ConfigManager::switchConfig(const std::string& name, bool deleting) {
-    std::string configName = name;
-    if (configName.empty()) {
-        configName = "default.json";
-    }
+bool ConfigManager::isValidName(const std::string& name) {
+    return name.size() > 5 && name.ends_with(".json") && !name.starts_with('.')
+        && name.find_first_of("\\/:*?\"<>|") == std::string::npos;
+}
 
-    if (!std::filesystem::exists(Utils::getConfigsPath() + "\\" + configName)) {
-        createConfig(configName);
-        return;
-    }
-
-    auto* setting = Client::settings.getSettingByName<std::string>("currentConfig");
-    if (setting) {
-        setting->value = configName;
-    }
-    activeConfig_ = configName;
-    Client::activeConfig = configName;
-
-    auto& settingsMgr = ClientSettingsManager::instance();
-    if (settingsMgr.hasLegacySettings()) {
-        std::string legacyName = configName;
-        legacyName.resize(legacyName.length() - 5); // remove .json extension
-        auto* legacySetting = Client::legacySettings.getSettingByName<std::string>("currentConfig");
-        if (legacySetting) {
-            legacySetting->value = legacyName;
-        }
-    }
-
-    if (!deleting) {
-        Client::SaveSettings();
-    }
+void ConfigManager::select(const std::string& name) {
+    Client::settings.setValue("currentConfig", name);
+    Client::activeConfig = name;
     Client::SavePrivate();
-    Client::LoadPrivate();
+    reload();
 }
 
-void ConfigManager::deleteConfig(const std::string& name) {
-    switchConfig("default.json", true);
-    std::string pathToDelete = Utils::getConfigsPath() + "\\" + name;
-    if (std::filesystem::exists(pathToDelete)) {
-        std::filesystem::remove_all(pathToDelete);
-    }
+void ConfigManager::reload() {
+    refresh();
+    ModuleState::restartModules = true;
 }
 
-void ConfigManager::loadAvailableConfigs() {
-    const std::string directoryPath = Utils::getConfigsPath();
+bool ConfigManager::createConfig(const std::string& name) {
+    if (!isValidName(name)) {
+        LOG_ERROR("'{}' cannot be the name of a config", name);
+        return false;
+    }
+    if (!std::ofstream(getPath(name), std::ios::app)) {
+        LOG_ERROR("Failed to create the config '{}'", name);
+        return false;
+    }
+    return switchConfig(name);
+}
 
-    if (std::filesystem::exists(directoryPath) && std::filesystem::is_directory(directoryPath)) {
-        for (const auto& entry : std::filesystem::directory_iterator(directoryPath)) {
-            if (entry.path().extension() == ".json" && !entry.path().filename().empty()) {
-                availableConfigs_.push_back(entry.path().filename().string());
-            }
-        }
+bool ConfigManager::switchConfig(const std::string& name) {
+    if (name == getCurrentConfig()) return true;
+    if (!isValidName(name) || !std::filesystem::exists(getPath(name))) {
+        LOG_ERROR("There is no config named '{}'", name);
+        Client::activeConfig = getCurrentConfig(); // Or the menu would try again at each frame
+        return false;
     }
 
-    auto& settingsMgr = ClientSettingsManager::instance();
-    if (settingsMgr.hasLegacySettings()) {
-        if (!std::filesystem::exists(legacyDir_) || !std::filesystem::is_directory(legacyDir_)) {
-            return;
-        }
+    Client::SaveSettings();
+    select(name);
+    return true;
+}
 
-        for (const auto& entry : std::filesystem::directory_iterator(legacyDir_)) {
-            if (is_directory(entry.path())) {
-                std::string configName = entry.path().filename().string() + ".json";
-                if (configName[0] != '!' &&
-                    std::find(availableConfigs_.begin(), availableConfigs_.end(), configName) == availableConfigs_.end()) {
-                    availableConfigs_.push_back(configName);
-                }
-            }
-        }
+bool ConfigManager::deleteConfig(const std::string& name) {
+    if (!isValidName(name) || name == defaultConfig) return false;
+    if (name == getCurrentConfig()) select(defaultConfig);
+
+    std::error_code error;
+    const bool removed = std::filesystem::remove(getPath(name), error);
+    if (error) LOG_ERROR("Failed to delete the config '{}': {}", name, error.message());
+    refresh();
+    return removed;
+}
+
+const std::vector<std::string>& ConfigManager::getConfigs() {
+    if (configsChanged.exchange(false)) configs = findConfigs();
+    return configs;
+}
+
+std::vector<std::string> ConfigManager::findConfigs() const {
+    std::vector<std::string> names;
+
+    std::error_code error;
+    for (const auto& entry : std::filesystem::directory_iterator(Utils::getConfigsPath(), error)) {
+        if (std::string name = entry.path().filename().string(); isValidName(name)) names.push_back(std::move(name));
     }
+    if (error) LOG_ERROR("Failed to list the configs: {}", error.message());
+
+    // The current one may not have been saved yet
+    if (std::string current = getCurrentConfig(); std::ranges::find(names, current) == names.end()) {
+        names.push_back(std::move(current));
+    }
+    std::ranges::sort(names);
+    return names;
 }

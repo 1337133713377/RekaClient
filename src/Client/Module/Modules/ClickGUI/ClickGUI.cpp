@@ -5,8 +5,8 @@
 #include <Scripting/ScriptManager.hpp>
 #include <Scripting/ModuleScript.hpp>
 
+#include <Client/GUI/Engine/Effects/Blur.hpp>
 #include "Hook/Hooks/Render/DirectX/DXGI/SwapchainHook.hpp"
-#include "Modules/Misc/ScriptMarketplace/ScriptMarketplace.hpp"
 #include "Utils/PlatformUtils.hpp"
 #include <imgui/imgui.h>
 #include <imgui/imgui_internal.h>
@@ -27,48 +27,12 @@ ClickGUI::HudFadeGuard::~HudFadeGuard() {
     }
 }
 
-namespace {
-    constexpr size_t FRAME_COUNT = 7;
-    size_t currentFrame = 0;
-    std::chrono::time_point<std::chrono::high_resolution_clock> lastUpdate = std::chrono::high_resolution_clock::now();
+/// The module itself, without looking for it in the list for each color of each frame.
+static ClickGUI* currentMenu = nullptr;
 
-    // Color mapping: base color -> {primary, secondary}
-    struct ColorPair {
-        char primary;
-        char secondary;
-    };
-
-    const std::map<char, ColorPair> colorMap = {
-        {'b', {'3', 'b'}}, // Dev: §b -> §3 and §b
-        {'f', {'7', 'f'}}, // Staff: §f -> §7 and §f
-        {'u', {'d', 'u'}}, // Gamer: §u -> §d and §u (using magenta/light purple)
-        {'a', {'2', 'a'}}, // Media: §a -> §2 and §a
-        {'d', {'5', 'd'}}, // Booster: §d -> §5 and §d
-        {'5', {'d', '5'}}, // Supporter: §5 -> §d and §5
-        {'4', {'c', '4'}}  // Regular: §4 -> §c and §4
-    };
-
-    // Generate animation frame based on primary and secondary color codes
-    std::string getAnimationFrame(size_t frame, char primaryColor, char secondaryColor) {
-        std::string frames[7] = {
-            std::string("§") + primaryColor + "FLA§" + secondaryColor + "RIAL",
-            std::string("§") + secondaryColor + "F§" + primaryColor + "LAR§" + secondaryColor + "IAL",
-            std::string("§") + secondaryColor + "FL§" + primaryColor + "ARI§" + secondaryColor + "AL",
-            std::string("§") + secondaryColor + "FLA§" + primaryColor + "RIA§" + secondaryColor + "L",
-            std::string("§") + secondaryColor + "FLAR§" + primaryColor + "IAL",
-            std::string("§") + primaryColor + "F§" + secondaryColor + "LARI§" + primaryColor + "AL",
-            std::string("§") + primaryColor + "FL§" + secondaryColor + "ARIA§" + primaryColor + "L"
-        };
-        return frames[frame];
-    }
-}
-
-// Moved static method implementations from header for better compilation performance
-D2D_COLOR_F ClickGUI::getColor(const std::string& text) {
-    if(!clickgui->settings.getSettingByName<bool>(text + "RGB")) return D2D1::ColorF(D2D1::ColorF::White);
-    D2D_COLOR_F col = clickgui->settings.getSettingByName<bool>(text + "RGB")->value ? FlarialGUI::rgbColor : FlarialGUI::HexToColorF(clickgui->settings.getSettingByName<std::string>(text + "Col")->value);
-    col.a = clickgui->settings.getSettingByName<float>(text + "Opacity")->value;
-    return col;
+D2D_COLOR_F ClickGUI::getColor(const std::string_view text) {
+    if (currentMenu == nullptr) return D2D1::ColorF(D2D1::ColorF::White);
+    return currentMenu->Module::getColor(text);
 }
 
 D2D_COLOR_F ClickGUI::getFormatColor(const std::string& colorName) {
@@ -104,293 +68,32 @@ D2D_COLOR_F ClickGUI::getFormatColor(const std::string& colorName) {
     return col;
 }
 
-// Moved constructor implementation from header
+/// The general settings use the same place as the settings of a module: without this they would flash on the way out.
+static void leaveModulePage() {
+    if (ClickGUI::page.type != "normal") ClickGUI::settingsOpacity = 0.0f;
+    ClickGUI::page.type = "normal";
+}
+
 ClickGUI::ClickGUI() : Module("ClickGUI", "What do you think it is?",
-    IDR_CLICKGUI_PNG, "K", false, {"theme", "key", "promotions", "watermark", "logo", "spam"}
+    IDR_CLICKGUI_PNG, "K", false, {"theme", "key", "watermark", "logo"}
 ) {
+    currentMenu = this;
     this->ghostMainModule = new Module("main", "troll", IDR_COMBO_PNG, "");
+    this->ghostMainModule->requiredLevel = SupportLevel::Basic;
     scrollInfo["modules"] = {0, 0};
     scrollInfo["scripting"] = {0, 0};
     scrollInfo["settings"] = {0, 0};
 
     Listen(this, MouseEvent, &ClickGUI::onMouse)
-    //Listen(this, FOVEvent, &ClickGUI::fov)
+
     Listen(this, KeyEvent, &ClickGUI::onKey)
-    ListenOrdered(this, PacketEvent, &ClickGUI::onPacketReceive, EventOrder::IMMEDIATE)
     ListenOrdered(this, RenderEvent, &ClickGUI::onRender, EventOrder::IMMEDIATE)
     Listen(this, SetupAndRenderEvent, &ClickGUI::onSetupAndRender)
-    Listen(this, DrawTextEvent, &ClickGUI::onDrawText)
-    //Module::onEnable();
 }
 
-void ClickGUI::onDrawText(DrawTextEvent &event) {
-    std::string* text = event.getText();
-
-    // Look for "FLARIAL" preceded by a color code
-    size_t pos = text->find("FLARIAL");
-    if (pos != std::string::npos && pos >= 3) {
-        // Check if there's a color code before "FLARIAL" (§ is 2 bytes + 1 byte for color code)
-        // § symbol is at pos-3 and pos-2, color character is at pos-1
-        if ((*text)[pos - 3] == '\xC2' && (*text)[pos - 2] == '\xA7') {
-            char colorCode = (*text)[pos - 1]; // Get the color character (the one right before "FLARIAL")
-
-            // Look up the color mapping
-            auto it = colorMap.find(colorCode);
-            if (it == colorMap.end()) {
-                return; // Don't animate if not a supported color
-            }
-
-            char primaryColor = it->second.primary;
-            char secondaryColor = it->second.secondary;
-
-            auto now = std::chrono::high_resolution_clock::now();
-            auto elapsed = std::chrono::duration<double>(now - lastUpdate).count();
-
-            if (elapsed > 0.15) {
-                currentFrame = (currentFrame + 1) % FRAME_COUNT;
-                lastUpdate = now;
-            }
-
-            // Find the start of the color-coded FLARIAL (including the § symbol)
-            size_t startPos = pos - 3; // Go back to the § character
-            size_t length = 10; // Length of "§XFLARIAL" (2 bytes for §, 1 for color, 7 for FLARIAL)
-
-            // Replace with the animated frame
-            text->replace(startPos, length, getAnimationFrame(currentFrame, primaryColor, secondaryColor));
-        }
-    }
+ClickGUI::~ClickGUI() {
+    if (currentMenu == this) currentMenu = nullptr;
 }
-
-
-//random clickgui fov animation i found cool
-//i guess worth noting, i made this in like 10 minutes
-
-/*float rFov = 70.0f;
-float cFov = 70.0f;
-float maxFov = 110.0f;
-bool firsttime = true;
-
-void ClickGUI::fov(FOVEvent& event) {
-	rFov = event.getFOV();
-	auto player = SDK::clientInstance->getLocalPlayer();
-	if (!player) return;
-
-	if (ModuleManager::getModule("Java Dynamic FOV").get()->isEnabled()) {
-		if (player->getActorFlag(ActorFlags::FLAG_SPRINTING)) {
-			rFov = ModuleManager::getModule("Java Dynamic FOV").get()->getOps<float>("fov_target");
-		}
-	}
-
-
-	if (this->active) {
-		if (firsttime) { cFov = rFov; firsttime = false; maxFov = rFov + 10.0f; }
-
-		FlarialGUI::lerp(cFov, maxFov, 0.20f * floorf(FlarialGUI::frameFactor * 100.0f) / 100.0f);
-	} else {
-		firsttime = true;
-		FlarialGUI::lerp(cFov, rFov, 0.20f * floorf(FlarialGUI::frameFactor * 100.0f) / 100.0f);
-	}
-	event.setFOV(cFov);
-};*/
-
-size_t ClickGUI::sanitizedToRawIndex(std::string_view raw, size_t sanIdx) {
-    size_t rawIdx = 0, visible = 0;
-
-    while ((rawIdx < raw.length()) && (visible < sanIdx)) {
-        const auto b0 = static_cast<uint8_t>(raw[rawIdx]);
-        if (
-            ((rawIdx + 2) < raw.length()) &&
-            (b0 == section1stPart) &&
-            (static_cast<uint8_t>(raw[rawIdx + 1]) == section2ndPart)
-            ) {
-            rawIdx += 3; // skip section symbol (2 bytes) + 1 code byte
-            continue;
-        }
-        ++rawIdx;
-        ++visible;
-    }
-
-    return rawIdx; // raw insertion point corresponding to sanitized index
-}
-
-/*
-std::string& ClickGUI::getMutableTextForWatermark(TextPacket& pkt) {
-    return ((pkt.type == TextPacketType::CHAT) && !pkt.name.empty()) ? pkt.name : pkt.message;
-}
-*/
-
-// ============================================================================
-// Chat [FLARIAL] watermark - prefixes Flarial usernames with a colored tag
-// ============================================================================
-void ClickGUI::onPacketReceive(PacketEvent& event) {
-    try {
-        if (!SDK::clientInstance) return;
-        auto* player = SDK::clientInstance->getLocalPlayer();
-        if (!player || !player->getLevel()) return;
-        if (event.getPacket()->getId() != MinecraftPacketIds::Text) return;
-
-        // Read-only view for initial validation
-        auto pktView = getTextPacket(event.getPacket());
-        if (!pktView) return;
-
-        if (pktView->message == "\uE250 \uE251") {
-            event.cancel(); // remove onix promotion on zeqa
-            return;
-        }
-
-        if (Client::settings.getSettingByName<bool>("nochaticon")->value) return;
-
-        // ----------------------------------------------------------------
-        // Get mutable pointers directly into the original packet's fields.
-        // Modifying via insert() avoids copy + write-back entirely.
-        // ----------------------------------------------------------------
-        std::string* nameField = nullptr;
-        std::string* msgField  = nullptr;
-
-        if (VersionUtils::checkAboveOrEqual(21, 130)) {
-            auto* p = static_cast<TextPacket_v21130*>(static_cast<void*>(event.getPacket()));
-            if (std::holds_alternative<std::string>(p->data)) {
-                nameField = &p->str;
-                msgField  = &std::get<std::string>(p->data);
-            } else {
-                msgField = &p->str;
-            }
-        } else {
-            auto* p = static_cast<TextPacket*>(event.getPacket());
-            nameField = &p->name;
-            msgField  = &p->message;
-        }
-
-        if (!msgField) return;
-
-        // Lambda: build the colored [FLARIAL] prefix for a given username
-        auto getPrefix = [](const std::string& name) -> std::optional<std::string> {
-            for (const auto& [role, color] : roleColors)
-                if (APIUtils::hasRole(role, name))
-                    return std::format("{}{}{}",  "§r§f[", color, "FLARIAL§f]§r ");
-            return std::nullopt;
-        };
-
-        // Build set of currently online players for validation
-        std::unordered_set<std::string> onlinePlayers;
-        for (auto& pair : player->getLevel()->getPlayerMap()) {
-            if (!pair.second.name.empty())
-                onlinePlayers.insert(String::removeColorCodes(pair.second.name));
-        }
-
-        // ------------------------------------------------------------------
-        // 1) Name field: prefix the sender's name if they are a Flarial user
-        //    BUT only if their name does NOT also appear in the message body
-        //    (the message-body scan below would handle it, causing a dupe).
-        // ------------------------------------------------------------------
-        if (nameField && !nameField->empty()) {
-            const std::string cleanName = String::removeColorCodes(*nameField);
-            bool isFlarialUser = std::ranges::any_of(APIUtils::onlineUsers,
-                [&](const std::string& u) { return u == cleanName; });
-
-            if (isFlarialUser) {
-                const std::string cleanMsg = String::removeColorCodes(*msgField);
-                if (cleanMsg.find(cleanName) == std::string::npos) {
-                    auto prefix = getPrefix(cleanName);
-                    if (prefix) nameField->insert(0, *prefix);
-                }
-            }
-        }
-
-        // ------------------------------------------------------------------
-        // 2) Message body: scan for any Flarial usernames and insert tags.
-        //    Save the original message before modification for dedup check.
-        // ------------------------------------------------------------------
-        const std::string originalMsg = *msgField;
-        if (lastmesg != originalMsg) {
-            const std::string sanitized = String::removeColorCodes(msgField->c_str());
-
-            // Collect all username occurrences in the sanitized message
-            std::vector<std::pair<std::string, size_t>> hits;
-            bool singleOnly = Client::settings.getSettingByName<bool>("singlewatermark")->value;
-            bool breakloop = false;
-
-            for (const auto& user : APIUtils::onlineUsers) {
-                if (breakloop) break;
-                size_t pos = 0;
-                while ((pos = sanitized.find(user, pos)) != std::string::npos) {
-                    const size_t matchPos = pos;
-
-                    // Check for @mention prefix and adjust hit position
-                    size_t hitPos = pos;
-                    if (pos >= 2 && sanitized[pos - 1] == '"' && sanitized[pos - 2] == '@')
-                        hitPos = pos - 2;
-                    else if (pos >= 1 && (sanitized[pos - 1] == '@' || sanitized[pos - 1] == '"'))
-                        hitPos = pos - 1;
-
-                    // Skip if this specific occurrence is already tagged.
-                    // Our tag sanitizes to "[FLARIAL] " (10 chars) placed exactly at hitPos,
-                    // so on re-entry the 10 chars immediately before hitPos are the tag.
-                    if (hitPos >= 10 && sanitized.substr(hitPos - 10, 10) == "[FLARIAL] ") {
-                        pos = matchPos + user.length();
-                        continue;
-                    }
-
-                    hits.emplace_back(user, hitPos);
-
-                    if (singleOnly) { breakloop = true; break; }
-                    pos = matchPos + user.length();
-                }
-            }
-
-            if (!hits.empty()) {
-                // Extract formatting codes (§X sequences) preceding a raw index
-                auto extractFormat = [&](size_t rawIndex) {
-                    std::string fmt;
-                    const size_t limit = std::min(rawIndex, msgField->size());
-                    for (size_t i = 0; i + 2 <= limit; ++i) {
-                        if (static_cast<uint8_t>((*msgField)[i]) == section1stPart &&
-                            static_cast<uint8_t>((*msgField)[i + 1]) == section2ndPart) {
-                            if (i + 2 < msgField->size()) {
-                                fmt.append(*msgField, i, 3);
-                                i += 2;
-                            }
-                        }
-                    }
-                    return fmt;
-                };
-
-                bool allowDupes = Client::settings.getSettingByName<bool>("watermarkduplicates")->value;
-                std::unordered_set<std::string> seen;
-                std::vector<std::pair<size_t, std::string>> insertions;
-
-                for (auto& [name, sanitizedIdx] : hits) {
-                    if (!allowDupes && seen.contains(name)) continue;
-                    if (!onlinePlayers.contains(name)) continue;
-
-                    auto prefix = getPrefix(name);
-                    if (!prefix) continue;
-
-                    const size_t rawIdx = sanitizedToRawIndex(*msgField, sanitizedIdx);
-                    insertions.emplace_back(rawIdx, *prefix + extractFormat(rawIdx));
-                    seen.insert(name);
-                }
-
-                if (!insertions.empty()) {
-                    // Sort right-to-left so earlier insertions don't shift later positions
-                    std::ranges::sort(insertions, [](auto& a, auto& b) {
-                        return a.first > b.first;
-                    });
-
-                    for (auto& [insertPos, text] : insertions) {
-                        msgField->insert(std::min(insertPos, msgField->size()), text);
-                    }
-
-                    lastmesg = originalMsg;
-                }
-            }
-        }
-    }
-    catch (...) {
-        // Invalid packet data (can happen when exiting world)
-    }
-}
-
 
 void ClickGUI::onRender(RenderEvent &event) {
     // Handle deferred close from the key handler thread safely on the render thread.
@@ -400,18 +103,15 @@ void ClickGUI::onRender(RenderEvent &event) {
         // Mouse grab + active=false already done immediately in the key handler.
         // Only the unsafe state cleanup (strings, maps, ResetUIState) is deferred here.
         MC::lastMouseScroll = MouseAction::Release;
-        page.type = "normal";
+        leaveModulePage();
         curr = "modules";
         if (pendingSaveScrollPos) {
             saved_acumilatedPos = pendingSavedAccumPos;
             saved_acumilatedBarPos = pendingSavedAccumBarPos;
         }
         FlarialGUI::ResetUIState();
-        searchBarString = pendingSearchString;
-        // Don't write TextBoxes[0].text here — the GUI is closed, so no widget
-        // is reading it. The text will sync naturally when the SearchBar renders
-        // again on reopen (via TextBox's inactive-sync path).
-        // Writing to TextBoxes while the input thread may be reading was a race.
+        searchBarString.clear();
+        // TextBoxes[0].text is not changed here: the input thread may be reading it. The search bar does it when it is drawn.
 
         // Clear ImGui's active widget and input queue so stale text input
         // doesn't carry over to the next frame's NewFrame() processing.
@@ -446,7 +146,7 @@ void ClickGUI::onRender(RenderEvent &event) {
     // watermark
     if (SDK::getCurrentScreen() == "inventory_screen" || SDK::getCurrentScreen().contains("chest"))
         if (Client::settings.getSettingByName<bool>("watermark")->value)
-            FlarialGUI::image(IDR_FLARIAL_TITLE_PNG, D2D1::RectF(watermarkPos.x, watermarkPos.y, watermarkPos.x + watermarkWidth,
+            FlarialGUI::image(IDR_TITLE_PNG, D2D1::RectF(watermarkPos.x, watermarkPos.y, watermarkPos.x + watermarkWidth,
                                                                  watermarkPos.y + watermarkHeight));
 
 
@@ -482,7 +182,7 @@ void ClickGUI::onRender(RenderEvent &event) {
     // Render blur when there's any meaningful blur amount.
     bool shouldRenderBlur = !editmenu && realBlurAmount > 0.05f;
     if (shouldRenderBlur)
-        Blur::RenderBlur(event.RTV, 3, realBlurAmount);
+        Blur::RenderBlur(3, realBlurAmount);
 
     // Compute HUD fade opacity — inverse of blur progress.
     // As blur fades in, HUD elements smoothly fade out and vice versa.
@@ -551,10 +251,11 @@ void ClickGUI::onRender(RenderEvent &event) {
         float logoX = navx - Constraints::SpacingConstraint(0.05, logoWidthButReal) + (logoWidthButReal * 0.6);
         float logoY = (navy + navigationBarHeight / 2.0f - logoWidthButReal / 2.0f);
 
-        D2D1_COLOR_F fLARIALlOGO = ClickGUI::getColor("flariallogo");
+        D2D1_COLOR_F logoColor = ClickGUI::getColor("logo");
 
         if (!Client::settings.getSettingByName<bool>("noicons")->value) {
-            if (ModuleManager::getModule("Lewis")->getOps<bool>("lewislogo"))
+            const auto lewis = ModuleManager::getModule("Lewis");
+            if (lewis != nullptr && lewis->getOps<bool>("lewislogo"))
                 FlarialGUI::image(
                     IDR_LEWIS_PNG, D2D1::RectF(logoX - (logoWidthButReal * 0.2), logoY - (logoWidthButReal * 0.2),
                                                logoX + (logoWidthButReal * 1.4), logoY + (logoWidthButReal * 1.4)),
@@ -562,7 +263,7 @@ void ClickGUI::onRender(RenderEvent &event) {
             else
                 FlarialGUI::image(
                     IDR_WHITE_LOGO_PNG, D2D1::RectF(logoX, logoY, logoX + logoWidthButReal, logoY + logoWidthButReal),
-                    "PNG", true, FlarialGUI::D2DColorToImColor(fLARIALlOGO));
+                    "PNG", true, FlarialGUI::D2DColorToImColor(logoColor));
         }
         FlarialGUI::Tooltip("easter egg", logoX, logoY, "Never gonna give you up", logoWidthButReal, logoWidthButReal);
 
@@ -622,7 +323,7 @@ void ClickGUI::onRender(RenderEvent &event) {
             _scrollData.barscrollpos = FlarialGUI::barscrollpos;
 
             curr = "modules";
-            page.type = "normal";
+            leaveModulePage();
 
             // Save search string before ResetUIState clears TextBoxes
             std::string savedSearch = searchBarString;
@@ -698,6 +399,13 @@ void ClickGUI::onRender(RenderEvent &event) {
             FlarialGUI::TextBoxes[0].isActive = false;
             curr = "settings";
 
+            if (page.type != "normal") {
+                // From the settings of a module to the general ones
+                page.type = "normal";
+                FlarialGUI::ResetUIState();
+                _scrollData = {0, 0};
+            }
+
             saved_acumilatedPos = accumilatedPos;
             saved_acumilatedBarPos = accumilatedBarPos;
 
@@ -759,7 +467,7 @@ void ClickGUI::onRender(RenderEvent &event) {
             _scrollData.barscrollpos = FlarialGUI::barscrollpos;
 
             curr = "scripting";
-            page.type = "normal";
+            leaveModulePage();
 
             // Save search string before ResetUIState clears TextBoxes
             std::string savedSearch = searchBarString;
@@ -817,6 +525,7 @@ void ClickGUI::onRender(RenderEvent &event) {
                 curr)) {
             WinrtUtils::setCursorTypeThreaded(winrt::Windows::UI::Core::CoreCursorType::Arrow);
             this->active = false;
+            menuOpen = false;
             Client::SaveSettings();
             // FlarialGUI::Notify("Right click a module to directly go to their settings page.");
             // FlarialGUI::Notify("To disable this menu press ESC or " + getOps<std::string>("editmenubind"));
@@ -896,10 +605,7 @@ void ClickGUI::onRender(RenderEvent &event) {
 
                 FlarialGUI::PopSize();
 
-                if (ModuleManager::cguiRefresh && ScriptManager::initialized && ModuleManager::initialized) {
-                    ModuleManager::updateModulesVector();
-                    ModuleManager::cguiRefresh = false;
-                }
+                if (ModuleManager::cguiRefresh.exchange(false)) ModuleManager::updateModulesVector();
                 auto modules = ModuleManager::modulesVector;
 
                 // Count how many modules will actually be displayed (accounting for search filter)
@@ -1088,14 +794,9 @@ void ClickGUI::onRender(RenderEvent &event) {
                                      rectY + Constraints::SpacingConstraint(0.01, rectWidth), rectWidth,
                                      rectHeight);
 
-                if (Client::activeConfig.empty())
-                    Client::activeConfig = Client::settings.getSettingByName<std::string>(
-                        "currentConfig")->value;
-
-                if (Client::activeConfig != Client::settings.getSettingByName<std::string>("currentConfig")->value &&
-                    Client::activeConfig != "") {
-                    Client::switchConfig(Client::settings.getSettingByName<std::string>("currentConfig")->value);
-                    ModuleManager::restartModules = true;
+                // The list below only changes activeConfig: the switch itself happens here
+                if (Client::activeConfig != Client::settings.getSettingByName<std::string>("currentConfig")->value) {
+                    Client::switchConfig(std::string(Client::activeConfig));
                     FlarialGUI::UnsetScrollView();
                     FlarialGUI::PopSize();
                     FlarialGUI::PopSize();
@@ -1103,8 +804,7 @@ void ClickGUI::onRender(RenderEvent &event) {
                 }
                 Module *c = this->ghostMainModule;
                 c->addHeader("Config Manager");
-                c->addDropdown("Selected Config", "", Client::availableConfigs,
-                               Client::settings.getSettingByName<std::string>("currentConfig")->value);
+                c->addDropdown("Selected Config", "", Client::getConfigs(), Client::activeConfig);
                 c->addButton("Add a new config", "", "ADD", []() {
                     std::random_device rd;
                     std::mt19937 gen(rd());
@@ -1113,22 +813,19 @@ void ClickGUI::onRender(RenderEvent &event) {
 
                     int random_number = distrib(gen);
                     std::string configname = "config-" + std::to_string(random_number) + ".json";
-                    Client::createConfig(configname);
-                    FlarialGUI::Notify("Created & loaded: " + configname);
-                    ScriptMarketplace::reloadAllConfigs();
+                    if (Client::createConfig(configname)) FlarialGUI::Notify("Created & loaded: " + configname);
                 });
                 c->addButton("Remove selected config", "DELETES YOUR CURRENT CONFIG", "DELETE", []() {
                     if (Client::settings.getSettingByName<std::string>("currentConfig")->value != "default.json") {
                         std::string to = Client::settings.getSettingByName<std::string>("currentConfig")->value;
                         Client::deleteConfig(to);
-                        ScriptMarketplace::reloadAllConfigs();
                         FlarialGUI::Notify("Deleted " + to);
                     } else {
                         FlarialGUI::Notify("Cannot delete default config.");
                     }
                 });
                 c->addButton("Reload Configs", "Reloads the configs of all modules.", "RELOAD", []() {
-                    ScriptMarketplace::reloadAllConfigs();
+                    Client::reloadConfig();
                     std::string to = Client::settings.getSettingByName<std::string>("currentConfig")->value;
                     FlarialGUI::Notify("Reloaded " + to);
                 });
@@ -1141,7 +838,7 @@ void ClickGUI::onRender(RenderEvent &event) {
                 c->extraPadding();
 
                 c->addHeader("Fonts");
-                c->addToggle("Pixelate Fonts (Enable For MC Font)", "Reload Minecraft to take full effect",
+                c->addToggle("Pixelate Fonts (Enable For MC Font)", "",
                              Client::settings.getSettingByName<bool>("pixelateFonts")->value);
                 c->addTextBox("ClickGUI", "", Client::settings.getSettingByName<std::string>("fontname")->value, 48);
                 c->addSlider("Universal Font Scale", "",
@@ -1159,38 +856,15 @@ void ClickGUI::onRender(RenderEvent &event) {
 
                 c->addHeader("Rendering");
 
-                if (PlatformUtils::isUWP()) {
-                    c->addButton("Force Reload Minecraft", "Forces the swapchain to recreate.", "RELOAD", []() {
-                        SwapchainHook::recreate = true;
-                    });
+                c->addToggle("Unlimited FPS", "Ignores the V-Sync of the game. Turn it off if the picture tears.",
+                             Client::settings.getSettingByName<bool>("unlimitedfps")->value);
+                c->addToggle("High Priority", "The game goes before the other open programs, for steadier FPS.",
+                             Client::settings.getSettingByName<bool>("highPriority")->value);
+                if (GameSupport::has(SupportLevel::Full)) {
+                    c->addToggle("Better Frames", "Uses DirectX 11, without ray tracing. Restart the game to apply.",
+                                 Client::settings.getSettingByName<bool>("killdx")->value);
+                    c->addButton("Reload Scripts", "", "RELOAD", []() { ModuleManager::restartModules = true; });
                 }
-
-
-                c->addButton("Reload Scripts", "", "RELOAD", [&]() {
-                    ModuleManager::restartModules = true;
-                });
-
-                c->addElementText("Following Requires Restart");
-                c->extraPadding();
-
-                c->addToggle("Better Frames", "RTX Disabled, Restart Required.",
-                             Client::settings.getSettingByName<bool>("killdx")->value);
-
-                // VSync Disabler works on both UWP and GDK
-                c->addToggle("V-SYNC Disabler", "Restart Required.",
-                             Client::settings.getSettingByName<bool>("vsync")->value);
-
-                if (PlatformUtils::isUWP())
-                {
-                    c->addToggle("Recreate Swapchain At Start",
-                                 "May help with Better RenderDragon",
-                                 Client::settings.getSettingByName<bool>("recreateAtStart")->value);
-                }
-                c->extraPadding();
-
-                c->addElementText("Following Does Not Require Restart");
-                c->extraPadding();
-
                 c->addToggle("Disable Animations", "", Client::settings.getSettingByName<bool>("disableanims")->value);
                 c->addSlider("UI Blur Intensity", "", Client::settings.getSettingByName<float>("blurintensity")->value,
                              25.f);
@@ -1203,9 +877,9 @@ void ClickGUI::onRender(RenderEvent &event) {
                 c->addToggle("Inventory Watermark", "", Client::settings.getSettingByName<bool>("watermark")->value);
                 c->addToggle("Enabled Modules on Top", "",
                              Client::settings.getSettingByName<bool>("enabledModulesOnTop")->value);
-                c->addToggle("No UI Icons / Images", "Flarial only",
+                c->addToggle("No UI Icons / Images", "",
                              Client::settings.getSettingByName<bool>("noicons")->value);
-                c->addToggle("Disable UI Shadows", "Flarial only",
+                c->addToggle("Disable UI Shadows", "",
                              Client::settings.getSettingByName<bool>("noshadows")->value);
 
                 c->extraPadding();
@@ -1230,29 +904,6 @@ void ClickGUI::onRender(RenderEvent &event) {
                              Client::settings.getSettingByName<bool>("snappinglines")->value);
                 c->addToggle("Center Cursor", "Centers your cursor everytime you open your inventory, etc.",
                              Client::settings.getSettingByName<bool>("centreCursor")->value);
-                c->addToggle("Anonymous on API", "Stay anonymous on Flarial's API.",
-                             Client::settings.getSettingByName<bool>("anonymousApi")->value);
-                c->addToggle("API Usage", "Might disable some features when turned off.",
-                             Client::settings.getSettingByName<bool>("apiusage")->value);
-                c->addToggle("Promotions", "To donate & join discord. (pls keep on)",
-                             Client::settings.getSettingByName<bool>("promotions")->value);
-                c->addToggle("No Flarial Logo", "No Logo next to Nametag </3",
-                             Client::settings.getSettingByName<bool>("nologoicon")->value);
-                c->addToggle("No Flarial Chat Icon", "No [FLARIAL] in chat </3",
-                             Client::settings.getSettingByName<bool>("nochaticon")->value);
-                c->addConditionalToggle(
-                        !Client::settings.getSettingByName<bool>("nochaticon")->value,
-                        "Single watermark",
-                        "The [FLARIAL] tag will only apply to the first user found in each message.\nThis will be the player sending the messages in a local world.",
-                        Client::settings.getSettingByName<bool>("singlewatermark")->value
-                );
-                c->addConditionalToggle(
-                        !Client::settings.getSettingByName<bool>("nochaticon")->value &&
-                        !Client::settings.getSettingByName<bool>("singlewatermark")->value,
-                        "Watermark duplicate usernames",
-                        "Turning this off watermarks only the first instance of each username.",
-                        Client::settings.getSettingByName<bool>("watermarkduplicates")->value
-                );
                 c->addToggle("Clear Text Box When Clicked", "",
                              Client::settings.getSettingByName<bool>("clearTextBoxWhenClicked")->value);
 

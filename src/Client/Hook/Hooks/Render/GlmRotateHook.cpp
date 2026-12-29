@@ -4,7 +4,7 @@
 #include <glm/glm/ext/matrix_transform.hpp>
 
 void GlmRotateHook::GlmRotateCallback(glm::mat4x4& mat, float angle, float x, float y, float z) {
-    auto event = nes::make_holder<GlmRotateEvent>(mat, angle, glm::vec3(x, y, z));
+    auto event = makeEvent<GlmRotateEvent>(mat, angle, glm::vec3(x, y, z));
     eventMgr.trigger(event);
 
     if (!event->isCancelled()) {
@@ -13,7 +13,7 @@ void GlmRotateHook::GlmRotateCallback(glm::mat4x4& mat, float angle, float x, fl
 }
 
 glm::mat4x4 GlmRotateHook::GlmRotateCallback2(glm::mat4x4& mat, float angle, const glm::vec3& axis) {
-    auto event = nes::make_holder<GlmRotateEvent>(mat, angle, axis);
+    auto event = makeEvent<GlmRotateEvent>(mat, angle, axis);
     eventMgr.trigger(event);
 
     if (!event->isCancelled()) {

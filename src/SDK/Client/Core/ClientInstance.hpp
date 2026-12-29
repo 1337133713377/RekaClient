@@ -15,15 +15,15 @@
 #include "../Render/Camera.hpp"
 
 /// Primary interface to the Minecraft client; provides access to player, world, rendering, and network state.
+/// Accessors that return a pointer return nullptr when the running game version does not provide what they need.
 class ClientInstance {
 public:
     MinecraftGame* getMinecraftGame() {
-        // if (!SDK::clientInstance) return nullptr;
-        return hat::member_at<MinecraftGame*>(this, GET_OFFSET("ClientInstance::minecraftGame"));
+        return Memory::getPointer<MinecraftGame>(this, GET_OFFSET("ClientInstance::minecraftGame"));
     };
 
     GuiData *getGuiData() {
-        return hat::member_at<GuiData*>(this, GET_OFFSET("ClientInstance::guiData"));
+        return Memory::getPointer<GuiData>(this, GET_OFFSET("ClientInstance::guiData"));
     };
 
     GLMatrix getViewMatrix() {
@@ -31,8 +31,7 @@ public:
     };
 
     mce::Camera& getCamera() {
-        static int off = GET_OFFSET("ClientInstance::camera");
-        return hat::member_at<mce::Camera>(this, off);
+        return hat::member_at<mce::Camera>(this, GET_OFFSET("ClientInstance::camera"));
     }
 
     /// Returns the local player entity, or nullptr if not in a world.
@@ -47,9 +46,9 @@ public:
     /// Releases the mouse cursor back to normal system control.
     void releaseMouse();
 
-    static std::string getTopScreenName();
+    static const std::string& getTopScreenName();
 
-    std::string getScreenName();
+    static const std::string& getScreenName();
 
     /// Returns the level renderer; uses vfunc on 1.21.20+, direct member access on older versions.
     LevelRender *getLevelRender();
@@ -80,14 +79,15 @@ public:
     };
 
     LoopbackPacketSender *getPacketSender() {
-        return hat::member_at<LoopbackPacketSender *>(this, GET_OFFSET("ClientInstance::getPacketSender"));
+        return Memory::getPointer<LoopbackPacketSender>(this, GET_OFFSET("ClientInstance::getPacketSender"));
     }
 
     RaknetConnector *getRakNetConnector() {
-        if (getPacketSender() == nullptr)
-            return nullptr;
-
-        return getPacketSender()->networkSystem->remoteConnectorComposite->rakNetConnector;
+        auto* sender = getPacketSender();
+        auto* network = Memory::getPointer<NetworkSystem>(sender, GET_OFFSET("LoopbackPacketSender::networkSystem"));
+        auto* composite = Memory::getPointer<RemoteConnectorComposite>(
+            network, GET_OFFSET("NetworkSystem::remoteConnectorComposite"));
+        return Memory::getPointer<RaknetConnector>(composite, GET_OFFSET("RemoteConnectorComposite::rakNetConnector"));
     }
 
     /// Forces a recalculation of screen size and GUI scale (used for custom GUI scale overrides).

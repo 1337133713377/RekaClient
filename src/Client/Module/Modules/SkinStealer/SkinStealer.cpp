@@ -152,8 +152,11 @@ void SkinStealer::cloneSkin(std::string targetName) {
 
 void SkinStealer::onTick(TickEvent &event) {
     if (!clone) return;
-    if (!SDK::clientInstance->getLocalPlayer() || SDK::clientInstance->getLocalPlayer()->getLevel()->getHitResult().type != HitResultType::Entity) return;
-    std::string targetName = String::removeNonAlphanumeric(String::removeColorCodes(String::toLower(*SDK::clientInstance->getLocalPlayer()->getLevel()->getHitResult().getEntity()->getNametag())));
+    LocalPlayer* player = SDK::clientInstance ? SDK::clientInstance->getLocalPlayer() : nullptr;
+    if (!player || !player->getLevel() || player->getLevel()->getHitResult().type != HitResultType::Entity) return;
+    Actor* target = player->getLevel()->getHitResult().getEntity();
+    if (!target) return;
+    const std::string targetName = String::removeNonAlphanumeric(String::removeColorCodes(String::toLower(target->getNametagText())));
 
     cloneSkin(targetName);
 

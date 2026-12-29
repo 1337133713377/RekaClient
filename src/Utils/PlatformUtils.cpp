@@ -78,7 +78,7 @@ PlatformType PlatformUtils::detectPlatform() {
     LONG pkgResult = GetCurrentPackageFullName(&packageNameLength, nullptr);
     if (pkgResult != ERROR_INSUFFICIENT_BUFFER || packageNameLength == 0) {
         // No package identity. Still default to GDKInsecure rather than Win32,
-        // because Flarial is always injected into Minecraft and the GDK code paths
+        // because the client is always injected into Minecraft and the GDK code paths
         // (config directories, etc.) are the safe default for non-UWP.
         debugTrace(fmt::format("[PlatformDetect] No package identity (rc={}), defaulting to GDKInsecure",
                                pkgResult));
@@ -173,60 +173,9 @@ std::string PlatformUtils::getRoamingPath() {
     return "";
 }
 
-std::string PlatformUtils::getLocalPath() {
-
-    /*
-    * Due to GDK installs and custom launchers, the path "AppData/MinecraftBedrock/.../ is not guaranteed to exist.
-    * Launchers such as Levi simply bind this path to the folder corresponding to a
-    * specific version. This means that if a user installs Minecraft using a custom
-    * launcher, the AppData directory may either not exist (if levi was used before mc was ever installed from MS Store)
-     * or be irrelevant to the instance that Flarial is injected into.
-    *
-    * Previously, if this path did not exist, the application would crash. We now
-    * handle this case by assuming the user is on Levi, then checking the executable
-    * path and retrieving the MCBE user folders from there (Levi-specific behavior).
-    *
-    * If the path does exist but the user is using a custom launcher, the data found
-    * there (e.g., options.txt) may be irrelevant to the current instance of Minecraft. This can
-    * cause issues with OptionParser (which relies on options.txt updating) and any modules that depend on it.
-    */
-
-    wchar_t* appDataPath = nullptr;
-    HRESULT hr = SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &appDataPath);
-    
-    auto iteratePath = [](std::string path) -> std::string {
-        if(std::filesystem::exists(path)) {
-            for (const auto &entry: std::filesystem::directory_iterator(path)) {
-                if (entry.is_directory()) {
-                    return entry.path().string();
-                }
-            }
-        }
-
-        return "";
-    };
-
-    if (SUCCEEDED(hr) && appDataPath != nullptr) {
-        std::filesystem::path path(appDataPath);
-        CoTaskMemFree(appDataPath);
-
-        auto usersPath = path.string() + R"(\Minecraft Bedrock\Users\)";
-        auto resPath = iteratePath(usersPath);
-
-        if(!resPath.empty()) {
-            return resPath;
-        }
-        else {
-            auto currentPath = std::filesystem::current_path();
-            return iteratePath(currentPath.string() + R"(\Minecraft Bedrock\Users\)");
-        }
-    }
-
-    return "";
-}
-
-void PlatformUtils::openFolder(const std::string& folderPath) {
-    ShellExecuteW(nullptr, L"open", std::wstring(folderPath.begin(), folderPath.end()).c_str(), nullptr, nullptr, SW_SHOWDEFAULT);
+void PlatformUtils::openFolder(const std::filesystem::path& folder) {
+    if (isUWP()) WinrtUtils::openFolder(folder);
+    else ShellExecuteW(nullptr, L"open", folder.c_str(), nullptr, nullptr, SW_SHOWDEFAULT);
 }
 
 void PlatformUtils::launchURI(const std::string& uri) {

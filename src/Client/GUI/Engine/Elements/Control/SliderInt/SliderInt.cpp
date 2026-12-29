@@ -10,9 +10,9 @@ int FlarialGUI::SliderInt(int index, float x, float y, int& startingPoint, const
 	D2D1_COLOR_F disabledColor = ClickGUI::getColor("primary3");
 	D2D1_COLOR_F circleColor = ClickGUI::getColor("primary2");
 
-	color.a *= clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value;
-	disabledColor.a *= clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value;
-	circleColor.a *= clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value;
+	color.a *= FlarialGUI::overriddenAlpha;
+	disabledColor.a *= FlarialGUI::overriddenAlpha;
+	circleColor.a *= FlarialGUI::overriddenAlpha;
 
 	if (ClickGUI::settingsOpacity != 1) {
 		color.a = ClickGUI::settingsOpacity;
@@ -192,7 +192,7 @@ int FlarialGUI::SliderInt(int index, float x, float y, int& startingPoint, const
 	if (CursorInRect(farLeftX, y - (height * 3) / 2, totalWidth, height * 3) &&
 		MC::held &&
 		(SliderIntRects[index].isMovingElement || activeSliders == 0) &&
-		clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value > 0.95f) {
+		FlarialGUI::overriddenAlpha > 0.95f) {
 
 		SliderIntRects[index].movedX = MC::mousePos.x;
 		SliderIntRects[index].hasBeenMoved = true;
@@ -205,7 +205,7 @@ int FlarialGUI::SliderInt(int index, float x, float y, int& startingPoint, const
 	}
 
 	if (Utils::CursorInEllipse(circleX, circleY, Constraints::SpacingConstraint(circleRadius, 1.5f), Constraints::SpacingConstraint(circleRadius, 1.5f)) && MC::held &&
-		(activeSliders == 0 || SliderIntRects[index].isMovingElement) && clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value > 0.95f) {
+		(activeSliders == 0 || SliderIntRects[index].isMovingElement) && FlarialGUI::overriddenAlpha > 0.95f) {
 
 		if (MC::mousePos.x > farLeftX && MC::mousePos.x < farRightX) {
 
@@ -222,7 +222,7 @@ int FlarialGUI::SliderInt(int index, float x, float y, int& startingPoint, const
 		percentage = ((SliderIntRects[index].movedX - rectangleLeft) / rectangleWidth) * (maxValue - minValue) + minValue;
 		SliderIntRects[index].percentageX = percentage;
 	}
-	else if (MC::held && SliderIntRects[index].isMovingElement && clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value > 0.95f) {
+	else if (MC::held && SliderIntRects[index].isMovingElement && FlarialGUI::overriddenAlpha > 0.95f) {
 
 		if (MC::mousePos.x > farLeftX && MC::mousePos.x < farRightX) {
 

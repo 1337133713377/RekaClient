@@ -1,35 +1,29 @@
 #pragma once
 
-#include <array>
 #include "../Hook.hpp"
+#include "Modules/ClickGUI/ClickGUI.hpp"
 
+/// The game keeps the cursor inside its window. This one keeps it in the middle, so that it cannot reach another window.
 class TabOutFixHook : public Hook {
-private:
-    static inline BOOL (*_ClipCursor)(LPRECT) = NULL;
+    static inline decltype(&ClipCursor) original = nullptr;
 
-    static BOOL $ClipCursor(LPRECT lpRect)
-    {
-        if (lpRect && GetActiveWindow() && !ModuleManager::getModule("ClickGUI")->active)
-        {
-            GetClientRect(GetActiveWindow(), lpRect);
-            lpRect->left = (lpRect->right - lpRect->left) / 2;
-            lpRect->top = (lpRect->bottom - lpRect->top) / 2;
+    static BOOL WINAPI clipCursor(const RECT* area) {
+        const HWND window = GetActiveWindow();
+        if (area == nullptr || window == nullptr || ClickGUI::menuOpen) return original(area);
 
-            ClientToScreen(GetActiveWindow(), (LPPOINT)lpRect);
-            lpRect->right = lpRect->left;
-            lpRect->bottom = lpRect->top;
-        }
-        return _ClipCursor(lpRect);
+        RECT client;
+        GetClientRect(window, &client);
+        POINT middle{client.right / 2, client.bottom / 2};
+        ClientToScreen(window, &middle);
+
+        const RECT point{middle.x, middle.y, middle.x, middle.y};
+        return original(&point);
     }
 
 public:
-    TabOutFixHook() : Hook("TabOutFixHook",0)
-    {
+    TabOutFixHook() : Hook("TabOutFixHook", 0) {}
 
-    }
-
-    void enableHook() override
-    {
-        this->manualHook(ClipCursor, (void*)$ClipCursor, (void**)&_ClipCursor);
+    void enableHook() override {
+        manualHook(reinterpret_cast<void*>(&ClipCursor), reinterpret_cast<void*>(&clipCursor), reinterpret_cast<void**>(&original));
     }
 };

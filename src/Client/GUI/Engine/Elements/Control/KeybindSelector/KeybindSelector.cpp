@@ -39,7 +39,7 @@ void FlarialGUI::KeybindSelector(const int index, float x, float y, std::string 
 
     D2D1_COLOR_F col = KeybindSelectors[index].isActive ? ClickGUI::getColor("primary1") : ClickGUI::getColor("primary3");
 
-    clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value;
+    FlarialGUI::overriddenAlpha;
     if (ClickGUI::settingsOpacity != 1) col.a = ClickGUI::settingsOpacity;
 
     float texty = y;
@@ -164,10 +164,7 @@ void FlarialGUI::KeybindSelector(const int index, float x, float y, std::string 
                    Client::settings.getSettingByName<bool>("resettableSettings")->value &&
                    moduleName != "" && settingName != "") {
             KeybindSelectors[index].isActive = false;
-            auto mod = ModuleManager::getModule(moduleName);
-            mod->settings.deleteSetting(settingName);
-            mod->defaultConfig();
-            keybind = mod->settings.getSettingByName<std::string>(settingName)->value;
+            if (auto mod = ModuleManager::getModule(moduleName)) keybind = mod->resetSetting<std::string>(settingName);
         }
     }
 }

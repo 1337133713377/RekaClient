@@ -1,198 +1,105 @@
 #pragma once
 
-#include <format>
-#include <windows.h>
-#include <unknwn.h>
-#include "../../../../Client.hpp"
-#include "../../../Manager.hpp"
-#include "Utils/Utils.hpp"
+#include <algorithm>
+#include <chrono>
+#include <deque>
+#include <mutex>
 
-class ClickData {
+#include <Client/Client.hpp>
+#include <Client/Module/Manager.hpp>
+#include <Events/Input/MouseEvent.hpp>
+
+/// Clicks of the last second. The window thread adds them, the render thread counts them.
+class ClickCounter {
+    using Clock = std::chrono::steady_clock;
+
+    std::mutex mutex;
+    std::deque<Clock::time_point> clicks;
+
 public:
-    double timestamp;  // Milliseconds since some reference point
-    // ... other click data members ...
+    void add() {
+        std::lock_guard lock(mutex);
+        clicks.push_back(Clock::now());
+    }
+
+    int getClicksPerSecond() {
+        std::lock_guard lock(mutex);
+        const auto oneSecondAgo = Clock::now() - std::chrono::seconds(1);
+        while (!clicks.empty() && clicks.front() < oneSecondAgo) clicks.pop_front();
+        return static_cast<int>(clicks.size());
+    }
 };
-    
+
+/// Lets clicks through at a steady rate.
 class RateLimiter {
+    using Clock = std::chrono::steady_clock;
+
+    double tokens = 1.0;
+    Clock::time_point lastRefill = Clock::now();
+
 public:
-    RateLimiter(float cps) : rate(cps), tokens(cps), lastRefill(std::chrono::steady_clock::now()) {
+    bool allow(double clicksPerSecond) {
+        if (clicksPerSecond <= 0.0) return true;
+
+        const auto now = Clock::now();
+        const double seconds = std::chrono::duration<double>(now - lastRefill).count();
+        lastRefill = now;
+
+        // A pause earns one click at most, otherwise a burst would follow it
+        const double earned = std::min(seconds * clicksPerSecond, 1.0);
+        tokens = std::min(tokens + earned, clicksPerSecond);
+
+        if (tokens < 1.0) return false;
+        tokens -= 1.0;
+        return true;
     }
-
-    bool allow() {
-        if (rate <= 0.0f) return true;
-
-        using Clock = std::chrono::steady_clock;
-        auto now = Clock::now();
-        
-        // Calculate time elapsed since last refill
-        auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - lastRefill).count();
-        
-        // Refill tokens based on elapsed time, but limit refill to prevent bursts
-        if (elapsed > 0) {
-            // Limit the elapsed time to prevent large token refills after inactivity
-            double cappedElapsed = std::min(static_cast<double>(elapsed), 1000.0 / rate); // Max 1 second worth of tokens
-            double tokensToAdd = (static_cast<double>(rate) * cappedElapsed) / 1000.0;
-            tokens = std::min(static_cast<double>(rate), tokens + tokensToAdd);
-            lastRefill = now;
-        }
-
-        // Check if we have enough tokens
-        if (tokens >= 1.0) {
-            tokens -= 1.0;
-            return true;
-        }
-        
-        return false;
-    }
-
-    void setRate(float cps) {
-        rate = cps;
-        // Don't reset tokens to avoid sudden bursts when rate changes
-        if (tokens > static_cast<double>(rate)) {
-            tokens = static_cast<double>(rate); // Cap tokens to new rate
-        }
-    }
-
-private:
-    float rate;
-    double tokens;
-    std::chrono::steady_clock::time_point lastRefill;
 };
 
-class GUIMouseListener : public Listener {
+/// State of the mouse for the menu, and clicks per second for the HUD.
+class GUIMouseListener {
+    static inline ClickCounter leftClicks;
+    static inline ClickCounter rightClicks;
+    static inline RateLimiter leftLimiter;
+    static inline RateLimiter rightLimiter;
+
 public:
-    static inline RateLimiter leftLimiter = { 0.0f };
-    static inline RateLimiter rightLimiter = { 0.0f };
-    static inline std::vector<ClickData> leftClickList;
-    static inline std::vector<ClickData> rightClickList;
-    static inline std::deque<std::chrono::steady_clock::time_point> leftClicks;
-    static inline std::deque<std::chrono::steady_clock::time_point> rightClicks;
-    static inline std::chrono::time_point<std::chrono::high_resolution_clock> lastRightClick;
-    static inline std::chrono::time_point<std::chrono::high_resolution_clock> lastLeftClick;
+    static int GetLeftCPS() { return leftClicks.getClicksPerSecond(); }
+    static int GetRightCPS() { return rightClicks.getClicksPerSecond(); }
 
-    void onMouse(MouseEvent &event) {
-        GUIMouseListener::handleMouse(event);
-    };
+    /// Remembers what the mouse does, for everything drawn on the screen.
+    static void trackMouse(const MouseEvent& event) {
+        const MouseButton button = event.getButton();
+        const MouseAction action = event.getAction();
 
-    static void handleMouse(MouseEvent& event) {
         if (event.getMouseX() != 0) MC::mousePos.x = event.getMouseX();
         if (event.getMouseY() != 0) MC::mousePos.y = event.getMouseY();
-        MC::mouseButton = event.getButton();
-        MC::mouseAction = event.getAction();
-        if (event.getButton() != MouseButton::None) MC::lastMouseButton = event.getButton();
+        MC::mouseButton = button;
+        MC::mouseAction = action;
+        if (button == MouseButton::None) return;
 
-        if (event.getButton() != MouseButton::None && event.getAction() == MouseAction::Press) {
-            MC::held = true;
-            if (event.getButton() == MouseButton::Left) MC::heldLeft = true;
-            if (event.getButton() == MouseButton::Right) MC::heldRight = true;
-        }
-        if (event.getButton() != MouseButton::None && event.getAction() == MouseAction::Release) {
-            MC::held = false;
-            if (event.getButton() == MouseButton::Left) MC::heldLeft = false;
-            if (event.getButton() == MouseButton::Right) MC::heldRight = false;
-        }
+        MC::lastMouseButton = button;
+        if (action != MouseAction::Press && action != MouseAction::Release) return;
 
-        auto limiterMod = ModuleManager::getModule("CPS Limiter");
-        //if (!limiterMod) return;
+        MC::held = action == MouseAction::Press;
+        if (button == MouseButton::Left) MC::heldLeft = MC::held;
+        if (button == MouseButton::Right) MC::heldRight = MC::held;
+    }
 
-        if (SDK::getCurrentScreen() == "hud_screen" || SDK::getCurrentScreen() == "f3_screen" || SDK::getCurrentScreen() == "zoom_screen") {
-            GUIMouseListener::leftLimiter.setRate(limiterMod->getOps<int>("Left"));
-            GUIMouseListener::rightLimiter.setRate(limiterMod->getOps<int>("Right"));
+    /// Counts a click made while playing, or cancels it when "CPS Limiter" finds it too early.
+    static void countClick(MouseEvent& event) {
+        const bool isLeft = event.getButton() == MouseButton::Left;
+        if (event.getAction() != MouseAction::Press || (!isLeft && event.getButton() != MouseButton::Right)) return;
 
-            using MB = MouseButton;
+        const std::string& screen = SDK::getCurrentScreen();
+        if (screen != "hud_screen" && screen != "f3_screen" && screen != "zoom_screen") return;
 
-            if (event.getButton() == MB::Left && MC::held) {
-                if (!GUIMouseListener::leftLimiter.allow() && limiterMod->getOps<bool>("enabled")) {
-                    event.cancel();
-                    return;
-                }
-                GUIMouseListener::AddLeftClick();
-            }
-            else if (event.getButton() == MB::Right && MC::held) {
-                if (!GUIMouseListener::rightLimiter.allow() && limiterMod->getOps<bool>("enabled")) {
-                    event.cancel();
-                    return;
-                }
-                GUIMouseListener::AddRightClick();
+        if (const auto limiter = ModuleManager::getModule("CPS Limiter"); limiter && limiter->isEnabled()) {
+            const int limit = limiter->getOps<int>(isLeft ? "Left" : "Right");
+            if (!(isLeft ? leftLimiter : rightLimiter).allow(limit)) {
+                event.cancel();
+                return;
             }
         }
-    }
-
-    GUIMouseListener() {
-        Listen(this, MouseEvent, &GUIMouseListener::onMouse);
-    }
-
-    ~GUIMouseListener() {
-        Deafen(this, MouseEvent, &GUIMouseListener::onMouse);
-    }
-
-    static void AddLeftClick() {
-        ClickData click{};
-        click.timestamp = Utils::Microtime();
-        GUIMouseListener::leftClickList.insert(GUIMouseListener::leftClickList.begin(), click);
-
-        if (GUIMouseListener::leftClickList.size() >= 100) {
-            GUIMouseListener::leftClickList.pop_back();
-        }
-    }
-
-    static void AddRightClick() {
-        ClickData click{};
-        click.timestamp = Utils::Microtime();
-        GUIMouseListener::rightClickList.insert(GUIMouseListener::rightClickList.begin(), click);
-
-        if (GUIMouseListener::rightClickList.size() >= 100) {
-            GUIMouseListener::rightClickList.pop_back();
-        }
-    }
-
-    static int GetLeftCPS() {
-        if (GUIMouseListener::leftClickList.empty()) {
-            return 0;
-        }
-
-        double currentMicros = Utils::Microtime();
-        auto count = std::count_if(GUIMouseListener::leftClickList.begin(), GUIMouseListener::leftClickList.end(), [currentMicros](const ClickData& click) {
-            return (currentMicros - click.timestamp <= 1.0);
-            });
-
-        return (int)std::round(count);
-    }
-
-    static int GetRightCPS() {
-        if (GUIMouseListener::rightClickList.empty()) {
-            return 0;
-        }
-
-        double currentMicros = Utils::Microtime();
-        auto count = std::count_if(GUIMouseListener::rightClickList.begin(), GUIMouseListener::rightClickList.end(),
-            [currentMicros](const ClickData& click) {
-                return (currentMicros - click.timestamp <= 1.0);
-            });
-
-        return (int)std::round(count);
-    }
-
-    static double getCurrentTime() {
-        using namespace std::chrono;
-        return duration<double>(high_resolution_clock::now().time_since_epoch()).count();
-    }
-
-    // Helper to try a click against a given deque + limit.
-    static bool tryLimit(std::deque<std::chrono::steady_clock::time_point>& q, float cpsLimit) {
-        using Clock = std::chrono::steady_clock;
-        auto now = Clock::now();
-        auto oneSecAgo = now - std::chrono::seconds(1);
-
-        while (!q.empty() && q.front() < oneSecAgo) {
-            q.pop_front();
-        }
-
-        if (static_cast<int>(q.size()) >= static_cast<int>(cpsLimit)) {
-            return false;
-        }
-
-        q.push_back(now);
-        return true;
+        (isLeft ? leftClicks : rightClicks).add();
     }
 };

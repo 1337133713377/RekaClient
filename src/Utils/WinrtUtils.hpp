@@ -1,12 +1,11 @@
 #pragma once
 
-#include <string>
-#include <vector>
 #include <atomic>
-#include <winrt/Windows.Storage.h>
-#include <winrt/Windows.System.h>
+#include <filesystem>
+#include <functional>
+#include <string>
+
 #include <winrt/Windows.UI.Core.h>
-#include <winrt/Windows.ApplicationModel.Core.h>
 
 struct Version {
     int major = 0;
@@ -18,41 +17,28 @@ struct Version {
 class WinrtUtils {
 public:
     class impl {
-        public:
+    public:
         static Version getGameVersion();
         static std::string toRawString(const Version& version);
     };
 
-    inline static std::atomic<winrt::Windows::UI::Core::CoreCursorType> currentCursorType{winrt::Windows::UI::Core::CoreCursorType::Arrow};
-    static winrt::Windows::UI::Core::CoreCursorType getCursorType();
-    static void setCursor(winrt::Windows::UI::Core::CoreCursor cursor);
-    static void setCursorTypeThreaded(winrt::Windows::UI::Core::CoreCursorType cursor, int resId = 0);
-
-    static void setWindowTitle(const std::string& title);
+    /// The version as the game shows it.
     static std::string getFormattedVersion();
 
-    // UWP-style async file pickers (work on UWP, emulated on GDK)
-    static winrt::Windows::Foundation::IAsyncOperation<winrt::Windows::Foundation::Collections::IVector<winrt::Windows::Storage::StorageFile>> pickFiles(std::wstring_view fileType = L"*");
-    static winrt::Windows::Foundation::IAsyncAction pickAndCopyFiles(std::wstring_view fileType, std::string path);
+    /// Cursor that the menu wants to show.
+    inline static std::atomic<winrt::Windows::UI::Core::CoreCursorType> currentCursorType{winrt::Windows::UI::Core::CoreCursorType::Arrow};
+    static void setCursorTypeThreaded(winrt::Windows::UI::Core::CoreCursorType cursor) { currentCursorType = cursor; }
 
+    /// Asks the player for files, then copies them into a folder of the client.
+    /// @param extension Such as L".json", or L"*" for any file.
+    /// @param overwrite When false, a file that has the name of an existing one gets another name.
+    /// @param onImported Called from another thread with the name of each copy.
+    static void importFiles(const std::wstring& extension, const std::filesystem::path& folder, bool overwrite,
+                            const std::function<void(const std::string& name)>& onImported);
+
+    // For the Universal Windows Platform only, see PlatformUtils
     static void launchURI(const std::string& uri);
-    static void openSubFolder(const std::string& subFolder);
-
+    static void openFolder(const std::filesystem::path& folder);
     static void setClipboard(const std::string& text);
     static std::string getClipboard();
-
-    static void showMessageBox(const std::string& title, const std::string& message);
-    static void showNotification(const std::string& title, const std::string& message);
-
-    // Platform-agnostic versions (work on both UWP and GDK)
-    static void setCursorVisibility(bool visible);
-
-    // Synchronous file picker for GDK (returns paths instead of StorageFile)
-    static std::vector<std::string> pickFilesSync(const std::string& filter = "*.*");
-
-    static void cacheUIHandles() noexcept; // MUST be called from UI (ASTA) thread
-    static bool hasCachedUIHandles() noexcept;
-    static void setCursorOnUI(winrt::Windows::UI::Core::CoreCursor cursor); // optional direct UI call
-
-    static void installPointerHook() noexcept;
 };

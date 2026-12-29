@@ -1,6 +1,7 @@
 #include "VersionUtils.hpp"
 
 #include <Client/Client.hpp>
+#include <Utils/GameSupport.hpp>
 #include <Utils/Memory/Game/Offset/OffsetInit.hpp>
 #include <Utils/Memory/Game/Sig/SigInit.hpp>
 #include <Utils/WinrtUtils.hpp>
@@ -111,30 +112,25 @@ bool VersionUtils::isSupported(const std::string& version) {
 
 
 void VersionUtils::addData() {
-    std::thread t1([&](){
-        for (const auto&[fst, snd] : versions) {
-            snd.first(); // Load signatures
-            if (fst == Client::version) {
-                break;
+    switch (GameSupport::level()) {
+        case SupportLevel::Full:
+            // Each table only holds what changed, so they are applied from the oldest up to the running version.
+            for (const auto& [name, load] : versions) {
+                load.first(); // Signatures
+                load.second(); // Offsets
+                if (name == Client::version) break;
             }
-        }
-    });
-
-    std::thread t2([&](){
-        for (const auto&[fst, snd] : versions) {
-            snd.second(); // Load offsets
-            if (fst == Client::version) {
-                break;
-            }
-        }
-    });
-
-
-    t1.join();
-    t2.join();
+            break;
+        case SupportLevel::Verified:
+            SigInit::init2670();
+            OffsetInit::init2670();
+            break;
+        case SupportLevel::Basic:
+            break;
+    }
 
     Mgr.scanAllSignatures();
-
+    Mgr.markComplete();
 }
 
 bool VersionUtils::checkAboveOrEqual(const int m, const int b) {

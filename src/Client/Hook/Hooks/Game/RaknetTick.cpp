@@ -46,7 +46,7 @@ void RaknetTickHook::callback(RaknetConnector *raknet) {
 
         }
 
-        auto event = nes::make_holder<RaknetTickEvent>();
+        auto event = makeEvent<RaknetTickEvent>();
         eventMgr.trigger(event);
     }
 }

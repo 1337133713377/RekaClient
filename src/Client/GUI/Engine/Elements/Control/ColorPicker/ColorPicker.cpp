@@ -40,7 +40,7 @@ void FlarialGUI::ColorPicker(const int index, float x, float y, std::string modu
     y -= s / 2.f;
 
     D2D1_COLOR_F baseColor = ClickGUI::getColor("primary4");
-    baseColor.a *= clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value;
+    baseColor.a *= FlarialGUI::overriddenAlpha;
 
     FlarialGUI::RoundedRect(x, y + s * 0.15f, baseColor, s * 4.125f, s, round.x, round.x);
 
@@ -58,7 +58,7 @@ void FlarialGUI::ColorPicker(const int index, float x, float y, std::string modu
         );
     } else {
         D2D1_COLOR_F color = mod->getColor(settingName);
-        color.a *= clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value;
+        color.a *= FlarialGUI::overriddenAlpha;
         FlarialGUI::RoundedRect(x + Constraints::SpacingConstraint(0.1, s), y + s * 0.21f, color, s * 0.85f, s * 0.85f, round.x, round.x);
     }
 
@@ -74,7 +74,7 @@ void FlarialGUI::ColorPicker(const int index, float x, float y, std::string modu
 
     TextBoxes[index].curBgCol = FlarialGUI::LerpColor(TextBoxes[index].curBgCol, CursorInRect(x, y + (isInScrollView ? scrollpos : 0), s * 3.f, s * 0.82f) ? D2D1::ColorF(col.r * 0.8, col.g * 0.8, col.b * 0.8, col.a) : col, 0.1f * FlarialGUI::frameFactor);
 
-    col.a *= clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value;
+    col.a *= FlarialGUI::overriddenAlpha;
 
     if (CursorInRect(x + Constraints::SpacingConstraint(1.05, s), y + (isInScrollView ? scrollpos : 0), s * 3.f, s * 0.82f) && !TextBoxes[index].isHovering) {
         TextBoxes[index].isHovering = true;
@@ -141,12 +141,10 @@ void FlarialGUI::ColorPicker(const int index, float x, float y, std::string modu
         bool resettableSettingsEnabled = Client::settings.getSettingByName<bool>("resettableSettings")->value;
         if (resettableSettingsEnabled && moduleName != "" && settingName != "") {
             activeColorPickerWindows = 0;
-            mod->settings.deleteSetting(settingName + "Col");
-            mod->settings.deleteSetting(settingName + "Opacity");
-            mod->settings.deleteSetting(settingName + "RGB");
             resetColorPicker(index);
-            mod->defaultConfig();
-            text = "#" + mod->getOps<std::string>(settingName + "Col");
+            mod->resetSetting<std::string>(settingName + "Col");
+            mod->resetSetting<float>(settingName + "Opacity");
+            mod->resetSetting<bool>(settingName + "RGB");
         }
     }
 
@@ -209,7 +207,7 @@ void FlarialGUI::ColorPicker(const int index, float x, float y, std::string &hex
         );
     } else {
         D2D1_COLOR_F color = FlarialGUI::HexToColorF(hex);
-        color.a = clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value;
+        color.a = FlarialGUI::overriddenAlpha;
         FlarialGUI::RoundedRect(x + Constraints::SpacingConstraint(0.1, s), y + s * 0.21f, color, s * 0.85f, s * 0.85f, round.x, round.x);
     }
 
@@ -268,11 +266,7 @@ void FlarialGUI::ColorPicker(const int index, float x, float y, std::string &hex
     if (CursorInRect(x + Constraints::SpacingConstraint(0.1, s), clickingY + s * 0.21f, s * 0.85f, s * 0.85f) && MC::mouseButton == MouseButton::Right && !MC::held) {
         bool resettableSettingsEnabled = Client::settings.getSettingByName<bool>("resettableSettings")->value;
         if (resettableSettingsEnabled && moduleName != "" && settingName != "") {
-            auto mod = ModuleManager::getModule(moduleName);
-            mod->settings.deleteSetting(settingName);
-            mod->defaultConfig();
-            hex = mod->settings.getSettingByName<std::string>(settingName)->value;
-            text = "#" + hex;
+            if (auto mod = ModuleManager::getModule(moduleName)) hex = mod->resetSetting<std::string>(settingName);
         }
     }
 

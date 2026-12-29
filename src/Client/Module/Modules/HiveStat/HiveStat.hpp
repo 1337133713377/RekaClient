@@ -7,23 +7,25 @@
 #include "Events/Render/RenderEvent.hpp"
 #include <atomic>
 #include <chrono>
+#include <map>
+#include <memory>
 #include <mutex>
+#include <set>
 #include <shared_mutex>
 #include <unordered_set>
 
 
 class HiveStat : public Module
 {
-    std::vector<std::pair<std::string, Hive::PlayerStats>> playerStatsList;
-    std::vector<std::string> queueList;
-    std::shared_mutex queueMutex;
-    std::condition_variable_any queueCondition;
-    std::thread fetchThread;
-    bool stopThread = false;
+    // Results of the web requests, written by the background jobs and read by the render thread
+    std::shared_mutex statsMutex;
+    std::map<std::string, std::shared_ptr<const Hive::PlayerStats>, std::less<>> playerStats;
+    std::set<std::string, std::less<>> requestedPlayers;
+    unsigned int statsGeneration = 0; // Changes when the results are cleared: late answers are ignored
+
     bool renderOverlay = true;
     Vec2<float> currentPos;
     bool shouldReset = false;
-    std::map<std::string, std::thread> playerThreads;
     std::vector<Hive::LeaderboardEntry> leaderboardEntries;
     std::mutex leaderboardMutex;
     std::atomic<bool> leaderboardFetchInProgress = false;
@@ -98,7 +100,12 @@ public:
 
     void settingsRender(float settingsOffset) override;
 
-    void fetchPlayerStats(const std::string& playerName);
+    /// Forgets the statistics of the previous game.
+    void clearResults();
+    std::shared_ptr<const Hive::PlayerStats> findStats(const std::string& playerName);
+
+    /// Asks for the statistics of a player in the background, once.
+    void requestPlayerStats(const std::string& gameId, const std::string& playerName);
     void fetchLeaderboard(const std::string& gameId, bool monthly);
 
     void onRender(RenderEvent& event);

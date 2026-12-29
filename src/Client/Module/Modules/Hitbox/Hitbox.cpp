@@ -151,7 +151,7 @@ void Hitbox::onPerspectiveChange(PerspectiveEvent &event) {
 void Hitbox::onRender(RenderEvent &event) {
     if (!this->isEnabled()) return;
     if (!SDK::clientInstance || !SDK::clientInstance->getLocalPlayer() || SDK::getCurrentScreen() != "hud_screen" ||
-        !SDK::clientInstance->getLocalPlayer()->getLevel() || ModuleManager::getModule("ClickGUI")->active || FlarialGUI::inMenu)
+        !SDK::clientInstance->getLocalPlayer()->getLevel() || ClickGUI::menuOpen || FlarialGUI::inMenu)
         return;
 
     auto player = SDK::clientInstance->getLocalPlayer();

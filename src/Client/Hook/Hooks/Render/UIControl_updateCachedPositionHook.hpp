@@ -10,7 +10,7 @@ private:
 
         auto* res = setCachedPosition(_this);
 
-        auto event = nes::make_holder<UIControlGetPositionEvent>(_this, res);
+        auto event = makeEvent<UIControlGetPositionEvent>(_this, res);
         eventMgr.trigger(event);
 
         return res;
@@ -21,7 +21,7 @@ private:
 
         setCachedPosition(_this);
 
-        auto event = nes::make_holder<UIControlGetPositionEvent>(_this, nullptr);
+        auto event = makeEvent<UIControlGetPositionEvent>(_this, nullptr);
         eventMgr.trigger(event);
 
         return;

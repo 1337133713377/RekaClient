@@ -1,34 +1,25 @@
 #pragma once
-#include <winrt/base.h>
-#include "Client.hpp"
-#include "SwapchainHook.hpp"
-#include "unknwnbase.h"
-using ::IUnknown;
 
+#include "MethodHook.hpp"
+
+#include <dxgi1_6.h>
+
+/// Notices the swapchains the game creates, in its versions for the Microsoft Store (UWP).
 class CreateSwapchainForCoreWindowHook {
-
-  // CREDIT @AETOPIA
-
-  typedef HRESULT (__thiscall* original)
-    (IDXGIFactory2 *This, IUnknown *pDevice, ::IUnknown *pWindow, const DXGI_SWAP_CHAIN_DESC1 *pDesc,
-    IDXGIOutput *pRestrictToOutput, IDXGISwapChain1 **ppSwapChain);
-
-  static HRESULT CreateSwapChainForCoreWindowCallback(
-    IDXGIFactory2 *This,
-    ::IUnknown *pDevice,
-    IUnknown *pWindow,
-    DXGI_SWAP_CHAIN_DESC1 *pDesc,
-    IDXGIOutput *pRestrictToOutput,
-    IDXGISwapChain1 **ppSwapChain);
-
-  static inline original funcOriginal = nullptr;
+    // CREDIT @AETOPIA
 
 public:
-  static void hook(IDXGIFactory2 *pFactory);
+    static void hook(IDXGIFactory2* factory);
 
-#if defined(__DEBUG__)
-  // Move DX export-hook installers into this class so definitions can be in DX11/DX12 cpp files.
-  static void HookD3D11Exports();
-  static void HookD3D12Exports();
-#endif
+private:
+    using Create = HRESULT(STDMETHODCALLTYPE*)(IDXGIFactory2*, ::IUnknown*, ::IUnknown*, const DXGI_SWAP_CHAIN_DESC1*,
+                                               IDXGIOutput*, IDXGISwapChain1**);
+
+    static HRESULT STDMETHODCALLTYPE callback(IDXGIFactory2* factory, ::IUnknown* device, ::IUnknown* window,
+                                              const DXGI_SWAP_CHAIN_DESC1* description, IDXGIOutput* output,
+                                              IDXGISwapChain1** created);
+
+    static inline Create original = nullptr;
+    static inline MethodHook method{"CreateSwapChainForCoreWindow", reinterpret_cast<void*>(&callback),
+                                    reinterpret_cast<void**>(&original)};
 };

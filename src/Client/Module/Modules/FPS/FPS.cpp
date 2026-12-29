@@ -32,14 +32,3 @@ void FPS::customSettings() {
     addConditionalSlider(getOps<bool>("spoof"), "Spoofer", "Adjusts the displayed FPS.", "fpsSpoofer", 10.0f);
 }
 
-void FPS::customInit() {
-    Listen(this, RenderUnderUIEvent, &FPS::onRenderUnderUI)
-}
-
-void FPS::customCleanup() {
-    Deafen(this, RenderUnderUIEvent, &FPS::onRenderUnderUI)
-}
-
-void FPS::onRenderUnderUI(RenderUnderUIEvent &event) {
-    //Blur::RenderBlur(event.RTV, 3, 5.f);
-}

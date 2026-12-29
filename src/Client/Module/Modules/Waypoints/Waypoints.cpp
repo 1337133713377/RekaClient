@@ -462,7 +462,7 @@ void Waypoints::onKey(KeyEvent& event) {
 
 
 void Waypoints::onRender3D(Render3DEvent& event) {
-	if (ModuleManager::getModule("ClickGUI")->active) return;
+	if (ClickGUI::menuOpen) return;
 	if (!SDK::clientInstance || !SDK::clientInstance->getLocalPlayer()) return;
 
 	for (auto pair : WaypointList) {

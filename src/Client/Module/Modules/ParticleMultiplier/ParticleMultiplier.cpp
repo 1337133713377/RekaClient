@@ -44,7 +44,7 @@ void ParticleMultiplier::settingsRender(float settingsOffset) {
 }
 
 void ParticleMultiplier::onRender(RenderEvent &event) {
-    if (SDK::currentScreen != "hud_screen")
+    if (SDK::getCurrentScreen() != "hud_screen")
     {
         stolenDispatcher = nullptr;
         stolenIdentifier = nullptr;
@@ -56,7 +56,7 @@ void ParticleMultiplier::onPacketReceive(PacketEvent& event)
 {
     if (!this->isEnabled()) return;
 
-    Logger::debug(SDK::currentScreen);
+    Logger::debug(SDK::getCurrentScreen());
 
 
     MinecraftPacketIds id = event.getPacket()->getId();

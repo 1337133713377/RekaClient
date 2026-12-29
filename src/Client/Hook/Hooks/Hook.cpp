@@ -1,11 +1,10 @@
 #include "Hook.hpp"
-#include <libhat/Scanner.hpp>
+
 #include <utility>
 
-Hook::Hook(std::string name, uintptr_t address) {
-    this->name = std::move(name);
-    this->address = address;
-}
+#include <Utils/Logger/Logger.hpp>
+
+Hook::Hook(std::string name, uintptr_t address) : address(address), name(std::move(name)) {}
 
 Hook::~Hook() = default;
 
@@ -13,8 +12,8 @@ void Hook::enableHook() {
 }
 
 bool Hook::autoHook(void *callbackPtr, void **funcOriginal) {
-    if(address == 0) return false;
-    return this->manualHook((void *) address, callbackPtr, funcOriginal);
+    if (address == 0) return false;
+    return this->manualHook(reinterpret_cast<void *>(address), callbackPtr, funcOriginal);
 }
 
 bool Hook::manualHook(void *hookAddr, void *callbackPtr, void **funcOriginal) {
@@ -23,9 +22,11 @@ bool Hook::manualHook(void *hookAddr, void *callbackPtr, void **funcOriginal) {
         return false;
     }
 
-    MH_CreateHook(hookAddr, callbackPtr, funcOriginal);
-    if (MH_QueueEnableHook(hookAddr) != MH_OK) {
-        Logger::custom(fg(fmt::color::crimson), "Hook", "Failed to find address of {}", this->name);
+    MH_STATUS status = MH_CreateHook(hookAddr, callbackPtr, funcOriginal);
+    if (status == MH_OK) status = MH_QueueEnableHook(hookAddr);
+
+    if (status != MH_OK) {
+        Logger::custom(fg(fmt::color::crimson), "Hook", "Failed to hook {}: {}", this->name, MH_StatusToString(status));
         return false;
     }
 

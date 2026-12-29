@@ -35,7 +35,7 @@ void __fastcall BoneTransformHook::Callback(
     const float origRz = rotation[2];
 
     // Fire event — listeners can modify rotation[] in place
-    auto event = nes::make_holder<BoneTransformEvent>(nameHash, rotation);
+    auto event = makeEvent<BoneTransformEvent>(nameHash, rotation);
     eventMgr.trigger(event);
 
     funcOriginal(boneOrientation, offset, matrix);

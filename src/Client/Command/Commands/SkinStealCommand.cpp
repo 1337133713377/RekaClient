@@ -119,35 +119,20 @@ std::vector<unsigned char> SkinStealCommand::cropHead(const Image &originalImage
 }
 
 void SkinStealCommand::SaveSkin(std::string name, Image image, Image capeImage) {
-    const auto imageBytes = image.mImageBytes.data();
-    std::filesystem::path folder_path(Utils::getRoamingPath() + "\\Flarial\\Skins");
-    if (!exists(folder_path)) {
-        create_directory(folder_path);
-    }
+    const std::filesystem::path folder(Utils::getClientPath() + "\\Skins");
+    std::error_code error;
+    std::filesystem::create_directories(folder, error);
 
-    std::string path = Utils::getRoamingPath() + "\\Flarial\\Skins\\" + name + ".png";
+    // The name comes from another player: it must not lead anywhere else
+    std::erase_if(name, [](const char c) { return static_cast<unsigned char>(c) < 32 || std::string_view("\\/:*?\"<>|").contains(c); });
 
-
-    saveImage(path.c_str(), imageBytes, image.mWidth, image.mHeight);
+    const std::string path = (folder / (name + ".png")).string();
+    saveImage(path.c_str(), image.mImageBytes.data(), image.mWidth, image.mHeight);
 
     if (capeImage.mWidth >= 64 && capeImage.mHeight >= 32) {
-        const auto capeImageBytes = capeImage.mImageBytes.data();
-        std::string path_to_cape = Utils::getRoamingPath() + "\\Flarial\\Skins\\" + name + "_cape.png";
-        saveImage(path_to_cape.c_str(), capeImageBytes, capeImage.mWidth, capeImage.mHeight);
+        const std::string capePath = (folder / (name + "_cape.png")).string();
+        saveImage(capePath.c_str(), capeImage.mImageBytes.data(), capeImage.mWidth, capeImage.mHeight);
     }
-
-    Logger::debug("Image saved successfully.");
-
-    /*
-    std::string path_to_geo = Utils::getRoamingPath() + Utils::removeNonAlphanumeric(Utils::removeColorCodes(name)) + "_geo.json";
-    std::ofstream geoFile;
-    std::string out;
-    geoFile.open(path_to_geo);
-    geoFile << this->mGeometryData.toStyledString(&out)->c_str();
-    geoFile.close();
-    */
-
-    Logger::debug("Skin saved successfully.");
 }
 
 
@@ -208,14 +193,14 @@ void SkinStealCommand::execute(const std::vector<std::string> &args) {
     playerName = String::toLower(playerName);
 
     if (playerName == "path") {
-        WinrtUtils::openSubFolder("Flarial\\Skins");
+        PlatformUtils::openFolder(Utils::getClientPath() + "\\Skins");
         return;
     }
 
     bool found = false;
     for (const auto &pair: SDK::clientInstance->getLocalPlayer()->getLevel()->getPlayerMap()) {
         if (String::toLower(pair.second.name) == playerName) {
-            addCommandMessage("§aSuccessfully {} {}'s skin! Saved at Roamingstate/Flarial/Skins.", shouldClone ? "cloned" : "stole", pair.second.name);
+            addCommandMessage("§aSuccessfully {} {}'s skin! Use '.path skins' to see it.", shouldClone ? "cloned" : "stole", pair.second.name);
             SaveSkin(pair.second.name, pair.second.playerSkin.mSkinImage, pair.second.playerSkin.mCapeImage);
             if (shouldClone) SkinStealer::cloneSkin(pair.second.name);
             found = true;

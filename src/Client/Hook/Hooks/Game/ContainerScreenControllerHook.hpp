@@ -7,7 +7,7 @@ class ContainerScreenControllerHook : public Hook {
 private:
     static int64_t ContainerScreenController__onContainerSlotHovered(ContainerScreenController *_this, const std::string* collectionName, int64_t slot) {
 
-        auto event = nes::make_holder<ContainerSlotHoveredEvent>(*collectionName, slot, _this);
+        auto event = makeEvent<ContainerSlotHoveredEvent>(*collectionName, slot, _this);
         eventMgr.trigger(event);
 
         return funcOriginal0(_this, collectionName, slot);
@@ -15,7 +15,7 @@ private:
 
     static uint32_t ContainerScreenController__tick(ContainerScreenController *_this) {
 
-        auto event = nes::make_holder<ContainerScreenControllerTickEvent>(_this);
+        auto event = makeEvent<ContainerScreenControllerTickEvent>(_this);
         eventMgr.trigger(event);
 
         return funcOriginal1(_this);

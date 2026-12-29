@@ -25,7 +25,7 @@ bool InventoryAddItem::callback(Inventory* inventory, ItemStack& itemStack) {
     if (movedCount < 0) movedCount = 0;
     if (movedCount == 0 && addedItem) movedCount = beforeCount;
 
-    auto event = nes::make_holder<InventoryAddItemEvent>(inventory, &itemStack, addedItem, itemName, movedCount);
+    auto event = makeEvent<InventoryAddItemEvent>(inventory, &itemStack, addedItem, itemName, movedCount);
     eventMgr.trigger(event);
 
     return addedItem;

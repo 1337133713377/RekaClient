@@ -23,7 +23,7 @@ void insertWriteOverlayUniformBatched(SafetyHookContext& ctx) {
     auto color = reinterpret_cast<MCCColor*>(&ctx.xmm8.f32);
 
     if (color->r == 1.f) {
-        auto event = nes::make_holder<HurtColorEvent>(color);
+        auto event = makeEvent<HurtColorEvent>(color);
         eventMgr.trigger(event);
     }
 }
@@ -36,7 +36,7 @@ void insertWriteOverlayUniform(SafetyHookContext& ctx) {
     auto color = reinterpret_cast<MCCColor*>(&ctx.xmm0.f32);
 
     if (color->r == 1.f) {
-        auto event = nes::make_holder<HurtColorEvent>(color);
+        auto event = makeEvent<HurtColorEvent>(color);
         eventMgr.trigger(event);
     }
 }

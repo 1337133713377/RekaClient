@@ -7,7 +7,7 @@ class displayClientMessageHook : public Hook {
 private:
     static void displayClientMessageDetour(GuiData* guidata, const std::string& message, char* c, bool b) {
 
-        auto event = nes::make_holder<displayClientMessageEvent>(message);
+        auto event = makeEvent<displayClientMessageEvent>(message);
         eventMgr.trigger(event);
         
         func(guidata, message, c, b);

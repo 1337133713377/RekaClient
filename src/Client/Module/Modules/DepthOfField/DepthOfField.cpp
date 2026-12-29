@@ -1,11 +1,12 @@
 #include "DepthOfField.hpp"
-#include "Events/EventManager.hpp"
+
+#include <algorithm>
+
+#include <Client/GUI/Engine/Constraints.hpp>
+#include <Client/GUI/Engine/Engine.hpp>
+#include <Client/Module/Modules/ClickGUI/ClickGUI.hpp>
+
 #include "DepthOfFieldHelper.hpp"
-#include "Hook/Hooks/Render/DirectX/DXGI/SwapchainHook.hpp"
-#include "Modules/MotionBlur/MotionBlur.hpp"
-#include "../../../GUI/Engine/Constraints.hpp"
-#include "Manager.hpp"
-#include "../../../GUI/Engine/Engine.hpp"
 
 void DepthOfField::onEnable() {
     Listen(this, RenderUnderUIEvent, &DepthOfField::onRender)
@@ -15,33 +16,16 @@ void DepthOfField::onEnable() {
 void DepthOfField::onDisable() {
     Deafen(this, RenderUnderUIEvent, &DepthOfField::onRender)
 
-    // Release D3D resources safely - use Cleanup() which handles all resources properly
-    // Don't release pDepthMapSRV here as it may have been invalidated by device reset
-    // The helper's Cleanup() will handle it when appropriate
-
     Module::onDisable();
 }
 
 void DepthOfField::defaultConfig() {
-    if (settings.getSettingByName<float>("strength") == nullptr)
-        settings.addSetting("strength", 0.8f);
-
-    if (settings.getSettingByName<float>("range") == nullptr)
-        settings.addSetting("range", 0.3f);
-
-    if (settings.getSettingByName<float>("amount") == nullptr)
-        settings.addSetting("amount", 2.0f);
-
-    if (settings.getSettingByName<float>("quality") == nullptr)
-        settings.addSetting("quality", 1.0f);
-
-    if (settings.getSettingByName<float>("focus") == nullptr)
-        settings.addSetting("focus", 0.3f);
-
-    if (settings.getSettingByName<bool>("autoFocus") == nullptr)
-        settings.addSetting("autoFocus", false);
-
-
+    setDef("strength", 0.8f);
+    setDef("range", 0.3f);
+    setDef("amount", 2.0f);
+    setDef("quality", 1.0f);
+    setDef("focus", 0.3f);
+    setDef("autoFocus", false);
 
     Module::defaultConfig("core");
 }
@@ -70,39 +54,17 @@ void DepthOfField::settingsRender(float settingsOffset) {
     resetPadding();
 }
 
-void DepthOfField::onRender(RenderUnderUIEvent &event) {
-    if (!SwapchainHook::context || !SwapchainHook::d3d11Device || !event.RTV || SDK::getCurrentScreen() != "hud_screen" || ModuleManager::getModule("ClickGUI")->active) {
-        return;
-    }
-    if (SwapchainHook::isDX12) return;
+void DepthOfField::onRender(RenderUnderUIEvent& event) {
+    if (!isEnabled() || SDK::getCurrentScreen() != "hud_screen" || ClickGUI::menuOpen) return;
 
-    auto strengthSetting = settings.getSettingByName<float>("strength");
-    auto qualitySetting = settings.getSettingByName<float>("quality");
-    auto rangeSetting = settings.getSettingByName<float>("range");
-    auto amountSetting = settings.getSettingByName<float>("amount");
-    auto focusSetting = settings.getSettingByName<float>("focus");
-    auto autoFocusSetting = settings.getSettingByName<bool>("autoFocus");
+    const float strength = std::clamp(getOps<float>("strength"), 0.0f, 3.0f);
+    if (strength <= 0.01f) return;
 
-    if (!strengthSetting || !qualitySetting || !rangeSetting || !amountSetting || !focusSetting || !autoFocusSetting) {
-        return;
-    }
-
-    float intensity = strengthSetting->value;
-    int iterations = static_cast<int>(qualitySetting->value);
-    float focusRange = rangeSetting->value;
-    float maxBlur = amountSetting->value;
-    float focusDistance = focusSetting->value;
-    bool autoFocus = autoFocusSetting->value;
-
-    intensity = std::max(0.0f, std::min(intensity, 3.0f));
-    iterations = std::max(1, std::min(iterations, 5));
-    focusRange = std::max(0.1f, std::min(focusRange, 5.0f));
-    maxBlur = std::max(1.0f, std::min(maxBlur, 5.0f));
-    focusDistance = std::max(0.0f, std::min(focusDistance, 1.0f));
-
-    if (intensity <= 0.01f) {
-        return;
-    }
-
-    DepthOfFieldHelper::RenderDepthOfField(event.RTV, intensity * maxBlur, focusRange, focusDistance, autoFocus);
+    DepthOfFieldHelper::render({
+        .intensity = strength * std::clamp(getOps<float>("amount"), 1.0f, 5.0f),
+        .focusRange = std::clamp(getOps<float>("range"), 0.1f, 5.0f),
+        .focusDistance = std::clamp(getOps<float>("focus"), 0.0f, 1.0f),
+        .quality = std::clamp(getOps<float>("quality"), 1.0f, 5.0f),
+        .autoFocus = getOps<bool>("autoFocus"),
+    });
 }

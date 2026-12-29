@@ -1,6 +1,5 @@
 #include "../../../Engine.hpp"
 #include "../../../Constraints.hpp"
-#include "../../Structs/ImagesClass.hpp"
 #include "../../../../../Module/Manager.hpp"
 #include "../../../../../../Assets/Assets.hpp"
 #include "../../../../../Module/Modules/ClickGUI/ClickGUI.hpp"
@@ -8,17 +7,9 @@
 #define clickgui ModuleManager::getModule("ClickGUI")
 
 std::string FlarialGUI::Dropdown(int index, float x, float y, const std::vector<std::string>& options, std::string& value, const std::string& label, std::string moduleName, std::string settingName) {
-	bool valueInOptions = false;
-	for (const auto& option : options) {
-		if (option == value) {
-			valueInOptions = true;
-			break;
-		}
-	}
-	if (!valueInOptions && !options.empty()) {
-		value = options.front();
-		FlarialGUI::DropDownMenus[index].selected = value;
-	}
+	// The setting decides, not what the menu remembers: it may have changed since the last frame, or the page is new
+	if (!options.empty() && std::ranges::find(options, value) == options.end()) value = options.front();
+	FlarialGUI::DropDownMenus[index].selected = value;
 
 	Vec2<float> round = Constraints::RoundingConstraint(13, 13);
 	const bool isAdditionalY = shouldAdditionalY;
@@ -58,9 +49,9 @@ std::string FlarialGUI::Dropdown(int index, float x, float y, const std::vector<
 		hoveredChildCol.a = ClickGUI::settingsOpacity;
 	}
 
-	unselectedChildCol.a = clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value;
-	selectedCol.a = clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value;
-	hoveredChildCol.a = clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value;
+	unselectedChildCol.a = FlarialGUI::overriddenAlpha;
+	selectedCol.a = FlarialGUI::overriddenAlpha;
+	hoveredChildCol.a = FlarialGUI::overriddenAlpha;
 
 	float originalY = y;
 	if (!FlarialGUI::DropDownMenus[index].curColorDone) {
@@ -73,12 +64,9 @@ std::string FlarialGUI::Dropdown(int index, float x, float y, const std::vector<
 
 
 
-	if (CursorInRect(x, clickingY, Constraints::SpacingConstraint(1.85, textWidth), percHeight + maxHeight) && FlarialGUI::DropDownMenus[index].isActive && MC::mouseButton == MouseButton::Right && !MC::held && clickgui->settings.getSettingByName<float>("_overrideAlphaValues_")->value > 0.95f) {
+	if (CursorInRect(x, clickingY, Constraints::SpacingConstraint(1.85, textWidth), percHeight + maxHeight) && FlarialGUI::DropDownMenus[index].isActive && MC::mouseButton == MouseButton::Right && !MC::held && FlarialGUI::overriddenAlpha > 0.95f) {
 		if (Client::settings.getSettingByName<bool>("resettableSettings")->value && moduleName != "" && settingName != "") {
-			auto mod = ModuleManager::getModule(moduleName);
-			mod->settings.deleteSetting(settingName);
-			mod->defaultConfig();
-			value = mod->settings.getSettingByName<std::string>(settingName)->value;
+			if (auto mod = ModuleManager::getModule(moduleName)) value = mod->resetSetting<std::string>(settingName);
 		}
 	}
 
@@ -91,7 +79,6 @@ std::string FlarialGUI::Dropdown(int index, float x, float y, const std::vector<
 			CursorInRect(x, clickingY, Constraints::SpacingConstraint(1.85, textWidth), percHeight)) {
 			MC::mouseButton = MouseButton::None;
 			FlarialGUI::DropDownMenus[index].isActive = !FlarialGUI::DropDownMenus[index].isActive;
-			value = FlarialGUI::DropDownMenus[index].selected;
 		}
 		if (DropDownMenus[index].firstHover) {
 			WinrtUtils::setCursorTypeThreaded(winrt::Windows::UI::Core::CoreCursorType::Hand);
@@ -101,7 +88,6 @@ std::string FlarialGUI::Dropdown(int index, float x, float y, const std::vector<
 	else if (!CursorInRect(x, clickingY, Constraints::SpacingConstraint(1.85, textWidth), FlarialGUI::DropDownMenus[index].isActive ? percHeight + maxHeight : percHeight)) {
 		if (MC::mouseButton == MouseButton::Left) {
 			FlarialGUI::DropDownMenus[index].isActive = false;
-			value = FlarialGUI::DropDownMenus[index].selected;
 			WinrtUtils::setCursorTypeThreaded(winrt::Windows::UI::Core::CoreCursorType::Arrow);
 			DropDownMenus[index].firstHover = true;
 		}
@@ -118,11 +104,6 @@ std::string FlarialGUI::Dropdown(int index, float x, float y, const std::vector<
 		}
 	}
 	else if (!FlarialGUI::DropDownMenus[index].isActive) {
-		if (FlarialGUI::DropDownMenus[index].firstTime) {
-			FlarialGUI::DropDownMenus[index].selected = value;
-			FlarialGUI::DropDownMenus[index].firstTime = false;
-		}
-		value = FlarialGUI::DropDownMenus[index].selected;
 		if (!DropDownMenus[index].firstHover) {
 			DropDownMenus[index].firstHover = true;
 		}
@@ -278,27 +259,6 @@ std::string FlarialGUI::Dropdown(int index, float x, float y, const std::vector<
 	float iconSize = percHeight / 2;
 	float iconX = x + Constraints::SpacingConstraint(1.8, textWidth) - iconSize * 1.2f;
 	float iconY = y + Constraints::SpacingConstraint(0.28, percHeight);
-
-	if (ImagesClass::images[IDR_DOWN_PNG] == nullptr)
-		LoadImageFromResource(IDR_DOWN_PNG, &ImagesClass::images[IDR_DOWN_PNG]);
-
-	/*
-	D2D1_MATRIX_3X2_F oldTransform;
-	D2D::context->GetTransform(&oldTransform);
-	*/
-
-	/*
-
-	D2D1_POINT_2F rotationCenter = D2D1::Point2F(rectf.left + iconSize / 2, rectf.top + iconSize / 2);
-	D2D1_MATRIX_3X2_F rotationMatrix = D2D1::Matrix3x2F::Rotation(FlarialGUI::DropDownMenus[index].rotation,
-																  rotationCenter);
-
-	D2D::context->SetTransform(rotationMatrix);
-
-	D2D::context->DrawBitmap(ImagesClass::images[IDR_DOWN_PNG], rectf, 1.0f, D2D1_INTERPOLATION_MODE_ANISOTROPIC);
-
-	D2D::context->SetTransform(oldTransform);
-	*/
 
 	if (FlarialGUI::isInScrollView) {
 		iconY += FlarialGUI::scrollpos;

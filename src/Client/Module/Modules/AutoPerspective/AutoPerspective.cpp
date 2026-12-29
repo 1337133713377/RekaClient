@@ -45,12 +45,12 @@ void AutoPerspective::settingsRender(float settingsOffset) {
 
 void AutoPerspective::onGetViewPerspective(PerspectiveEvent& event) {
         if (this->isEnabled()) {
-            auto Player = SDK::clientInstance->getLocalPlayer();
+            auto Player = SDK::localPlayer.load();
             if (!Player) return;
             std::string Mode = "";
 
             if (Player->getActorFlag(FLAG_RIDING)) { //Couldn't get this to work for some reason :heartbreak:
-                if (getOps<bool>("Riding")) {
+                if (getOps<bool>("riding")) {
 
                     Mode = getOps<std::string>("ridingMode");
 

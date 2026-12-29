@@ -3,26 +3,24 @@
 #include "ModuleScript.hpp"
 #include "CommandScript.hpp"
 #include <Utils/Utils.hpp>
+#include <Client/Events/EventManager.hpp>
 #include <Client/Module/Manager.hpp>
+#include <Utils/GameSupport.hpp>
 #include <Client/Module/Modules/Module.hpp>
 #include <Client/Command/CommandManager.hpp>
 
 void ScriptManager::initialize() {
-    const std::filesystem::path p(Utils::getClientPath() + "\\Scripts");
-    const std::vector paths = {
-    p / "Modules",
-    p / "Commands",
-    p / "Configs",
-    p / "Data"
-    };
+    // Scripts reach everything in the game, so they need a version that is fully known
+    if (!GameSupport::has(SupportLevel::Full)) return;
 
-    for (const auto& path : paths) {
-        if (!exists(path)) {
-            create_directory(path);
-        }
+    const std::filesystem::path scripts(Utils::getClientPath() + "\\Scripts");
+    for (const char* folder : {"Modules", "Commands", "Configs", "Data"}) {
+        std::error_code error;
+        std::filesystem::create_directories(scripts / folder, error);
     }
 
     loadModuleScripts();
+
     loadCommandScripts();
     initialized = true;
 }
@@ -153,7 +151,9 @@ void ScriptManager::reloadScripts() {
 }
 
 void ScriptManager::_reloadScripts() {
-    if (!pendingReload) return;
+    if (!pendingReload.exchange(false) || !GameSupport::has(SupportLevel::Full)) return;
+
+    const EventPause pause; // The scripts must not be running while they are replaced
     initialized = false;
 
     CommandManager::terminate();
@@ -174,13 +174,11 @@ void ScriptManager::_reloadScripts() {
     CommandManager::initialize();
 
     initialized = true;
-    pendingReload = false;
 }
 
 void ScriptManager::saveSettings() {
     for (const auto& module : mLoadedModules) {
-        if (!module) return;
-        module->saveSettings();
+        if (module) module->saveSettings();
     }
 }
 

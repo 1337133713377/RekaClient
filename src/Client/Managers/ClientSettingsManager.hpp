@@ -1,46 +1,26 @@
 #pragma once
 
+#include <mutex>
 #include <string>
 
+/// Reads and writes the two kinds of files of the Config folder: PRIVATE, with the settings of the client itself, and
+/// the configs, with those of the modules.
 class ClientSettingsManager {
 public:
     static ClientSettingsManager& instance();
 
-    // State accessors (these reference static Client members)
-    [[nodiscard]] bool hasLegacySettings() const { return hasLegacySettings_; }
-    [[nodiscard]] bool isSoftLoadLegacy() const { return softLoadLegacy_; }
-    [[nodiscard]] bool isPrivateInitialized() const { return privateInit_; }
-    [[nodiscard]] bool isSavingSettings() const { return savingSettings_; }
-    [[nodiscard]] bool isSavingPrivate() const { return savingPrivate_; }
-
-    // State mutators
-    void setHasLegacySettings(bool value) { hasLegacySettings_ = value; }
-    void setSoftLoadLegacy(bool value) { softLoadLegacy_ = value; }
-    void setPrivateInitialized(bool value) { privateInit_ = value; }
-
-    // Settings operations - these operate on Client::settings directly
-    void loadSettings();
-    void saveSettings();
     void loadPrivate();
     void savePrivate();
-    void loadLegacySettings();
-    void checkSettingsFile();
 
-    // Delete copy/move
+    /// Reads the current config into Client::globalSettings. The modules pick their settings from there.
+    void loadSettings();
+    void saveSettings();
+
     ClientSettingsManager(const ClientSettingsManager&) = delete;
     ClientSettingsManager& operator=(const ClientSettingsManager&) = delete;
-    ClientSettingsManager(ClientSettingsManager&&) = delete;
-    ClientSettingsManager& operator=(ClientSettingsManager&&) = delete;
 
 private:
     ClientSettingsManager() = default;
-    ~ClientSettingsManager() = default;
 
-    bool hasLegacySettings_ = false;
-    bool softLoadLegacy_ = false;
-    bool privateInit_ = false;
-    bool savingSettings_ = false;
-    bool savingPrivate_ = false;
-
-    std::string privatePath_;
+    std::mutex mutex;
 };

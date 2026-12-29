@@ -1,527 +1,211 @@
-#include <format>
-#include "../../../../Events/Input/KeyEvent.hpp"
-#include "../../../../../Utils/Logger/Logger.hpp"
-#include "../../../../Client.hpp"
-#include "../../ClickGUI/ClickGUI.hpp"
-#include <windows.h>
-#include <unknwn.h>
-#include <cctype>
+#pragma once
+
 #include <algorithm>
-#include <thread>
+#include <cctype>
 #include <chrono>
+#include <mutex>
+#include <string>
+#include <utility>
+#include <vector>
 
-// TODO: LIKELY REQ A FIX
+#include <windows.h>
+
+#include <Client/Client.hpp>
+#include <Events/Input/KeyEvent.hpp>
+#include <Events/Render/RenderEvent.hpp>
+#include <Hook/Hooks/Input/KeyHook.hpp>
+#include <Modules/ClickGUI/ClickGUI.hpp>
+
+/// Types into the text boxes of the menu, and scrolls it with the keyboard.
+///
+/// Keys come from the thread of the window but the menu belongs to the render thread, so presses wait in a queue
+/// until the next frame.
 class GUIKeyListener : public Listener {
-private:
-    bool isCapital = false;
-public:
-    void onKey(KeyEvent &event)  {
-        if (!Client::disable) {
-
-            if (ModuleManager::getModule("ClickGUI")->active) {
-
-                if (event.getKey() == 20 && event.getAction() == ActionType::Pressed ||
-                        event.getKey() == VK_SHIFT)
-                    isCapital = !isCapital;
-
-                for (auto &shi: FlarialGUI::KeybindSelectors) {
-                    shi.second.currentOnKeyTime = std::chrono::steady_clock::now();
-                }
-
-                if (event.getPressedKeysAsString() != "no")
-                    FlarialGUI::currentKeybind = event.getPressedKeysAsString();
-                else FlarialGUI::currentKeybind = "nothing";
-
-                for (auto &textBoxEntry: FlarialGUI::TextBoxes) {
-
-                    auto& box = textBoxEntry.second;
-                    if (event.getKey() == VK_ESCAPE || ModuleManager::getModule("ClickGUI")->isKeybind(event.keys) &&
-                                                               ModuleManager::getModule("ClickGUI")->isKeyPartOfKeybind(
-                                                                       event.key))
-                        box.isActive = false;
-
-                    if (event.getKey() == VK_BACK)
-                        if (event.getAction() == ActionType::Released) {
-                            box.isDeleting = false;
-                        }
-
-                    if (event.getKey() == VK_LEFT)
-                        if (event.getAction() == ActionType::Released) {
-                            box.isMovingLeft = false;
-                        }
-
-                    if (event.getKey() == VK_RIGHT)
-                        if (event.getAction() == ActionType::Released) {
-                            box.isMovingRight = false;
-                        }
-
-                    if (event.getKey() == VK_DELETE)
-                        if (event.getAction() == ActionType::Released) {
-                            box.isForwardDeleting = false;
-                        }
-
-                    if (box.isActive && event.getAction() == ActionType::Pressed)
-                    {
-                        if (event.getKey() != VK_BACK && event.getKey() != VK_DELETE && event.getPressedKeysAsString() != "CTRL+V" && event.getKey() != VK_LEFT && event.getKey() != VK_RIGHT && event.getKey() != VK_UP && event.getKey() != VK_DOWN && event.getKey() != VK_HOME && event.getKey() != VK_END)
-                        {
-                            int key = event.getKey();
-                            bool isAllowedChar = false;
-
-                            if ((key >= 48 && key <= 57) || // 0-9
-                                (key >= 65 && key <= 90))   // A-Z (handles both cases as getKeyAsString converts)
-                            {
-                                isAllowedChar = true;
-                            }
-                            else {
-                                switch (key) {
-                                case 188: // , or <
-                                case 190: // . or >
-                                case 192: // ` or ~
-                                case 219: // [ or {
-                                case 221: // ] or }
-                                case 220: // \ or |
-                                case 222: // ' or "
-                                case 191: // / or ?
-                                case 187: // = or +
-                                case 189: // - or _
-                                case 186: // ; or :
-                                    isAllowedChar = true;
-                                    break;
-                                case 32: // Spacebar
-                                    isAllowedChar = true;
-                                    break;
-                                    // Add other specific allowed symbols here
-                                default:
-                                    break;
-                                }
-                            }
-
-                            if (isAllowedChar) {
-                                // Clamp cursor position first
-                                if (FlarialGUI::TextCursorPosition > (int)box.text.length()) {
-                                    FlarialGUI::TextCursorPosition = (int)box.text.length();
-                                }
-                                if (FlarialGUI::TextCursorPosition < 0) {
-                                    FlarialGUI::TextCursorPosition = 0;
-                                }
-
-                                int insertPos = box.text.length() - FlarialGUI::TextCursorPosition;
-                                insertPos = std::max(0, std::min(insertPos, (int)box.text.length()));
-                                box.text.insert(insertPos, event.getKeyAsString(isCapital));
-                            }
-                        }
-
-                        else if (event.getKey() == VK_LEFT)
-                        {
-                            // Clamp cursor position first
-                            if (FlarialGUI::TextCursorPosition > (int)box.text.length()) {
-                                FlarialGUI::TextCursorPosition = (int)box.text.length();
-                            }
-                            if (FlarialGUI::TextCursorPosition < 0) {
-                                FlarialGUI::TextCursorPosition = 0;
-                            }
-
-                            if (GetAsyncKeyState(VK_CONTROL) & 0x8000) {
-                                int currentPos = box.text.length() - FlarialGUI::TextCursorPosition;
-                                if (currentPos > 0) {
-                                    currentPos--;
-
-                                    while (currentPos > 0 && currentPos < (int)box.text.length() && std::isspace(box.text[currentPos])) {
-                                        currentPos--;
-                                    }
-
-                                    while (currentPos > 0 && !std::isspace(box.text[currentPos - 1])) {
-                                        currentPos--;
-                                    }
-
-                                    FlarialGUI::TextCursorPosition = box.text.length() - currentPos;
-                                }
-                            } else {
-                                if (FlarialGUI::TextCursorPosition < (int)box.text.length()) {
-                                    FlarialGUI::TextCursorPosition += 1;
-                                }
-                            }
-
-                            // Only start repeat thread if not already moving
-                            if (!box.isMovingLeft) {
-                                box.isMovingLeft = true; // Set BEFORE starting thread
-
-                                std::thread leftThread([&box]() {
-                                    std::this_thread::sleep_for(std::chrono::milliseconds(400));
-
-                                    while (box.isMovingLeft) {
-                                        // Clamp cursor position
-                                        if (FlarialGUI::TextCursorPosition > (int)box.text.length()) {
-                                            FlarialGUI::TextCursorPosition = (int)box.text.length();
-                                        }
-                                        if (FlarialGUI::TextCursorPosition < 0) {
-                                            FlarialGUI::TextCursorPosition = 0;
-                                        }
-
-                                        if (FlarialGUI::TextCursorPosition < (int)box.text.length()) {
-                                            if (GetAsyncKeyState(VK_CONTROL) & 0x8000) {
-                                                int currentPos = box.text.length() - FlarialGUI::TextCursorPosition;
-                                                if (currentPos > 0) {
-                                                    currentPos--;
-
-                                                    while (currentPos > 0 && currentPos < (int)box.text.length() && std::isspace(box.text[currentPos])) {
-                                                        currentPos--;
-                                                    }
-
-                                                    while (currentPos > 0 && !std::isspace(box.text[currentPos - 1])) {
-                                                        currentPos--;
-                                                    }
-
-                                                    FlarialGUI::TextCursorPosition = box.text.length() - currentPos;
-                                                }
-                                            } else {
-                                                FlarialGUI::TextCursorPosition += 1;
-                                            }
-                                        }
-
-                                        std::this_thread::sleep_for(std::chrono::milliseconds(50));
-                                    }
-                                });
-
-                                leftThread.detach();
-                            }
-                        }
-
-                        else if (event.getKey() == VK_RIGHT)
-                        {
-                            // Clamp cursor position first
-                            if (FlarialGUI::TextCursorPosition > (int)box.text.length()) {
-                                FlarialGUI::TextCursorPosition = (int)box.text.length();
-                            }
-                            if (FlarialGUI::TextCursorPosition < 0) {
-                                FlarialGUI::TextCursorPosition = 0;
-                            }
-
-                            if (GetAsyncKeyState(VK_CONTROL) & 0x8000) {
-                                int currentPos = box.text.length() - FlarialGUI::TextCursorPosition;
-                                if (currentPos >= 0 && currentPos < (int)box.text.length()) {
-                                    while (currentPos < (int)box.text.length() && !std::isspace(box.text[currentPos])) {
-                                        currentPos++;
-                                    }
-
-                                    while (currentPos < (int)box.text.length() && std::isspace(box.text[currentPos])) {
-                                        currentPos++;
-                                    }
-
-                                    FlarialGUI::TextCursorPosition = box.text.length() - currentPos;
-                                }
-                            } else {
-                                if (FlarialGUI::TextCursorPosition > 0) {
-                                    FlarialGUI::TextCursorPosition -= 1;
-                                }
-                            }
-
-                            // Clamp after movement
-                            if (FlarialGUI::TextCursorPosition < 0) {
-                                FlarialGUI::TextCursorPosition = 0;
-                            }
-
-                            // Only start repeat thread if not already moving
-                            if (!box.isMovingRight) {
-                                box.isMovingRight = true; // Set BEFORE starting thread
-
-                                std::thread rightThread([&box]() {
-                                    std::this_thread::sleep_for(std::chrono::milliseconds(400));
-
-                                    while (box.isMovingRight) {
-                                        // Clamp cursor position
-                                        if (FlarialGUI::TextCursorPosition > (int)box.text.length()) {
-                                            FlarialGUI::TextCursorPosition = (int)box.text.length();
-                                        }
-                                        if (FlarialGUI::TextCursorPosition < 0) {
-                                            FlarialGUI::TextCursorPosition = 0;
-                                        }
-
-                                        if (GetAsyncKeyState(VK_CONTROL) & 0x8000) {
-                                            int currentPos = box.text.length() - FlarialGUI::TextCursorPosition;
-                                            if (currentPos >= 0 && currentPos < (int)box.text.length()) {
-                                                while (currentPos < (int)box.text.length() && !std::isspace(box.text[currentPos])) {
-                                                    currentPos++;
-                                                }
-
-                                                while (currentPos < (int)box.text.length() && std::isspace(box.text[currentPos])) {
-                                                    currentPos++;
-                                                }
-
-                                                FlarialGUI::TextCursorPosition = box.text.length() - currentPos;
-                                            }
-                                        } else {
-                                            if (FlarialGUI::TextCursorPosition > 0) {
-                                                FlarialGUI::TextCursorPosition -= 1;
-                                            }
-                                        }
-
-                                        // Clamp after movement
-                                        if (FlarialGUI::TextCursorPosition < 0) {
-                                            FlarialGUI::TextCursorPosition = 0;
-                                        }
-
-                                        std::this_thread::sleep_for(std::chrono::milliseconds(50));
-                                    }
-                                });
-
-                                rightThread.detach();
-                            }
-                        } else if (event.getKey() == VK_HOME || event.getKey() == VK_UP) {
-                            // Home and Up arrow move cursor to beginning of text
-                            FlarialGUI::TextCursorPosition = (int)box.text.length();
-                        } else if (event.getKey() == VK_END || event.getKey() == VK_DOWN) {
-                            // End and Down arrow move cursor to end of text
-                            FlarialGUI::TextCursorPosition = 0;
-                        } else if (event.getKey() == VK_DELETE) {
-                            // Clamp cursor position first
-                            if (FlarialGUI::TextCursorPosition > (int)box.text.length()) {
-                                FlarialGUI::TextCursorPosition = (int)box.text.length();
-                            }
-                            if (FlarialGUI::TextCursorPosition < 0) {
-                                FlarialGUI::TextCursorPosition = 0;
-                            }
-
-                            if (!box.text.empty()) {
-                                int deletePos = box.text.length() - FlarialGUI::TextCursorPosition;
-                                deletePos = std::max(0, std::min(deletePos, (int)box.text.length()));
-
-                                if (GetAsyncKeyState(VK_CONTROL) & 0x8000) {
-                                    int wordEnd = deletePos;
-                                    if (wordEnd < (int)box.text.length()) {
-                                        while (wordEnd < (int)box.text.length() && std::isspace(box.text[wordEnd])) {
-                                            wordEnd++;
-                                        }
-                                        while (wordEnd < (int)box.text.length() && !std::isspace(box.text[wordEnd])) {
-                                            wordEnd++;
-                                        }
-                                        int charsToDelete = wordEnd - deletePos;
-                                        if (charsToDelete > 0 && deletePos >= 0 && deletePos + charsToDelete <= (int)box.text.length()) {
-                                            box.text.erase(deletePos, charsToDelete);
-                                            // Forward delete doesn't change cursor position relative to start
-                                        }
-                                    }
-                                } else {
-                                    if (deletePos >= 0 && deletePos < (int)box.text.length()) {
-                                        box.text.erase(deletePos, 1);
-                                        // Forward delete doesn't change cursor position relative to start
-                                    }
-                                }
-
-                                // Clamp cursor position after deletion
-                                if (FlarialGUI::TextCursorPosition > (int)box.text.length()) {
-                                    FlarialGUI::TextCursorPosition = (int)box.text.length();
-                                }
-                            }
-
-                            // Only start repeat-delete thread if not already deleting
-                            if (!box.isForwardDeleting) {
-                                box.isForwardDeleting = true; // Set BEFORE starting thread
-
-                                std::thread deleteThread([&box]() {
-                                    std::this_thread::sleep_for(std::chrono::milliseconds(400));
-
-                                    while (box.isForwardDeleting) {
-                                        // Clamp cursor position
-                                        if (FlarialGUI::TextCursorPosition > (int)box.text.length()) {
-                                            FlarialGUI::TextCursorPosition = (int)box.text.length();
-                                        }
-                                        if (FlarialGUI::TextCursorPosition < 0) {
-                                            FlarialGUI::TextCursorPosition = 0;
-                                        }
-
-                                        if (!box.text.empty()) {
-                                            int deletePos = box.text.length() - FlarialGUI::TextCursorPosition;
-                                            deletePos = std::max(0, std::min(deletePos, (int)box.text.length()));
-
-                                            if (GetAsyncKeyState(VK_CONTROL) & 0x8000) {
-                                                int wordEnd = deletePos;
-                                                if (wordEnd < (int)box.text.length()) {
-                                                    while (wordEnd < (int)box.text.length() && std::isspace(box.text[wordEnd])) {
-                                                        wordEnd++;
-                                                    }
-                                                    while (wordEnd < (int)box.text.length() && !std::isspace(box.text[wordEnd])) {
-                                                        wordEnd++;
-                                                    }
-                                                    int charsToDelete = wordEnd - deletePos;
-                                                    if (charsToDelete > 0 && deletePos >= 0 && deletePos + charsToDelete <= (int)box.text.length()) {
-                                                        box.text.erase(deletePos, charsToDelete);
-                                                    }
-                                                }
-                                            } else {
-                                                if (deletePos >= 0 && deletePos < (int)box.text.length()) {
-                                                    box.text.erase(deletePos, 1);
-                                                }
-                                            }
-
-                                            // Clamp cursor position after deletion
-                                            if (FlarialGUI::TextCursorPosition > (int)box.text.length()) {
-                                                FlarialGUI::TextCursorPosition = (int)box.text.length();
-                                            }
-                                        }
-
-                                        std::this_thread::sleep_for(std::chrono::milliseconds(50));
-                                    }
-                                });
-
-                                deleteThread.detach();
-                            }
-                        } else if (event.getKey() == VK_BACK) {
-
-                            if (event.getAction() == ActionType::Pressed) {
-                                // First do the immediate deletion
-                                if (!box.text.empty()) {
-                                    // Clamp cursor position first to prevent issues
-                                    if (FlarialGUI::TextCursorPosition > (int)box.text.length()) {
-                                        FlarialGUI::TextCursorPosition = (int)box.text.length();
-                                    }
-                                    if (FlarialGUI::TextCursorPosition < 0) {
-                                        FlarialGUI::TextCursorPosition = 0;
-                                    }
-
-                                    int deletePos = box.text.length() - FlarialGUI::TextCursorPosition;
-                                    deletePos = std::max(0, std::min(deletePos, (int)box.text.length()));
-
-                                    if (GetAsyncKeyState(VK_CONTROL) & 0x8000) {
-                                        int wordStart = deletePos - 1;
-                                        if (wordStart >= 0) {
-                                            while (wordStart > 0 && std::isspace(box.text[wordStart])) {
-                                                wordStart--;
-                                            }
-                                            while (wordStart > 0 && !std::isspace(box.text[wordStart - 1])) {
-                                                wordStart--;
-                                            }
-                                            int charsToDelete = deletePos - wordStart;
-                                            if (charsToDelete > 0 && wordStart >= 0 && wordStart + charsToDelete <= (int)box.text.length()) {
-                                                box.text.erase(wordStart, charsToDelete);
-                                            }
-                                        }
-                                    } else {
-                                        if (deletePos > 0 && deletePos <= (int)box.text.length()) {
-                                            box.text.erase(deletePos - 1, 1);
-                                        }
-                                    }
-
-                                    // Clamp cursor position after deletion
-                                    if (FlarialGUI::TextCursorPosition > (int)box.text.length()) {
-                                        FlarialGUI::TextCursorPosition = (int)box.text.length();
-                                    }
-                                }
-
-                                // Only start repeat-delete thread if not already deleting
-                                if (!box.isDeleting) {
-                                    box.isDeleting = true; // Set BEFORE starting thread
-
-                                    std::thread t([&box]() {
-                                        std::this_thread::sleep_for(std::chrono::milliseconds(400));
-
-                                        while (box.isDeleting) {
-                                            if (!box.text.empty()) {
-                                                // Clamp cursor position
-                                                if (FlarialGUI::TextCursorPosition > (int)box.text.length()) {
-                                                    FlarialGUI::TextCursorPosition = (int)box.text.length();
-                                                }
-                                                if (FlarialGUI::TextCursorPosition < 0) {
-                                                    FlarialGUI::TextCursorPosition = 0;
-                                                }
-
-                                                int deletePos = box.text.length() - FlarialGUI::TextCursorPosition;
-                                                deletePos = std::max(0, std::min(deletePos, (int)box.text.length()));
-
-                                                if (GetAsyncKeyState(VK_CONTROL) & 0x8000) {
-                                                    int wordStart = deletePos - 1;
-                                                    if (wordStart >= 0) {
-                                                        while (wordStart > 0 && std::isspace(box.text[wordStart])) {
-                                                            wordStart--;
-                                                        }
-                                                        while (wordStart > 0 && !std::isspace(box.text[wordStart - 1])) {
-                                                            wordStart--;
-                                                        }
-                                                        int charsToDelete = deletePos - wordStart;
-                                                        if (charsToDelete > 0 && wordStart >= 0 && wordStart + charsToDelete <= (int)box.text.length()) {
-                                                            box.text.erase(wordStart, charsToDelete);
-                                                        }
-                                                    }
-                                                } else {
-                                                    if (deletePos > 0 && deletePos <= (int)box.text.length()) {
-                                                        box.text.erase(deletePos - 1, 1);
-                                                    }
-                                                }
-
-                                                // Clamp cursor position after deletion
-                                                if (FlarialGUI::TextCursorPosition > (int)box.text.length()) {
-                                                    FlarialGUI::TextCursorPosition = (int)box.text.length();
-                                                }
-                                            }
-
-                                            std::this_thread::sleep_for(std::chrono::milliseconds(50));
-                                        }
-                                    });
-
-                                    t.detach();
-                                }
-                            }
-                        }
-                    }
-
-                    if (box.isActive && event.getPressedKeysAsString() == "CTRL+V") {
-                        // Clamp cursor position first
-                        if (FlarialGUI::TextCursorPosition > (int)box.text.length()) {
-                            FlarialGUI::TextCursorPosition = (int)box.text.length();
-                        }
-                        if (FlarialGUI::TextCursorPosition < 0) {
-                            FlarialGUI::TextCursorPosition = 0;
-                        }
-
-                        if (OpenClipboard(nullptr)) {
-                            HANDLE hData = GetClipboardData(CF_TEXT);
-                            if (hData != nullptr) {
-                                char *clipboardText = static_cast<char *>(GlobalLock(hData));
-                                if (clipboardText != nullptr) {
-                                    int insertPos = box.text.length() - FlarialGUI::TextCursorPosition;
-                                    insertPos = std::max(0, std::min(insertPos, (int)box.text.length()));
-                                    box.text.insert(insertPos, clipboardText);
-                                    GlobalUnlock(hData);
-                                }
-                            }
-                            CloseClipboard();
-                        }
-                    }
-                }
-
-                // Page Up/Page Down for scrolling ClickGUI (only when no text box is active)
-                bool anyTextBoxActive = false;
-                for (const auto& box : FlarialGUI::TextBoxes) {
-                    if (box.second.isActive) {
-                        anyTextBoxActive = true;
-                        break;
-                    }
-                }
-
-                if (!anyTextBoxActive && event.getAction() == ActionType::Pressed) {
-                    float pageScrollMult = Client::settings.getSettingByName<float>("pageScrollMultiplier")->value;
-                    if (event.getKey() == VK_PRIOR) { // Page Up
-                        ClickGUI::accumilatedPos += FlarialGUI::scrollposmodifier * pageScrollMult;
-                        ClickGUI::accumilatedBarPos += FlarialGUI::barscrollposmodifier * pageScrollMult;
-                    } else if (event.getKey() == VK_NEXT) { // Page Down
-                        ClickGUI::accumilatedPos -= FlarialGUI::scrollposmodifier * pageScrollMult;
-                        ClickGUI::accumilatedBarPos -= FlarialGUI::barscrollposmodifier * pageScrollMult;
-                    }
-                }
-
-            } else {
-                // fix perfomace ? Worked even without this :/
-                for (auto &box: FlarialGUI::TextBoxes) {
-                    box.second.isActive = false;
-                }
-            }
-        }
+    using Clock = std::chrono::steady_clock;
+
+    static constexpr auto repeatDelay = std::chrono::milliseconds(400);
+    static constexpr auto repeatInterval = std::chrono::milliseconds(50);
+
+    struct Press {
+        int key = 0;
+        bool control = false;
+        std::string text;
     };
 
+    std::mutex mutex;
+    std::vector<Press> presses;
+    /// The last key that went down, which repeats itself until it goes up.
+    Press repeating;
+    Clock::time_point nextRepeat;
+    /// Every key held at the moment, or "no". Empty when nothing changed since the last frame.
+    std::string heldKeys;
+
+public:
     GUIKeyListener() {
-        Listen(this, KeyEvent, &GUIKeyListener::onKey);
+        Listen(this, KeyEvent, &GUIKeyListener::onKey)
+        Listen(this, RenderEvent, &GUIKeyListener::onRender)
     }
+
     ~GUIKeyListener() {
-        Deafen(this, KeyEvent, &GUIKeyListener::onKey);
+        Deafen(this, KeyEvent, &GUIKeyListener::onKey)
+        Deafen(this, RenderEvent, &GUIKeyListener::onRender)
+    }
+
+    void onKey(KeyEvent& event) {
+        if (Client::disable || !ClickGUI::menuOpen) return;
+
+        std::lock_guard lock(mutex);
+        heldKeys = event.getPressedKeysAsString();
+
+        if (event.getAction() == ActionType::Pressed) {
+            repeating = {event.getKey(), event.keys[VK_CONTROL], getTypedText(event)};
+            nextRepeat = Clock::now() + repeatDelay;
+            presses.push_back(repeating);
+        }
+    }
+
+    void onRender(RenderEvent&) {
+        std::vector<Press> newPresses;
+        std::string newHeldKeys;
+        {
+            std::lock_guard lock(mutex);
+
+            if (!ClickGUI::menuOpen || !KeyHook::isHeld(repeating.key)) {
+                repeating = {};
+            } else if (const auto now = Clock::now(); now >= nextRepeat) {
+                nextRepeat = now + repeatInterval;
+                presses.push_back(repeating);
+            }
+
+            newPresses.swap(presses);
+            newHeldKeys.swap(heldKeys);
+        }
+
+        if (!newHeldKeys.empty()) {
+            FlarialGUI::currentKeybind = newHeldKeys == "no" ? "nothing" : newHeldKeys;
+            for (auto& [index, selector] : FlarialGUI::KeybindSelectors) selector.currentOnKeyTime = Clock::now();
+        }
+        for (const Press& press : newPresses) apply(press);
+    }
+
+    /// What the key writes with the keyboard layout of the player. Empty for arrows, function keys, accents...
+    static std::string getTypedText(const KeyEvent& event) {
+        const int key = event.getKey();
+
+        if (PlatformUtils::isUWP()) {
+            const bool isSymbol = (key >= VK_OEM_1 && key <= VK_OEM_3) || (key >= VK_OEM_4 && key <= VK_OEM_7);
+            if (!std::isalnum(key) && !isSymbol && key != VK_SPACE) return {};
+
+            const bool isCapsLocked = (GetKeyState(VK_CAPITAL) & 1) != 0;
+            return event.getKeyAsString(event.keys[VK_SHIFT] != isCapsLocked);
+        }
+
+        BYTE state[256];
+        if (!GetKeyboardState(state)) return {};
+
+        // Without this flag, asking what a dead key such as ^ writes would swallow it
+        constexpr UINT keepKeyboardState = 1 << 2;
+        wchar_t typed[8];
+        const int length = ToUnicode(key, MapVirtualKeyW(key, MAPVK_VK_TO_VSC), state, typed, std::size(typed),
+                                     keepKeyboardState);
+
+        return length == 1 && isPrintable(typed[0]) ? std::string(1, static_cast<char>(typed[0])) : std::string();
+    }
+
+private:
+    static bool isPrintable(wchar_t character) {
+        return character >= L' ' && character <= L'~';
+    }
+
+    static void apply(const Press& press) {
+        if (press.key == VK_ESCAPE) {
+            for (auto& [index, box] : FlarialGUI::TextBoxes) box.isActive = false;
+            return;
+        }
+
+        bool isTyping = false;
+        for (auto& [index, box] : FlarialGUI::TextBoxes) {
+            if (!box.isActive) continue;
+            isTyping = true;
+            edit(box.text, press);
+        }
+        if (!isTyping) scroll(press.key);
+    }
+
+    static void edit(std::string& text, const Press& press) {
+        // The menu counts the position of the cursor from the end of the text
+        int& fromEnd = FlarialGUI::TextCursorPosition;
+        const int length = static_cast<int>(text.length());
+        fromEnd = std::clamp(fromEnd, 0, length);
+        const int cursor = length - fromEnd;
+
+        switch (press.key) {
+            case VK_LEFT:
+                fromEnd = length - (press.control ? findWordStart(text, cursor) : std::max(cursor - 1, 0));
+                break;
+            case VK_RIGHT:
+                fromEnd = length - (press.control ? findNextWord(text, cursor) : std::min(cursor + 1, length));
+                break;
+            case VK_HOME:
+            case VK_UP:
+                fromEnd = length;
+                break;
+            case VK_END:
+            case VK_DOWN:
+                fromEnd = 0;
+                break;
+            case VK_BACK: {
+                const int start = press.control ? findWordStart(text, cursor) : std::max(cursor - 1, 0);
+                text.erase(start, cursor - start);
+                break;
+            }
+            case VK_DELETE: {
+                const int end = press.control ? findNextWord(text, cursor) : std::min(cursor + 1, length);
+                text.erase(cursor, end - cursor);
+                fromEnd = length - end;
+                break;
+            }
+            default:
+                text.insert(cursor, press.control && press.key == 'V' ? readClipboard() : press.text);
+        }
+    }
+
+    static int findWordStart(const std::string& text, int position) {
+        while (position > 0 && isSpace(text[position - 1])) --position;
+        while (position > 0 && !isSpace(text[position - 1])) --position;
+        return position;
+    }
+
+    static int findNextWord(const std::string& text, int position) {
+        const int length = static_cast<int>(text.length());
+        while (position < length && !isSpace(text[position])) ++position;
+        while (position < length && isSpace(text[position])) ++position;
+        return position;
+    }
+
+    static bool isSpace(char character) {
+        return std::isspace(static_cast<unsigned char>(character)) != 0;
+    }
+
+    static std::string readClipboard() {
+        if (!OpenClipboard(nullptr)) return {};
+
+        std::string text;
+        if (const HANDLE data = GetClipboardData(CF_UNICODETEXT)) {
+            if (const auto* content = static_cast<const wchar_t*>(GlobalLock(data))) {
+                for (; *content != L'\0'; ++content) if (isPrintable(*content)) text += static_cast<char>(*content);
+                GlobalUnlock(data);
+            }
+        }
+        CloseClipboard();
+        return text;
+    }
+
+    static void scroll(int key) {
+        if (key != VK_PRIOR && key != VK_NEXT) return;
+
+        const float amount = Client::settings.getSettingByName<float>("pageScrollMultiplier")->value * (key == VK_PRIOR ? 1.f : -1.f);
+        ClickGUI::accumilatedPos += FlarialGUI::scrollposmodifier * amount;
+        ClickGUI::accumilatedBarPos += FlarialGUI::barscrollposmodifier * amount;
     }
 };

@@ -8,7 +8,7 @@ class ChatScreenControllerHook : public Hook {
 private:
 
     static uint32_t ChatScreenController__tick(ChatScreenController *_this) {
-        auto event = nes::make_holder<ChatScreenControllerTickEvent>(_this);
+        auto event = makeEvent<ChatScreenControllerTickEvent>(_this);
         eventMgr.trigger(event);
 
         return funcOriginalTick(_this); // <----- Crashes right here!!!!

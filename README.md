@@ -1,43 +1,68 @@
-# Flarial Client
-Welcome to **Flarial Client**, the ultimate modded client designed specifically for Minecraft Bedrock Edition (MCBE). Flarial Client enhances your gameplay with a suite of tools and features that optimize performance, improve visual quality, and provide a smoother gaming experience.
-## Support us on Ko-Fi! https://ko-fi.com/flarialmc
+<p align="center"><img src="docs/logo.png" width="128" alt=""></p>
+<h1 align="center">Rekaclient</h1>
+<p align="center">Un client libre pour Minecraft Bedrock sur Windows : des infos à l'écran, des réglages pour gagner des FPS et un menu dans le jeu.<br><a href="README.en.md">English version</a></p>
 
-## CONTRIBUTION MODEL
-Our current open-source model works as follows. Key portions of Flarial that we deem should be private are not part of this repository.
-Alongside this, the current model contains delayed releases for version updates. For instance, if the current Minecraft version is 1.21.200, Flarial's signatures and offsets on this repository will stay on the previous version of Minecraft. 
+> [!NOTE]
+> Rekaclient est une **version modifiée de [Flarial Client](https://github.com/flarialmc/dll-oss)**, changée depuis le 27 décembre 2026. L'équipe de Flarial ne l'a pas faite et ne s'en occupe pas : ne lui signale pas les problèmes de Rekaclient.
+> Ce n'est pas un produit officiel de Minecraft. Mojang et Microsoft ne l'ont pas approuvé et n'y sont pas associés.
 
-Furthermore, as an open-source contributor, you can make pull requests to Flarial with your feature of choice.
-Two official developers will review your pull request and merge as seen fit. Don't worry, your features will be accepted into the closed source repository and hence the official distribution channels as seen fit.
+## Installer
 
-**However**, it is highly encouraged to **apply** to be part of the development team, for the moment, open a ticket in our discord. We cannot guarantee you an official position at the moment, as obviously, we are in the process of many changes.
-Everything mentioned here can and will change in the future.
+1. Télécharge `Rekaclient.exe` dans les [versions publiées](../../releases).
+2. Ouvre-le et clique sur **Jouer** : le jeu démarre et le client se charge tout seul.
+3. Une fois dans un monde, appuie sur **K** pour ouvrir le menu.
 
-## Supported Platforms
+Dans le menu, le crayon (ou la touche **L**) sert à déplacer les modules à la souris. La molette change leur taille, le clic droit ouvre leurs réglages.
 
-- **Operating System:** Windows 10/11 (64-bit processors only)
-- **Minecraft Version:** Compatible with MCBE versions 1.20 and above.
+**Windows affiche un avertissement ?** C'est normal : le programme n'est pas signé, car une signature est payante. Certains antivirus se méfient aussi des clients, parce qu'ils se chargent dans un jeu en cours. Le code est public : tu peux le lire et [le compiler toi-même](#compiler).
 
-## Troubleshooting
+**Pour l'enlever**, supprime `Rekaclient.exe` et le dossier `%LOCALAPPDATA%\Rekaclient`.
 
-If you encounter issues, check out our [FAQ](https://discord.gg/flarial-community-1049946152092586054) or join our community on [Discord](https://discord.gg/flarial-community-1049946152092586054). We’re here to help!
+## Gagner des FPS
 
----
-## Build Guide
+- **Graphismes légers**, dans la fenêtre de Rekaclient : coupe Vibrant Visuals, la synchronisation verticale et les effets coûteux du jeu. C'est ce qui aide le plus, car ces effets demandent beaucoup à la carte graphique. Tes réglages reviennent quand tu décoches la case.
+- **Unlimited FPS**, dans les réglages du menu (activé au départ) : ignore la synchronisation verticale. Coupe-le si l'image se déchire ou si ton PC chauffe trop.
+- **High Priority**, au même endroit (activé au départ) : le jeu passe avant les autres programmes ouverts.
 
-### Prerequisites:
-1. **CMake**: Ensure CMake is installed on your system. You can download it from [cmake.org](https://cmake.org/download/) and follow the installation instructions for your operating system.
+## Versions du jeu
 
-2. **Git**: Install Git if you haven't already. You can download Git from [git-scm.com](https://git-scm.com/downloads) and follow the installation instructions.
+| Version | Ce qui marche |
+| --- | --- |
+| 1.26.70 à 1.26.79 | Les modules de base et ceux de la liste « en plus », adaptés à cette version. Essayé dans le jeu avec la 1.26.71, mais pas encore module par module |
+| Plus anciennes, à partir de 1.20 | Tous les modules, avec les données de Flarial Client. Pas encore essayé avec Rekaclient |
+| Plus récentes ou inconnues | Les modules de base, qui ne lisent rien dans le jeu |
 
-3. **MSVC**: Ensure the MSVC compiler is installed on your system (**Clang would not work). You can download it from [the Visual Studio downloads page](https://visualstudio.microsoft.com/downloads).
+- **Modules de base :** FPS, CPS, Keystrokes, Clock, Memory, Stopwatch, Motion Blur, Saturation, Cinematic Camera, Meds, DVD Screen, Deepfry, Lewis.
+- **En plus sur 1.26.7x :** FOV Changer, Zoom, Fullbright, Toggle Sprint, Toggle Sneak, Coordinates, DirectionHUD, Speed Display, Pitch Display, Time Changer, Fog Color, SnapLook, Auto Perspective, Java Dynamic FOV, Mouse Strokes, CPS Limiter, Null Movement, Modern Handling, Sens Multiplier, Disable Mouse Wheel, Upside Down.
 
-### Steps to Clone and Build the Project:
+Si une mise à jour du jeu change trop de choses, Rekaclient le voit et ne garde que les modules de base.
 
-Method 1 - You can open this project in CLion or Visual Studio, and make sure to use the MSVC toolchain, preferably combined with Ninja. If you don't know what any of this means, please do some research on this matter.
-Method 2 - You can use **build.bat** file as well.
+## À savoir
 
-By following these steps, you should be able to clone and build the project using CMake successfully.
+- Le menu s'ouvre dans un monde, pas dans le menu principal du jeu.
+- Avec les modules de base seuls, le jeu reçoit encore les clics pendant que le menu est ouvert.
+- Les scripts Lua et les commandes dans le chat ne marchent pas sur 1.26.7x. N'installe que des scripts de confiance : ils peuvent agir sur tout l'ordinateur.
+- N'utilise qu'un client à la fois : Rekaclient ne se charge pas si Flarial, Latite ou Onix est déjà dans le jeu. Il ne marche pas non plus avec MSI Afterburner / RivaTuner.
+- Chaque serveur a ses règles. Certains interdisent les clients ou des modules comme Null Movement et CPS Limiter : vérifie avant de jouer.
 
----
-## Acknowledgements
-This application incorporates various icons provided by Flaticon ([www.flaticon.com](http://www.flaticon.com/)). We appreciate their valuable resources.
+## Vie privée
+
+Pas de compte, pas de publicité, pas de statistiques. Les rapports de plantage restent dans `%LOCALAPPDATA%\Rekaclient\logs`. Le client ne va sur Internet que pour les modules de The Hive (`api.playhive.com`), qui n'existent que sur les anciennes versions du jeu. Un script Lua peut aussi le faire.
+
+## Compiler
+
+Il faut Windows 10 ou 11, [Git](https://git-scm.com) et [Visual Studio 2022](https://visualstudio.microsoft.com/fr/downloads/) (ou ses « Build Tools ») avec « Développement Desktop en C++ ».
+
+```bat
+git clone https://github.com/1337133713377/RekaClient.git
+cd RekaClient
+.\build.bat
+```
+
+Le résultat est `build\Rekaclient.exe`. La première fois, compte environ 3 minutes sur un PC récent, davantage sur un ancien : les bibliothèques sont téléchargées depuis GitHub.
+
+## Licence
+
+[GNU AGPL 3.0](LICENSE), comme Flarial Client : tu peux utiliser, modifier et partager ce programme, à condition de donner aussi son code source sous la même licence. Il est fourni sans aucune garantie.
+
+Merci à toutes les personnes qui ont créé [Flarial Client](https://github.com/flarialmc/dll-oss), et aux auteurs des [logiciels, polices et icônes utilisés](THIRD_PARTY.md).

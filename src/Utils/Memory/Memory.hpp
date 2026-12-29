@@ -3,10 +3,15 @@
 #include <windows.h>
 #include <unknwn.h>
 #include <Psapi.h>
+#include <array>
+#include <cstddef>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <stdexcept>
+#include <type_traits>
 #include <utility>
 #include <vector>
-#include <type_traits>
-#include <format>
 #include <winrt/base.h>
 
 #include <Utils//Logger/Logger.hpp>
@@ -58,8 +63,16 @@ public:
     }
 
     /// Calls a virtual function at a runtime-determined vtable index on the given object.
+    /// Index 0 means that the function is unknown for this game version. It is never called: slot 0 holds the
+    /// destructor of almost every game class.
     template<typename TRet, typename... TArgs>
     static auto CallVFuncI(uint32_t index, void *thisptr, TArgs... argList) -> TRet {
+        if (index == 0) {
+            if constexpr (std::is_void_v<TRet>) return;
+            else if constexpr (std::is_pointer_v<TRet>) return nullptr;
+            else throw std::runtime_error("virtual function unknown for this game version");
+        }
+
         using Fn = TRet(__thiscall*)(void *, TArgs...);
         return (*static_cast<Fn **>(thisptr))[index](thisptr, std::forward<TArgs>(argList)...);
     }
@@ -105,6 +118,13 @@ public:
     // Apply all queued hooks in one batch (single thread suspend/resume)
     static void applyQueuedHooks() {
         MH_ApplyQueued();
+    }
+
+    /// Reads a pointer stored in an object, or returns nullptr when its offset is unknown (0) for this game version.
+    template<typename T>
+    static T *getPointer(const void *object, int offset) {
+        if (object == nullptr || offset == 0) return nullptr;
+        return *reinterpret_cast<T *const *>(static_cast<const std::byte *>(object) + offset);
     }
 
     template<typename R, typename... Args>

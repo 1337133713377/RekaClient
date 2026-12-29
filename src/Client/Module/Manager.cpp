@@ -1,9 +1,15 @@
 #include "Manager.hpp"
 
+#include <algorithm>
+#include <ranges>
+#include <string_view>
+#include <tuple>
+
+#include <Utils/SehGuard.hpp>
+
 #include "Modules/Misc/Input/GUIKeyListener.hpp"
 #include "Modules/Misc/SaveConfig/SaveConfigListener.hpp"
 #include "Modules/Misc/RGB/rgbListener.hpp"
-#include "Modules/Misc/TextAlias/TextAliasListener.hpp"
 #include "Modules/ClickGUI/ClickGUI.hpp"
 #include "Modules/Module.hpp"
 #include "Modules/FPS/FPS.hpp"
@@ -29,7 +35,6 @@
 #include "Modules/NametagModifier/NametagModifier.hpp"
 #include "Modules/MotionBlur/MotionBlur.hpp"
 #include "Modules/PaperDoll/PaperDoll.hpp"
-#include "Modules/PatarHD/PatarHD.hpp"
 #include "Modules/FogColor/FogColor.hpp"
 #include "Modules/TimeChanger/TimeChanger.hpp"
 #include "Modules/RenderOptions/RenderOptions.hpp"
@@ -54,7 +59,7 @@
 #include "Modules/Hitbox/Hitbox.hpp"
 #include "Modules/NoHurtCam/NoHurtCam.hpp"
 #include "Modules/CommandHotkey/CommandHotkey.hpp"
-#include "Modules/Misc/DiscordRPC/DiscordRPCListener.hpp"
+#include "Modules/Misc/WindowTitle/WindowTitleListener.hpp"
 #include "Modules/HiveUtils/HiveUtils.hpp"
 #include "Modules/Misc/HiveModeCatcher/HiveModeCatcherListener.hpp"
 #include "Modules/HitPing/HitPing.hpp"
@@ -62,7 +67,6 @@
 #include <Modules/Misc/InputImGUi/GUIMouseListener.hpp>
 #include <Modules/Misc/InputImGUi/GUIKeyListener.hpp>
 #include <Modules/Misc/PackChanger/PackChanger.hpp>
-#include <Modules/Misc/ScriptMarketplace/ScriptMarketplace.hpp>
 
 #include "Modules/202020/202020.hpp"
 #include "Modules/ItemPhysics/ItemPhysics.hpp"
@@ -85,7 +89,7 @@
 #include "Modules/NullMovement/NullMovement.hpp"
 #include "Modules/ModernKeybindHandling/ModernKeybindHandling.hpp"
 
-#include "Modules/RawInputBuffer/RawInputBuffer.hpp"
+
 #include "Modules/JavaDynamicFOV/JavaDynamicFOV.hpp"
 #include "Modules/ItemUseDelayFix/ItemUseDelayFix.hpp"
 
@@ -146,49 +150,42 @@ void ModuleManager::getModules() {
 	}
 }
 
-bool compareEnabled(std::shared_ptr<Module>& obj1, std::shared_ptr<Module>& obj2) {
-	return obj1->isEnabled() >
-		obj2->isEnabled();
-}
-
-bool compareFavorite(std::shared_ptr<Module>& obj1, std::shared_ptr<Module>& obj2) {
-	return obj1->settings.getSettingByName<bool>("favorite")->value >
-		obj2->settings.getSettingByName<bool>("favorite")->value;
-}
-
-
-bool compareNames(std::shared_ptr<Module>& obj1, std::shared_ptr<Module>& obj2) {
-	return obj1->name < obj2->name;
-}
-
-
 void ModuleManager::updateModulesVector() {
 	if (modulesVector.empty()) getModules();
-	if (Client::settings.getSettingByName<bool>("enabledModulesOnTop")->value)
-		std::sort(modulesVector.begin(), modulesVector.end(), compareEnabled);
-	else std::sort(modulesVector.begin(), modulesVector.end(), compareNames);
-	std::sort(modulesVector.begin(), modulesVector.end(), compareFavorite);
+
+	const bool enabledOnTop = Client::settings.getSettingByName<bool>("enabledModulesOnTop")->value;
+
+	// Favorites, then enabled modules if the player wants them on top, then by name
+	const auto rank = [enabledOnTop](const std::shared_ptr<Module>& module) {
+		const auto* favorite = module->settings.getSettingByName<bool>("favorite");
+		const bool isFavorite = favorite != nullptr && favorite->value;
+		return std::make_tuple(!isFavorite, enabledOnTop && !module->isEnabled(), std::string_view(module->name));
+	};
+	std::ranges::sort(modulesVector, {}, rank);
 }
 
 
 void ModuleManager::initialize() {
-	addModule<MotionBlur>();
+	// The level is the least that must be known of the running game version for the module to work.
+	// Without one a module needs Full: only list a module lower after reading everything it takes from the game.
+	using enum SupportLevel;
+
+	addModule<MotionBlur>(Basic);
 
 	// Screen effects
-	addModule<Deepfry>();
-	addModule<HueChanger>();
-	addModule<PatarHD>();
-	addModule<DVD>();
+	addModule<Deepfry>(Basic);
+	addModule<HueChanger>(Basic);
+	addModule<DVD>(Basic);
 
 	// FOV Changers
-	addModule<FOVChanger>(); //1
-	addModule<Zoom>(); //2
-	addModule<UpsideDown>(); //3
+	addModule<FOVChanger>(Verified); //1
+	addModule<Zoom>(Verified); //2
+	addModule<UpsideDown>(Verified); //3
 
-	addModule<ClickGUI>();
-	addModule<Module202020>();
-	addModule<FPS>();
-	addModule<CPSCounter>();
+	addModule<ClickGUI>(Basic);
+	addModule<Module202020>(Basic);
+	addModule<FPS>(Basic);
+	addModule<CPSCounter>(Basic);
 	addModule<IPDisplay>();
 	addModule<ReachCounter>();
 	addModule<ComboCounter>();
@@ -196,25 +193,23 @@ void ModuleManager::initialize() {
 	addModule<PotCounter>();
 	addModule<ArrowCounter>();
 	addModule<EntityCounter>();
-	addModule<Time>();
-	addModule<MEM>();
-	addModule<Fullbright>();
-	addModule<Keystrokes>();
-	addModule<Sneak>();
-	addModule<Sprint>();
+	addModule<Time>(Basic);
+	addModule<MEM>(Basic);
+	addModule<Fullbright>(Verified);
+	addModule<Keystrokes>(Basic);
+	addModule<Sneak>(Verified);
+	addModule<Sprint>(Verified);
 	addModule<Hitbox>();
 	addModule<HurtColor>();
 	addModule<BlockHit>();
 
-	if (VersionUtils::checkAboveOrEqual(21, 130) && !VersionUtils::checkAboveOrEqual(26, 0)) {
-	}
 
 	addModule<NametagModifier>();
-	addModule<JavaDynamicFOV>();
+	addModule<JavaDynamicFOV>(Verified);
 
-	addModule<SnapLook>();
-	addModule<FogColor>();
-	addModule<TimeChanger>();
+	addModule<SnapLook>(Verified);
+	addModule<FogColor>(Verified);
+	addModule<TimeChanger>(Verified);
 	addModule<PaperDoll>();
 	addModule<GuiScale>();
 
@@ -233,12 +228,12 @@ void ModuleManager::initialize() {
 
 	addModule<FreeLook>();
 
-	addModule<AutoPerspective>();
+	addModule<AutoPerspective>(Verified);
 
 	addModule<AutoGG>();
 	addModule<TextHotkey>();
-	addModule<SpeedDisplay>();
-	addModule<CPSLimiter>();
+	addModule<SpeedDisplay>(Verified);
+	addModule<CPSLimiter>(Verified);
 	addModule<BlockBreakIndicator>();
 	addModule<Animations>();
 
@@ -267,7 +262,7 @@ void ModuleManager::initialize() {
 	// addModule<CompactChat>();
 
 
-	addModule<Mousestrokes>();
+	addModule<Mousestrokes>(Verified);
 
 	if (VersionUtils::checkAboveOrEqual(21, 40)) {
 		addModule<SwingAnimations>();
@@ -278,13 +273,13 @@ void ModuleManager::initialize() {
 	addModule<HiveStat>();
 	addModule<Waypoints>();
 
-	addModule<NullMovement>();
-	addModule<ModernKeybindHandling>();
+	addModule<NullMovement>(Verified);
+	addModule<ModernKeybindHandling>(Verified);
 	addModule<CustomCrosshair>();
 	addModule<Waila>();
 	addModule<SkinStealer>();
 
-	addModule<RawInputBuffer>();
+
 	if (VersionUtils::checkAboveOrEqual(21, 00)) { // Due to entt
 		addModule<LowHealthIndicator>();
 	}
@@ -296,19 +291,19 @@ void ModuleManager::initialize() {
 
 	addModule<MinimalViewBobbing>();
 
-	addModule<Lewis>();
-	addModule<Coordinates>();
+	addModule<Lewis>(Basic);
+	addModule<Coordinates>(Verified);
 	addModule<ExperienceInfo>();
-	addModule<DisableMouseWheel>();
+	addModule<DisableMouseWheel>(Verified);
 	addModule<JavaDebugMenu>();
-	addModule<DirectionHUD>();
+	addModule<DirectionHUD>(Verified);
 
 	addModule<JavaViewBobbing>();
 
 	if (VersionUtils::checkBelow(26, 0)) addModule<DeathLogger>();
 
 	addModule<Twerk>();
-	addModule<CinematicCamera>();
+	addModule<CinematicCamera>(Basic);
 	addModule<ChunkBorder>();
 	if(VersionUtils::checkAboveOrEqual(21, 70))
 	{
@@ -324,8 +319,8 @@ void ModuleManager::initialize() {
 	if (VersionUtils::checkBelowOrEqual(21, 90)) addModule<SwingAnimations>();
 
 	addModule<Subtitles>();
-	addModule<SensMultiplier>();
-	addModule<Stopwatch>();
+	addModule<SensMultiplier>(Verified);
+	addModule<Stopwatch>(Basic);
 
 	addModule<DepthOfField>();
 
@@ -333,7 +328,7 @@ void ModuleManager::initialize() {
 	addModule<InventoryLock>();
 
 
-	addModule<PitchDisplay>();
+	addModule<PitchDisplay>(Verified);
 	addModule<DurabilityWarning>();
 
 #ifdef __DEBUG__
@@ -344,49 +339,46 @@ void ModuleManager::initialize() {
 	addModule<DoomModule>();
 #endif
 
-	addService<GUIKeyListener>();
+	addService<GUIKeyListener>(Basic);
 	if (!VersionUtils::checkAboveOrEqual(21, 60)) {
 		addService<PackChanger>();
 	}
-	addService<DiscordRPCListener>();
-	addService<UninjectListener>();
-	addService<SaveConfigListener>();
-	addService<CentreCursorListener>();
-	addService<rgbListener>();
+	addService<WindowTitleListener>(Basic);
+	addService<UninjectListener>(Basic);
+	addService<SaveConfigListener>(Basic);
+	addService<CentreCursorListener>(Verified);
+	addService<rgbListener>(Basic);
 	addService<HiveModeCatcherListener>();
-	addService<ImGUIMouseListener>();
-	addService<ImGUIKeyListener>();
-	addService<ScriptMarketplace>();
-	addService<F1Listener>();
+	addService<ImGUIMouseListener>(Basic);
+	addService<ImGUIKeyListener>(Basic);
+	addService<F1Listener>(Verified);
 
 	initialized = true;
 }
 
 void ModuleManager::terminate() {
-	initialized = false;
+	EventPause pause;
+	pause.keep();
+
 	for (const auto& val : moduleMap | std::views::values) if (val != nullptr) val->terminate();
+	modulesVector.clear();
 	moduleMap.clear();
 	services.clear();
 }
 
 void ModuleManager::restart() {
-	initialized = false;
-	Client::LoadSettings();
-	for (const auto& val : moduleMap | std::views::values) {
-		if (val) {
-			std::shared_ptr mod = getModule(val->name);
-			if (mod != nullptr) {
-				bool old = mod->enabledState;
-				if (mod->isEnabled()) mod->onDisable();
-				mod->settings.reset();
-				mod->prevAlignments = std::vector<DWRITE_TEXT_ALIGNMENT>(100, DWRITE_TEXT_ALIGNMENT_JUSTIFIED);
-				mod->loadSettings();
-			}
+	{
+		const EventPause pause; // The other threads read these settings all the time
+		Client::LoadSettings();
+		for (const auto& mod : moduleMap | std::views::values) {
+			if (mod == nullptr) continue;
+			if (mod->isEnabled()) mod->onDisable();
+			mod->settings.reset();
+			mod->prevAlignments = std::vector<DWRITE_TEXT_ALIGNMENT>(100, DWRITE_TEXT_ALIGNMENT_JUSTIFIED);
+			mod->loadSettings();
 		}
 	}
-	
-	initialized = true;
-	Client::PerformPostLegacySetup();
+
 	ScriptManager::reloadScripts();
 	Client::SaveSettings();
 }
@@ -397,46 +389,34 @@ void ModuleManager::syncState() {
 
 	ScriptManager::_reloadScripts();
 
-	if (restartModules) {
-		restartModules = false;
+	if (restartModules.exchange(false)) {
 		restart();
 		return;
 	}
+	// The level can drop while playing: stop the modules that need more. Their "enabled" setting is kept.
 	for (const auto& module : moduleMap | std::views::values) {
-		if (!module || module->enabledState == module->isEnabled() || module->delayDisable) continue;
+		if (!module || !module->enabledState || GameSupport::has(module->requiredLevel)) continue;
 
-		if (module->enabledState) module->onEnable();
-		else module->onDisable();
+		SehGuard::run([](void* context) { static_cast<Module*>(context)->terminate(); }, module.get());
+		module->enabledState = false;
 	}
 }
 
 // TODO: use enums?
 bool ModuleManager::doesAnyModuleHave(const std::string& settingName) {
 
-	bool result = false;
+	if (!initialized) return false;
 
-	if (!ModuleManager::initialized) return false;
+	return std::ranges::any_of(moduleMap | std::views::values, [&settingName](const std::shared_ptr<Module>& module) {
+		// The cheap checks come first: this runs every frame
+		if (!module || !module->isEnabled() || (!module->active && !module->defaultKeybind.empty())) return false;
 
-	for (const auto& pair : moduleMap) {
-		if (!pair.second) continue;
-
-		if (pair.second->settings.getSettingByName<bool>(settingName) != nullptr)
-			if (pair.second->settings.getSettingByName<bool>(settingName)->value &&
-				pair.second->isEnabled() && (pair.second->active || pair.second->defaultKeybind.empty())) {
-				result = true;
-				break;
-			}
-	}
-
-	return result;
-
+		const auto* setting = module->settings.getSettingByName<bool>(settingName);
+		return setting != nullptr && setting->value;
+	});
 }
 
 std::shared_ptr<Module> ModuleManager::getModule(const std::string& name) {
-	size_t hash = std::hash<std::string>{}(name);
-
-	auto it = moduleMap.find(hash);
-
-	if (it != moduleMap.end()) return moduleMap[hash];
-	else return nullptr;
+	const auto it = moduleMap.find(std::hash<std::string>{}(name));
+	return it != moduleMap.end() ? it->second : nullptr;
 }

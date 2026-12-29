@@ -52,57 +52,52 @@ void Sprint::onMouse(MouseEvent &event) {
 
 std::string Sprint::getDisplayValue() {
     if (!getOps<bool>("status")) return "";
-    if (!SDK::hasInstanced || SDK::clientInstance == nullptr) return "";
 
-    std::shared_ptr<Sneak> toggleSneak = std::dynamic_pointer_cast<Sneak>(ModuleManager::getModule("Toggle Sneak"));
+    LocalPlayer* player = SDK::localPlayer.load();
+    if (!player) return "";
 
-    if (SDK::clientInstance->getLocalPlayer() != nullptr) {
-        std::string text = "Standing";
-        bool showStatus = true;
-        bool status = toggleSprinting;
+    std::string text = "Standing";
+    bool showStatus = true;
+    bool status = toggleSprinting;
 
-        if (SDK::clientInstance->getLocalPlayer()->getActorFlag(ActorFlags::FLAG_SNEAKING)) {
-            text = "Sneaking";
+    if (player->getActorFlag(ActorFlags::FLAG_SNEAKING)) {
+        text = "Sneaking";
 
-            if (toggleSneak != nullptr && toggleSneak->getOps<bool>("enabled")) status = toggleSneak->toggled;
-            else showStatus = false;
-        }
-        else if (SDK::clientInstance->getLocalPlayer()->getActorFlag(ActorFlags::FLAG_SWIMMING)) text = "Swimming";
-        else if (SDK::clientInstance->getLocalPlayer()->getActorFlag(ActorFlags::FLAG_GLIDING)) {
-            text = "Gliding";
-            showStatus = false;
-        }
-        else if (SDK::clientInstance->getLocalPlayer()->getActorFlag(ActorFlags::FLAG_SLEEPING)) {
-            text = "Sleeping";
-            showStatus = false;
-        }
-        else if (SDK::clientInstance->getLocalPlayer()->getActorFlag(ActorFlags::FLAG_SPRINTING)) text = "Sprinting";
-        else if (SDK::clientInstance->getLocalPlayer()->getActorFlag(FLAG_MOVING)) text = "Walking";
-
-        if (getOps<bool>("toggleStatus") && showStatus) {
-            return std::format("{} ({})", text, status ? "Toggled": "Vanilla");
-        }
-        else return text;
+        const auto toggleSneak = std::dynamic_pointer_cast<Sneak>(ModuleManager::getModule("Toggle Sneak"));
+        if (toggleSneak && toggleSneak->isEnabled()) status = toggleSneak->toggled;
+        else showStatus = false;
     }
+    else if (player->getActorFlag(ActorFlags::FLAG_SWIMMING)) text = "Swimming";
+    else if (player->getActorFlag(ActorFlags::FLAG_GLIDING)) {
+        text = "Gliding";
+        showStatus = false;
+    }
+    else if (player->getActorFlag(ActorFlags::FLAG_SLEEPING)) {
+        text = "Sleeping";
+        showStatus = false;
+    }
+    else if (player->getActorFlag(ActorFlags::FLAG_SPRINTING)) text = "Sprinting";
+    else if (player->getActorFlag(FLAG_MOVING)) text = "Walking";
 
-    return "";
+    if (getOps<bool>("toggleStatus") && showStatus) {
+        return std::format("{} ({})", text, status ? "Toggled": "Vanilla");
+    }
+    return text;
 }
 
 void Sprint::onTick(TickEvent& event) {
     if (!this->isEnabled()) return;
-    if (SDK::clientInstance != nullptr) {
-        if (SDK::clientInstance->getLocalPlayer() != nullptr) {
-            auto handler = SDK::clientInstance->getLocalPlayer()->getHandler();
-            if (getOps<bool>("always")) {
-                handler.setSprinting(true);
-                handler.setMSprintDown(true);
-                handler.setRawMSprintDown(true);
-            }
-            else {
-                handler.setSprinting(toggleSprinting);
-                handler.setMSprintDown(toggleSprinting);
-                handler.setRawMSprintDown(toggleSprinting);
-            }
-        }
+
+    LocalPlayer* player = SDK::localPlayer.load();
+    if (!player) return;
+
+    // "false" is only written once, otherwise the sprint key of the game would never work
+    const bool shouldSprint = getOps<bool>("always") || toggleSprinting;
+    if (shouldSprint || wasSprinting) {
+        auto handler = player->getHandler();
+        handler.setSprinting(shouldSprint);
+        handler.setMSprintDown(shouldSprint);
+        handler.setRawMSprintDown(shouldSprint);
     }
+    wasSprinting = shouldSprint;
 }
