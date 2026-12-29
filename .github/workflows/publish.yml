@@ -1,0 +1,83 @@
+# The "Publish" button of the project: Actions, "Publier une version", "Run workflow". Nothing starts it by itself.
+#
+# It publishes the version written in CMakeLists.txt, with the text of docs/releases/<version>.md. When this version is already
+# there with a wrong program or without its text, it repairs it. The work is done by .github/publish.py.
+name: Publier une version
+
+on:
+  workflow_dispatch:
+    inputs:
+      beta:
+        description: "C'est une bêta"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+
+jobs:
+  plan:
+    name: Préparer
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      source: ${{ steps.plan.outputs.source }}
+      compile: ${{ steps.plan.outputs.compile }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        run: python3 .github/publish.py plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  # Runs the code of the libraries as well: it only gets the right to read
+  compile:
+    name: Compiler
+    needs: plan
+    if: needs.plan.outputs.compile == 'true'
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.plan.outputs.source }}
+          persist-credentials: false
+      - run: .\build.bat
+        shell: cmd
+      - uses: actions/upload-artifact@v5
+        with:
+          name: program
+          path: build/Rekaclient.exe
+          if-no-files-found: error
+
+  publish:
+    name: Publier
+    needs: [plan, compile]
+    if: always() && needs.plan.result == 'success' && (needs.compile.result == 'success' || needs.compile.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        if: needs.plan.outputs.compile == 'true'
+        with:
+          name: program
+          path: program
+      - run: python3 .github/publish.py publish
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          SOURCE: ${{ needs.plan.outputs.source }}
+          BETA: ${{ inputs.beta }}

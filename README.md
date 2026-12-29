@@ -83,12 +83,12 @@ Le résultat est `build\Rekaclient.exe`. La première fois, compte environ 3 min
 
 ### Publier une version
 
-Le bouton **Mettre à jour** des joueurs lit les [versions publiées](../../releases). Il propose une version dès qu'elle remplit ces conditions :
+1. Augmente le numéro dans `CMakeLists.txt`, et écris le texte de la version dans `docs/releases/<numéro>.md`. `{SHA256}` y est remplacé par l'empreinte du programme.
+2. Une fois ces changements dans `main`, ouvre l'onglet **Actions**, choisis **Publier une version**, puis **Run workflow**.
 
-- son étiquette est un numéro plus grand, comme `v1.2.0`, le même que dans `CMakeLists.txt` ;
-- elle contient un fichier appelé exactement `Rekaclient.exe`.
+GitHub compile le programme, vérifie son numéro et le met en ligne avec son texte. S'il y a déjà une page pour cette version avec un mauvais programme, il est remplacé.
 
-Une version sans ce fichier n'est proposée à personne. Pour retirer une version ratée, supprime son `Rekaclient.exe`.
+Le bouton **Mettre à jour** des joueurs propose une version dès que son étiquette est un numéro plus grand et qu'elle contient `Rekaclient.exe`. Pour retirer une version ratée, supprime ce fichier de sa page.
 
 ## Licence
 
