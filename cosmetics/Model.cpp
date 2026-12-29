@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <map>
 
 namespace Cosmetics {
     namespace {
@@ -11,11 +12,36 @@ namespace Cosmetics {
 
         std::string list(const Vec3& value) { return "[" + number(value.x) + ", " + number(value.y) + ", " + number(value.z) + "]"; }
 
+        /// Each different value is written once, and the corners of the triangles give its number.
+        std::string polygons(const Mesh& mesh) {
+            struct List {
+                std::map<std::string, size_t> known;
+                std::string text;
+                std::string numberOf(const std::string& value) {
+                    const auto [place, isNew] = known.try_emplace(value, known.size());
+                    if (isNew) text += (text.empty() ? "" : ",") + value;
+                    return std::to_string(place->second);
+                }
+            } positions, normals, places;
+            std::vector<std::string> corners;
+            for (const Mesh::Point& point : mesh.points) {
+                const auto list = [](const Vec3& value, const int digits) { return "[" + number(value.x, digits) + "," + number(value.y, digits) + "," + number(value.z, digits) + "]"; };
+                // The texture is upside down here
+                corners.push_back("[" + positions.numberOf(list(point.position, 3)) + "," + normals.numberOf(list(point.normal, 2)) + ","
+                                  + places.numberOf("[" + number(point.u, 5) + "," + number(1 - point.v, 5) + "]") + "]");
+            }
+            std::string polygons;
+            for (const auto& [a, b, c] : mesh.triangles) // The game makes holes in the ones of three corners: the last one is there twice
+                polygons += (polygons.empty() ? "[" : ",\n[") + corners[a] + "," + corners[b] + "," + corners[c] + "," + corners[c] + "]";
+            return "{\"normalized_uvs\": true,\n\"positions\": [" + positions.text + "],\n\"normals\": [" + normals.text + "],\n\"uvs\": [" + places.text + "],\n\"polys\": [" + polygons + "]}";
+        }
+
         constexpr std::array<const char*, 6> faceNames{"north", "south", "east", "west", "up", "down"};
     }
 
-    std::string number(const float value) {
-        const float rounded = std::round(value * 1000) / 1000;
+    std::string number(const float value, const int digits) {
+        const float power = std::pow(10.f, static_cast<float>(digits));
+        const float rounded = std::round(value * power) / power;
         if (rounded == 0) return "0"; // And not -0
         char text[32];
         const auto end = std::to_chars(text, text + sizeof(text), rounded, std::chars_format::fixed).ptr;
@@ -197,6 +223,7 @@ namespace Cosmetics {
                 }
                 json += "]";
             }
+            if (!bone.mesh.triangles.empty()) json += ", \"poly_mesh\": " + polygons(bone.mesh);
             json += "}";
         }
         return json + "\n]}]}\n";

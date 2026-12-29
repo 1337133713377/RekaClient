@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24.0)
-project(Rekaclient VERSION 1.2.0 LANGUAGES C CXX RC)
+project(Rekaclient VERSION 1.3.0 LANGUAGES C CXX RC)
 
 # Where the players find the source code of this version, as the license requires
 set(CLIENT_SOURCE_URL "https://github.com/1337133713377/RekaClient")
@@ -75,9 +75,26 @@ FetchContent_MakeAvailable(libhat entt fmt magic_enum LuaBridge safetyhook jsonc
 
 # ---- The cosmetics: used by the launcher and by the menu in the game
 
+# The knives that have a 3D model are written as numbers in a source file, to be inside of the programs
+file(GLOB KNIFE_FILES CONFIGURE_DEPENDS "cosmetics/models/*.knife")
+set(KNIFE_SOURCE "// Made by CMakeLists.txt\n#include <cstddef>\nnamespace Cosmetics {\nstruct KnifeFile { const char* name; const unsigned char* data; size_t size; };\n")
+set(KNIFE_LIST "")
+foreach (KNIFE_FILE ${KNIFE_FILES})
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${KNIFE_FILE}")
+    get_filename_component(KNIFE_NAME "${KNIFE_FILE}" NAME_WE)
+    file(READ "${KNIFE_FILE}" KNIFE_BYTES HEX)
+    string(REGEX REPLACE "(................................)" "\\1\n" KNIFE_BYTES "${KNIFE_BYTES}")
+    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," KNIFE_BYTES "${KNIFE_BYTES}")
+    string(APPEND KNIFE_SOURCE "static const unsigned char ${KNIFE_NAME}[] = {\n${KNIFE_BYTES}};\n")
+    string(APPEND KNIFE_LIST "{\"${KNIFE_NAME}\", ${KNIFE_NAME}, sizeof(${KNIFE_NAME})}, ")
+endforeach ()
+string(APPEND KNIFE_SOURCE "extern const KnifeFile knifeFiles[] = {${KNIFE_LIST}};\nextern const size_t knifeFileCount = sizeof(knifeFiles) / sizeof(KnifeFile);\n}\n")
+file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/cosmetics/KnifeFiles.cpp" CONTENT "${KNIFE_SOURCE}" @ONLY) # Only written again when it changes
+
 file(GLOB COSMETICS_FILES "cosmetics/*.cpp" "cosmetics/*.hpp")
-add_library(Cosmetics STATIC ${COSMETICS_FILES})
+add_library(Cosmetics STATIC ${COSMETICS_FILES} "${CMAKE_BINARY_DIR}/cosmetics/KnifeFiles.cpp" "lib/miniz/miniz.c")
 target_include_directories(Cosmetics PRIVATE "lib")
+target_compile_definitions(Cosmetics PRIVATE MINIZ_NO_STDIO MINIZ_NO_TIME MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
 
 # ---- The client: a library that the launcher loads into the game
 

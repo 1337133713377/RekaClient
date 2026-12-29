@@ -35,16 +35,27 @@ namespace Cosmetics {
         return {static_cast<float>(width) / 2 + point.x * size, static_cast<float>(height) / 2 - point.y * size, point.z};
     }
 
-    void Preview::draw(const Model& model, const float time, const Matrix& place) {
+    void Preview::draw(const Model& model, const float time, const Matrix& place, const Pose* pose) {
         std::map<std::string, Matrix> known;
         const Matrix world = camera * place;
         for (const Bone& bone : model.bones) { // The parents always come first
-            const Vec3 turn{bone.turn[0].at(time), bone.turn[1].at(time), bone.turn[2].at(time)};
-            const Vec3 move{bone.move[0].at(time), bone.move[1].at(time), bone.move[2].at(time)};
+            Vec3 turn{bone.turn[0].at(time), bone.turn[1].at(time), bone.turn[2].at(time)};
+            Vec3 move{bone.move[0].at(time), bone.move[1].at(time), bone.move[2].at(time)};
+            if (pose) {
+                constexpr std::array<std::pair<const char*, Joint>, 4> joints{
+                    {{"rekaclient_grip", Joint::Grip}, {"rekaclient_knife", Joint::Knife}, {"rekaclient_blade", Joint::Blade}, {"rekaclient_handle", Joint::Handle}}};
+                for (const auto& [name, joint] : joints) {
+                    if (bone.name != name) continue;
+                    const auto& values = (*pose)[joint]; // The bones of the game have x the other way round
+                    turn = turn + Vec3{-values[0], -values[1], values[2]};
+                    move = move + Vec3{-values[3], values[4], values[5]};
+                }
+            }
             const auto parent = known.find(bone.parent);
             const Matrix matrix = (parent == known.end() ? world : parent->second) * Matrix::turnAround(bone.pivot, bone.rotation + turn, move);
             known[bone.name] = matrix;
 
+            if (!bone.mesh.triangles.empty()) drawMesh(bone.mesh, matrix, model);
             for (const Cube& cube : bone.cubes) {
                 const Matrix placed = cube.rotation == Vec3{} ? matrix : matrix * Matrix::turnAround(cube.pivot, cube.rotation);
                 std::array<Vec3, 8> corners;
@@ -59,6 +70,15 @@ namespace Cosmetics {
                 }
             }
         }
+    }
+
+    void Preview::drawMesh(const Mesh& mesh, const Matrix& matrix, const Model& model) {
+        std::vector<Corner> corners;
+        corners.reserve(mesh.points.size());
+        for (const Mesh::Point& point : mesh.points)
+            corners.push_back({project(matrix * Vec3{-point.position.x, point.position.y, point.position.z}), point.u * static_cast<float>(model.texture.width),
+                               point.v * static_cast<float>(model.texture.height)});
+        for (const auto& [a, b, c] : mesh.triangles) drawTriangle(corners[a], corners[b], corners[c], model, 1, true); // The light is in the texture
     }
 
     void Preview::drawFace(const std::array<Vec3, 4>& corners, const FaceUv& uv, const Model& model) {
@@ -82,7 +102,7 @@ namespace Cosmetics {
         drawTriangle(a, c, d, model, light);
     }
 
-    void Preview::drawTriangle(const Corner& a, const Corner& b, const Corner& c, const Model& model, const float light) {
+    void Preview::drawTriangle(const Corner& a, const Corner& b, const Corner& c, const Model& model, const float light, const bool isMesh) {
         const Vec3 &p = a.position, &q = b.position, &r = c.position;
         const float area = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
         if (std::abs(area) < 1e-6f) return;
@@ -100,6 +120,13 @@ namespace Cosmetics {
         const int uLow = std::max(0, low(a.u, b.u, c.u)), uHigh = std::min(texture.width - 1, std::max(uLow, high(a.u, b.u, c.u)));
         const int vLow = std::max(0, low(a.v, b.v, c.v)), vHigh = std::min(texture.height - 1, std::max(vLow, high(a.v, b.v, c.v)));
         const int brightness = static_cast<int>(std::min(light, 1.f) * 256);
+
+        // Seen from far away, a pixel is the average of several ones of a fine texture
+        int reach = 0;
+        if (isMesh) {
+            const float used = std::abs((b.u - a.u) * (c.v - a.v) - (b.v - a.v) * (c.u - a.u));
+            reach = std::clamp(static_cast<int>(std::sqrt(used / std::abs(area)) / 2 + 0.3f), 0, 3);
+        }
 
         // Everything changes by the same amount from a pixel to the next one
         const float stepB = (r.y - p.y) / area, stepC = -(q.y - p.y) / area;
@@ -131,7 +158,20 @@ namespace Cosmetics {
             for (int x = begin; x <= end; x++, index++, depth += stepZ, u += stepU, v += stepV) {
                 if (depth <= depths[index]) continue;
                 const int column = std::clamp(static_cast<int>(u), uLow, uHigh), row = std::clamp(static_cast<int>(v), vLow, vHigh);
-                const Rgba color = texture.pixels[static_cast<size_t>(row) * texture.width + column];
+                Rgba color = texture.pixels[static_cast<size_t>(row) * texture.width + column];
+                if (reach > 0) {
+                    int red = 0, green = 0, blue = 0, count = 0;
+                    for (int i = -reach; i <= reach; i++)
+                        for (int j = -reach; j <= reach; j++) {
+                            const Rgba other = texture.get(column + i, row + j);
+                            if (other.a == 0) continue;
+                            red += other.r;
+                            green += other.g;
+                            blue += other.b;
+                            count++;
+                        }
+                    if (count > 0) color = {static_cast<uint8_t>(red / count), static_cast<uint8_t>(green / count), static_cast<uint8_t>(blue / count), 255};
+                }
                 if (color.a == 0) continue;
                 depths[index] = depth;
                 const auto lit = [brightness](const uint8_t channel) { return static_cast<uint8_t>(channel * brightness >> 8); };
@@ -167,7 +207,7 @@ namespace Cosmetics {
         preview.draw(mannequin());
         for (const Slot slot : {Slot::Wings, Slot::Orbit, Slot::Hat, Slot::Cape, Slot::Aura, Slot::Companion})
             if (const Item* item = selection.get(slot)) preview.draw(cachedModel(*item), time);
-        if (const Item* knife = selection.get(Slot::Knife)) preview.draw(cachedKnife(*knife, selection.get(Slot::Finish)), time, knifeInHand());
+        if (const Item* knife = selection.get(Slot::Knife)) preview.draw(*cachedKnife(*knife, selection.get(Slot::Finish)), time, knifeInHand(*knife));
         return preview.picture();
     }
 
@@ -175,16 +215,22 @@ namespace Cosmetics {
         const bool isKnife = slot == Slot::Knife || slot == Slot::Finish;
         const Item* knife = slot == Slot::Knife ? &item : selection.get(Slot::Knife);
         if (isKnife && knife == nullptr) knife = &info(Slot::Knife).items.front();
-        const Model& model = !isKnife ? cachedModel(item) : cachedKnife(*knife, slot == Slot::Finish ? &item : selection.get(Slot::Finish));
+        const auto knifeModel = isKnife ? cachedKnife(*knife, slot == Slot::Finish ? &item : selection.get(Slot::Finish)) : nullptr;
+        const Model& model = isKnife ? *knifeModel : cachedModel(item);
 
-        // Drawn once small to know how much room it takes, then again to fill the picture
-        Vec3 target{0, isKnife ? 8.f : 20.f, 0};
-        const float pitch = slot == Slot::Aura ? 28.f : isKnife ? 0.f : 10.f;
+        if (!isKnife) return fill(model, size, yaw, slot == Slot::Aura ? 28.f : 10.f, {0, 20, 0}, {}, time);
+        return fill(model, size, 14, 0, {0, 8, 0}, Matrix::move({0, 8, 0}) * Matrix::turnZ(-40) * Matrix::move({0, -8, 0}), time);
+    }
+
+    Image Preview::alone(const Model& knife, const int size) {
+        return fill(knife, size, 180, 0, {0, 8, 0}, Matrix::move({0, 8, 0}) * Matrix::turnZ(-135) * Matrix::move({0, -8, 0}), 0);
+    }
+
+    Image Preview::fill(const Model& model, const int size, const float yaw, const float pitch, Vec3 target, const Matrix& place, const float time) {
         float zoom = static_cast<float>(size) / 90;
         for (int attempt = 0;; attempt++) {
             Preview preview(size, size);
-            const Matrix place = isKnife ? Matrix::move({0, 8, 0}) * Matrix::turnZ(-40) * Matrix::move({0, -8, 0}) : Matrix{};
-            preview.look(target, isKnife ? 14.f : yaw, pitch, zoom);
+            preview.look(target, yaw, pitch, zoom);
             preview.draw(model, time, place);
             const Image picture = preview.picture();
             if (attempt == 2) return picture;
@@ -203,7 +249,7 @@ namespace Cosmetics {
             const float half = static_cast<float>(size) / 2;
             const float shiftX = (static_cast<float>(left + right + 1) / 2 - half) / zoom;
             const float shiftY = (half - static_cast<float>(top + bottom + 1) / 2) / zoom;
-            const Matrix back = Matrix::turnY(-180 - (isKnife ? 14.f : yaw)) * Matrix::turnX(-pitch);
+            const Matrix back = Matrix::turnY(-180 - yaw) * Matrix::turnX(-pitch);
             const Vec3 shift = back * Vec3{shiftX, shiftY, 0};
             target = {target.x - shift.x, target.y + shift.y, target.z + shift.z};
             zoom *= static_cast<float>(size) * 0.92f / static_cast<float>(std::max(right - left, bottom - top) + 1);
@@ -217,10 +263,11 @@ namespace Cosmetics {
         // The game shows the hand with an angle of 70° from the top to the bottom, and one block is 16 units
         preview.perspective = 1;
         preview.zoom = static_cast<float>(preview.height) / 2 / std::tan(35 * 3.14159265f / 180);
-        preview.camera = knifeOnScreen();
+        const Pose pose = demonstration(movesOf(knife->id), time);
+        preview.camera = knifeOnScreen(*knife, pose.screen());
         // The camera is at the origin and looks towards -z: its distance is counted from there
         preview.camera = Matrix::move({0, 0, 1}) * preview.camera;
-        preview.draw(cachedKnife(*knife, selection.get(Slot::Finish)), time);
+        preview.draw(*cachedKnife(*knife, selection.get(Slot::Finish)), time, {}, &pose);
         return preview.picture();
     }
 }

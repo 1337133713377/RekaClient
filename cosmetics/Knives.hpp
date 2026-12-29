@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <span>
 
 #include "Catalog.hpp"
@@ -21,15 +22,16 @@ namespace Cosmetics {
 
     /// Without a finish, the blade has the color of the sword.
     Model buildKnife(const Item& knife, const Item* finish, const Tier& tier);
-    const Model& cachedKnife(const Item& knife, const Item* finish);
+    /// The last ones are kept: a knife that has a 3D model takes a moment to paint.
+    std::shared_ptr<const Model> cachedKnife(const Item& knife, const Item* finish);
 
     /// The picture in the inventory.
     Image knifeIcon(const Item& knife, const Item* finish, const Tier& tier);
 
     /// The definitions of the game for all the swords: where the knife is in the hand, and how it moves.
     std::string knifeAnimations(const Item& knife);
-    std::string knifeAttachable(const Tier& tier, bool inspects);
+    std::string knifeAttachable(const Item& knife, const Tier& tier, bool inspects);
 
-    Matrix knifeInHand();   ///< In the hand of the player of the preview
-    Matrix knifeOnScreen(); ///< In front of the camera
+    Matrix knifeInHand(const Item& knife); ///< In the hand of the player of the preview
+    Matrix knifeOnScreen(const Item& knife, const Matrix& screen); ///< In front of the camera, with what the hand does
 }

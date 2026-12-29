@@ -44,7 +44,7 @@ namespace Cosmetics {
                 const std::string name = std::string(tier.sword).substr(std::string_view(tier.sword).find(':') + 1);
                 files[folder + "textures/rekaclient/knife/" + name + ".png"] = model.texture.png();
                 files[folder + "textures/items/" + tier.icon + ".png"] = knifeIcon(knife, finish, tier).png();
-                files[folder + "attachables/rekaclient_" + name + ".json"] = knifeAttachable(tier, selection.inspects);
+                files[folder + "attachables/rekaclient_" + name + ".json"] = knifeAttachable(knife, tier, selection.inspects);
                 files[folder + "models/entity/rekaclient_knife.geo.json"] = model.geometry("geometry.rekaclient.knife"); // The same for all of them
                 glows = model.glows;
             }
