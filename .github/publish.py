@@ -103,14 +103,26 @@ def git(*arguments):
 # ---- The two steps
 
 
+def write_plan(version, source, publish, compile):
+    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+        output.write(f"version={version}\nsource={source}\npublish={str(publish).lower()}\ncompile={str(compile).lower()}\n")
+
+
 def plan():
     version = version_of_project()
-    notes_of(version)
     tag = "v" + version
+    release = find_release(tag)
+
+    # Without anybody asking for it, only a version that nobody has seen yet: a page without its program was withdrawn on purpose
+    is_automatic = os.environ.get("GITHUB_EVENT_NAME") == "push"
+    if is_automatic and (git("tag", "--list", tag) or (release and not release["draft"])):
+        say(f"La {version} a déjà été publiée : rien à faire. Pour publier une nouvelle version, augmente le numéro dans CMakeLists.txt.")
+        return write_plan(version, "", publish=False, compile=False)
+    notes_of(version)
 
     # A tag that exists says which code this version is: the later changes belong to the next one
     source = git("rev-list", "-n", "1", f"refs/tags/{tag}") or git("rev-parse", "HEAD")
-    published = find_program(find_release(tag))
+    published = find_program(release)
     found = version_of_program(download(published)) if published else None
     must_compile = found != version
 
@@ -122,8 +134,7 @@ def plan():
     else:
         say(f"La {version} va être compilée et publiée, à partir du commit {source[:7]}.")
 
-    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-        output.write(f"version={version}\nsource={source}\ncompile={'true' if must_compile else 'false'}\n")
+    write_plan(version, source, publish=True, compile=must_compile)
 
 
 def put_program(release, program):

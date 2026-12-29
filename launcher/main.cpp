@@ -47,7 +47,7 @@ namespace {
     constexpr const wchar_t* instanceName = L"Rekaclient-Launcher";
     constexpr UINT messageLoaded = WM_APP + 1;   ///< The client has been loaded, or not (wParam)
     constexpr UINT messagePrepared = WM_APP + 2; ///< The cosmetics are in the game, or not (wParam): it can start
-    constexpr UINT messageUpdateFound = WM_APP + 3;    ///< An Updater::Release in lParam, for the window to delete
+    constexpr UINT messageSearchDone = WM_APP + 3;     ///< A Search in wParam, and maybe an Updater::Release in lParam, for the window to delete
     constexpr UINT messageUpdateProgress = WM_APP + 4; ///< From 0 to 100 (wParam)
     constexpr UINT messageUpdateDone = WM_APP + 5;     ///< An UpdateResult in wParam
     constexpr UINT_PTR refreshTimer = 1;
@@ -65,7 +65,7 @@ namespace {
         PlayButton = 100, StatusLabel, NoticeLabel,
         NavigationHome, NavigationCosmetics, NavigationSettings,
         PreviewBox, HintLabel, Grid, RandomButton, ClearButton, EveryoneBox, HoldBox, InspectBox, FovSlider,
-        LightBox, TitleScreenBox, UpdatesBox, FolderLink, SourceLink, UpdateButton,
+        LightBox, TitleScreenBox, UpdatesBox, SearchLink, FolderLink, SourceLink, UpdateButton,
         FirstOutfit = 200,  ///< The four cards of the first page
         FirstCategory = 220,
         FirstCard = 1000    ///< "None", then the cosmetics of the category
@@ -88,8 +88,8 @@ namespace {
         Place{InspectBox, Page::Cosmetics, 676, 520, 260, 56}, Place{HoldBox, Page::Cosmetics, 676, 456, 260, 56},
         Place{FovSlider, Page::Cosmetics, 676, 360, 260, 54},
         Place{LightBox, Page::Settings, 100, 90, 560, 70}, Place{TitleScreenBox, Page::Settings, 100, 170, 560, 70},
-        Place{UpdatesBox, Page::Settings, 100, 250, 560, 70}, Place{FolderLink, Page::Settings, 100, 330, 560, 70},
-        Place{SourceLink, Page::Settings, 100, 410, 560, 70},
+        Place{UpdatesBox, Page::Settings, 100, 250, 560, 70}, Place{SearchLink, Page::Settings, 100, 330, 560, 70},
+        Place{FolderLink, Page::Settings, 100, 410, 560, 70}, Place{SourceLink, Page::Settings, 100, 490, 560, 70},
     };
 
     const Texts& texts = Texts::get();
@@ -116,7 +116,11 @@ namespace {
     // ---- The next version
 
     enum class UpdateResult { Installed, Failed, CannotReplace };
+    enum class Search { NotYet, Running, Done, Failed };
+    constexpr auto searchPause = 6h;
 
+    Search search = Search::NotYet;
+    Clock::time_point nextSearch; ///< The first one is when the window opens
     std::optional<Updater::Release> newVersion;
     std::optional<int> updateProgress; ///< In percent, while it is being installed
     bool previousRemains = true;       ///< The file of the last version may still have to be deleted
@@ -217,6 +221,8 @@ namespace {
         hintEnd = Clock::now() + 6s;
     }
 
+    void lookForUpdates();
+
     void refresh() {
         const Game::State state = gameState = Game::getState();
         const auto now = Clock::now();
@@ -261,6 +267,10 @@ namespace {
             redraw(PlayButton);
         }
 
+        if (now > nextSearch) {
+            nextSearch = now + searchPause;
+            if (Updater::isAllowed()) lookForUpdates();
+        }
         if (previousRemains) previousRemains = !Updater::removePrevious();
         const bool canUpdate = !updateProgress && !loading && !askedToStart;
         if ((IsWindowEnabled(control(UpdateButton)) != FALSE) != canUpdate) {
@@ -312,16 +322,20 @@ namespace {
     // ---- Updates. Their threads are left alone when the window closes: a web request may take a while, and nothing depends on them.
 
     void lookForUpdates() {
-        if (!Updater::isAllowed()) return;
+        if (search == Search::Running || updateProgress) return;
+        search = Search::Running;
+        nextSearch = Clock::now() + searchPause;
+        redraw(SearchLink);
         std::thread([target = window] {
+            auto result = Search::Done;
+            std::unique_ptr<Updater::Release> found;
             try {
-                if (auto release = Updater::findNewer()) {
-                    auto found = std::make_unique<Updater::Release>(std::move(*release));
-                    if (PostMessageW(target, messageUpdateFound, 0, reinterpret_cast<LPARAM>(found.get()))) found.release();
-                }
+                if (auto release = Updater::findNewer()) found = std::make_unique<Updater::Release>(std::move(*release));
             } catch (const std::exception& e) {
                 writeError(L"Updates: " + toWide(e.what())); // Without Internet, for example: the game does not need it
+                result = Search::Failed;
             }
+            if (PostMessageW(target, messageSearchDone, static_cast<WPARAM>(result), reinterpret_cast<LPARAM>(found.get()))) found.release();
         }).detach();
     }
 
@@ -334,6 +348,21 @@ namespace {
         }
         ShowWindow(control(UpdateButton), isVisible ? SW_SHOWNA : SW_HIDE);
         if (isVisible) redraw(UpdateButton);
+    }
+
+    void finishSearch(const Search result, const std::unique_ptr<Updater::Release> found) {
+        search = result;
+        redraw(SearchLink);
+        if (updateProgress || result == Search::Failed) return;
+        newVersion = found ? std::optional(*found) : std::nullopt; // Nothing any more when a version was withdrawn
+        showUpdate();
+    }
+
+    std::wstring describeSearch() {
+        if (search == Search::Running) return texts.searching;
+        if (newVersion) return texts.searchFound + toWide(newVersion->version);
+        if (search == Search::Failed) return texts.searchFailed;
+        return (search == Search::Done ? texts.searchNothing : texts.searchInstalled) + toWide(CLIENT_VERSION);
     }
 
     void update() {
@@ -607,6 +636,7 @@ namespace {
             }
             case TitleScreenBox: return Drawing::option(canvas, text, texts.titleScreenDetails, fonts, true, state, dpi);
             case UpdatesBox: return Drawing::option(canvas, text, texts.updatesDetails, fonts, true, state, dpi);
+            case SearchLink: return Drawing::option(canvas, text, describeSearch().c_str(), fonts, false, state, dpi);
             case FolderLink: return Drawing::option(canvas, text, texts.folderDetails, fonts, false, state, dpi);
             case SourceLink: return Drawing::option(canvas, text, texts.sourceDetails, fonts, false, state, dpi);
             default: break;
@@ -759,6 +789,7 @@ namespace {
         create(L"BUTTON", texts.lightTitle, box, LightBox);
         create(L"BUTTON", texts.titleScreenTitle, box, TitleScreenBox);
         create(L"BUTTON", texts.updatesTitle, box, UpdatesBox);
+        create(L"BUTTON", texts.searchTitle, button, SearchLink);
         create(L"BUTTON", texts.folder, button, FolderLink);
         create(L"BUTTON", texts.source, button, SourceLink);
 
@@ -769,6 +800,12 @@ namespace {
         check(HoldBox, selection.holdsLikeCs);
         check(TitleScreenBox, selection.titleScreen);
         check(UpdatesBox, Updater::isAllowed());
+    }
+
+    void searchOrUpdate() {
+        if (!newVersion) return lookForUpdates();
+        showPage(Page::Home); // Where the progress is
+        if (IsWindowEnabled(control(UpdateButton))) update();
     }
 
     void onButton(const int id) {
@@ -791,6 +828,7 @@ namespace {
             case LightBox: return toggleLightSettings();
             case UpdatesBox: return toggleUpdates();
             case UpdateButton: return update();
+            case SearchLink: return searchOrUpdate();
             case FolderLink: return openFolder();
             case SourceLink: ShellExecuteW(window, L"open", sourceUrl, nullptr, nullptr, SW_SHOWNORMAL); return;
             default: break;
@@ -876,7 +914,6 @@ namespace {
                 layout();
                 refresh();
                 SetTimer(window, refreshTimer, 500, nullptr);
-                lookForUpdates();
                 return 0;
 
             case WM_TIMER:
@@ -894,9 +931,8 @@ namespace {
                 startGame(wParam != FALSE);
                 return 0;
 
-            case messageUpdateFound:
-                newVersion = *std::unique_ptr<Updater::Release>(reinterpret_cast<Updater::Release*>(lParam));
-                showUpdate();
+            case messageSearchDone:
+                finishSearch(static_cast<Search>(wParam), std::unique_ptr<Updater::Release>(reinterpret_cast<Updater::Release*>(lParam)));
                 return 0;
 
             case messageUpdateProgress:
