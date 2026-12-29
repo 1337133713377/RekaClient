@@ -346,7 +346,7 @@ namespace {
 
             static const Image name = Cosmetics::title();
             Drawing::picture(canvas, scaledRect(258, 118, 520, 92), name);
-            Drawing::write(canvas, L"Minecraft Bedrock  •  Rekaclient " CLIENT_VERSION, scaledRect(sideWidth, 334, windowWidth - sideWidth, 22), fonts.small, Drawing::faintText, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+            Drawing::write(canvas, L"Minecraft Bedrock  •  Rekaclient " CLIENT_VERSION, scaledRect(sideWidth, 334, windowWidth - sideWidth, 22), fonts.details, Drawing::faintText, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
         } else {
             const wchar_t* title = page == Page::Cosmetics ? texts.cosmetics : texts.settings;
             Drawing::write(canvas, title, scaledRect(100, 24, 500, 44), fonts.title, Drawing::text, DT_SINGLELINE | DT_VCENTER);
@@ -536,19 +536,19 @@ namespace {
             wchar_t text[256]{};
             GetWindowTextW(draw.hwndItem, text, static_cast<int>(std::size(text)));
             const bool isStatus = draw.CtlID == StatusLabel;
-            Drawing::write(canvas, text, canvas.area, isStatus ? fonts.text : fonts.small, isStatus ? Drawing::text : Drawing::faintText,
+            Drawing::write(canvas, text, canvas.area, isStatus ? fonts.text : fonts.details, isStatus ? Drawing::text : Drawing::faintText,
                            DT_CENTER | (draw.CtlID == HintLabel ? DT_WORDBREAK : DT_SINGLELINE | DT_VCENTER));
         }
         BitBlt(draw.hDC, 0, 0, canvas.area.right, canvas.area.bottom, canvas.dc, 0, 0, SRCCOPY);
     }
 
     void createFonts() {
-        for (const HFONT font : {fonts.title, fonts.heading, fonts.button, fonts.text, fonts.small}) if (font) DeleteObject(font);
+        for (const HFONT font : {fonts.title, fonts.heading, fonts.button, fonts.text, fonts.details}) if (font) DeleteObject(font);
         const auto create = [](const int size, const int weight) {
             return CreateFontW(-scaled(size), 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
                                CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
         };
-        fonts = {.title = create(28, FW_BOLD), .heading = create(18, FW_SEMIBOLD), .button = create(24, FW_BOLD), .text = create(14, FW_SEMIBOLD), .small = create(12, FW_NORMAL)};
+        fonts = {.title = create(28, FW_BOLD), .heading = create(18, FW_SEMIBOLD), .button = create(24, FW_BOLD), .text = create(14, FW_SEMIBOLD), .details = create(12, FW_NORMAL)};
     }
 
     void layout() {

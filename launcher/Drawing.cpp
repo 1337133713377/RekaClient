@@ -309,8 +309,8 @@ void Drawing::card(const Canvas& canvas, const Cosmetics::Image* image, const wc
         }
     }
     if (image) picture(canvas, {scaled(8), scaled(above ? 26 : 8), area.right - scaled(8), area.bottom - scaled(30)}, *image);
-    if (above) write(canvas, above, {scaled(10), scaled(7), area.right - scaled(8), scaled(25)}, fonts.small, faintText, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-    write(canvas, label, {scaled(6), area.bottom - scaled(28), area.right - scaled(6), area.bottom - scaled(5)}, above ? fonts.text : fonts.small, text,
+    if (above) write(canvas, above, {scaled(10), scaled(7), area.right - scaled(8), scaled(25)}, fonts.details, faintText, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+    write(canvas, label, {scaled(6), area.bottom - scaled(28), area.right - scaled(6), area.bottom - scaled(5)}, above ? fonts.text : fonts.details, text,
           DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
 }
 
@@ -336,7 +336,7 @@ void Drawing::option(const Canvas& canvas, const wchar_t* title, const wchar_t* 
     }
     const LONG height = canvas.area.bottom;
     write(canvas, title, {margin, height / 2 - scaled(24), right, height / 2 - scaled(3)}, fonts.text, text, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-    write(canvas, details, {margin, height / 2 - scaled(2), right, height - scaled(3)}, fonts.small, faintText, DT_WORDBREAK | DT_END_ELLIPSIS | DT_EDITCONTROL);
+    write(canvas, details, {margin, height / 2 - scaled(2), right, height - scaled(3)}, fonts.details, faintText, DT_WORDBREAK | DT_END_ELLIPSIS | DT_EDITCONTROL);
 }
 
 void Drawing::scrollBar(const Canvas& canvas, const RECT& track, const RECT& thumb, const bool isHeld) {

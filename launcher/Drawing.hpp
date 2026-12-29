@@ -49,7 +49,7 @@ namespace Drawing {
     enum class Icon { None, Home, Hanger, Gear, Folder, Code, Dice, Cross, Play };
 
     struct Fonts {
-        HFONT title, heading, button, text, small;
+        HFONT title, heading, button, text, details;
     };
 
     /// Everything below draws on the whole area of the canvas, unless a place is given. The sizes are the ones of a screen at 100 %.
