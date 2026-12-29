@@ -24,12 +24,12 @@ In the menu, "Move the HUD" (or the **L** key) lets you move the modules with th
 
 <p align="center"><img src="docs/launcher.png" width="720" alt="The Cosmetics page of Rekaclient"></p>
 
-Open the **Cosmetics** page of Rekaclient, choose what you like, then click **Play**. There are more than 110 of them:
+Open the **Cosmetics** page of Rekaclient, choose what you like, then click **Play**. There are more than 260 of them:
 
-- **Knives** instead of the swords: the **karambit**, the **butterfly** and the **M9 bayonet**, in real 3D, with 19 skins and their animations (taking it out, looking at it and striking). Sneak to inspect the knife. A colored part always shows what the sword is made of.
+- **Knives** instead of the swords: the **karambit**, the **butterfly** and the **M9 bayonet**, in real 3D, with 31 skins and their animations (taking it out, looking at it and striking). Sneak to inspect the knife. A colored part always shows what the sword is made of.
   - **Hold it like in CS2**: your arm, with your skin, holds the knife. Turn it off to hold it like a sword, without the arm.
   - **FOV of the hands**: from 50° to 100°, for everything that you hold. The one of the game is 70°. A double click on the slider goes back to it.
-- **Wings** that beat faster when you run or glide, **objects that turn around your head**, **hats**, **capes**, **auras** and **companions**.
+- **Wings** that beat faster when you run or glide, **objects that turn around your head**, **hats**, **face** (glasses, masks, beard), **capes**, **back** (katanas, jetpack, guitar, tails), **auras** and **companions**.
 - A **title screen** with our name and a night landscape. It is on by default: you can turn it off in the settings of Rekaclient.
 
 What to know:
@@ -42,9 +42,16 @@ What to know:
 
 ## Get more FPS
 
-- **Light graphics**, in the window of Rekaclient: turns off Vibrant Visuals, V-Sync and the expensive effects of the game. This helps the most, because these effects are hard work for the graphics card. Your own settings come back when you untick the box.
+Open the **Performance** page of Rekaclient (the bolt). **Mega FPS** turns on the first three settings at once, and your own settings come back when you turn it off. Close Minecraft first.
+
+- **Limit of the render distance**: this helps the most, but you do not see as far. Mega FPS sets it to 8 chunks. It never goes above the one that you had.
+- **Light graphics**: turns off Vibrant Visuals, V-Sync and the expensive effects of the game.
+- **Fewer particles**: no smoke, explosions, falling leaves or drops. Hits, potions and totems stay.
+- **Choose the graphics card**: opens the settings of Windows. Useful on a laptop that has two.
 - **Unlimited FPS**, in the settings of the menu (on by default): ignores V-Sync. Turn it off if the picture tears or if your PC gets too hot.
 - **High Priority**, in the same place (on by default): the game goes before the other open programs.
+
+**To know what you gain**, turn on the **FPS Test** plugin in the menu of the game. Stay at the same place, press J and wait for 20 seconds. Do it again after changing a setting: it gives you the difference. We do not announce any number, because it depends on your PC.
 
 ## Game versions
 
@@ -55,6 +62,7 @@ What to know:
 | Newer or unknown | The basic modules, which read nothing from the game |
 
 - **Basic modules:** FPS, CPS, Keystrokes, Clock, Memory, Stopwatch, Motion Blur, Saturation, Cinematic Camera, Meds, DVD Screen, Deepfry, Lewis.
+- **Plugins**, on every version: FPS Test, FPS Graph, Background Saver, Now Playing (the music on your PC), Crosshair Overlay, Screen Filter, Countdown, Session Info, CPS Record, Notes, Date, Battery, CPU Usage.
 - **Also on 1.26.7x:** FOV Changer, Zoom, Fullbright, Toggle Sprint, Toggle Sneak, Coordinates, DirectionHUD, Speed Display, Pitch Display, Time Changer, Fog Color, SnapLook, Auto Perspective, Java Dynamic FOV, Mouse Strokes, CPS Limiter, Null Movement, Modern Handling, Sens Multiplier, Disable Mouse Wheel, Upside Down.
 
 If a game update changes too much, Rekaclient notices it and only keeps the basic modules.
