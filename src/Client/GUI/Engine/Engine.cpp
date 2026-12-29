@@ -31,7 +31,6 @@ namespace FlarialGUI {
     std::vector<float> glowAlphas(10000);
     std::vector<float> opacityAmounts(100);
     std::vector<float> toggleSpacings(100);
-    std::vector<float> rotationAngles(100, 0);
     std::vector<D2D1_COLOR_F> toggleColors(100, D2D1::ColorF(D2D1::ColorF::White));
     std::vector<D2D1_COLOR_F> buttonColors(100, D2D1::ColorF(D2D1::ColorF::Red));
 
