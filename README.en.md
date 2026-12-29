@@ -83,12 +83,12 @@ The result is `build\Rekaclient.exe`. The first build takes about 3 minutes on a
 
 ### Publish a version
 
-The **Update** button of the players reads the [releases](../../releases). It offers a version as soon as:
+1. Increase the number in `CMakeLists.txt`, and write the text of the version in `docs/releases/<number>.md`. `{SHA256}` is replaced there by the fingerprint of the program.
+2. Once these changes are in `main`, open the **Actions** tab, choose **Publier une version**, then **Run workflow**.
 
-- its tag is a larger number, such as `v1.2.0`, the same as in `CMakeLists.txt`;
-- it has a file called exactly `Rekaclient.exe`.
+GitHub builds the program, checks its number and puts it online with its text. When there is already a page for this version with a wrong program, it is replaced.
 
-A release without this file is not offered to anybody. To withdraw a bad version, delete its `Rekaclient.exe`.
+The **Update** button of the players offers a version as soon as its tag is a larger number and it has a `Rekaclient.exe`. To withdraw a bad version, delete this file from its page.
 
 ## License
 
