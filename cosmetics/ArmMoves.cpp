@@ -172,9 +172,9 @@ namespace Cosmetics {
         /// The first strike cuts from the right to the left, the second one comes back.
         std::array<Script, 2> slashes(const Vec3& high, const Vec3& low, const Vec3& back, const Vec3& away) {
             const std::vector<ArmKey> left{{0.22f, {-12, -13.5f, -16}, {-0.4f, -0.5f, 0.76f}, {0.45f, 0.75f, -0.2f}}, {0.6f, {-12, -13, -16}, {-0.4f, -0.5f, 0.76f}, {0.45f, 0.75f, -0.2f}}};
-            return {{{.right = {{0.14f, {11.5f, -2.5f, -16.5f}, {0.35f, -0.75f, 0.55f}, high}, {0.4f, {-3.5f, -6.5f, -18}, {0.72f, -0.42f, 0.55f}, low}, {0.62f, {0.5f, -12.5f, -16}, {0.6f, -0.45f, 0.66f}, low}},
+            return {{{.right = {{0.14f, {11.2f, -6, -19}, {0.35f, -0.72f, 0.6f}, high}, {0.4f, {0, -8.6f, -19.5f}, {0.66f, -0.5f, 0.56f}, low}, {0.62f, {3, -12.5f, -17.5f}, {0.58f, -0.5f, 0.64f}, low}},
                       .left = left, .length = 1},
-                     {.right = {{0.16f, {-3, -5.5f, -16.5f}, {0.74f, -0.5f, 0.45f}, back}, {0.46f, {12.5f, -3, -18}, {0.2f, -0.8f, 0.55f}, away}, {0.7f, {12.5f, -8, -17}, {0.32f, -0.7f, 0.62f}, away}},
+                     {.right = {{0.16f, {0.5f, -9, -18.5f}, {0.68f, -0.52f, 0.52f}, back}, {0.46f, {11.6f, -6.6f, -19.5f}, {0.28f, -0.76f, 0.58f}, away}, {0.7f, {11.6f, -9.4f, -18}, {0.34f, -0.68f, 0.64f}, away}},
                       .left = left, .length = 1}}};
         }
 
@@ -204,7 +204,7 @@ namespace Cosmetics {
                     .inspect = {.right = {{0.7f, {4.8f, -6.6f, -17.5f}, raised, {0, 0.95f, -0.1f}}, {1.5f, {4.6f, -6.2f, -17}, {0.7f, -0.56f, 0.4f}, up}, {2.6f, {4.8f, -6.4f, -17}, {0.6f, -0.62f, 0.45f}, {0.2f, 0.95f, 0.1f}},
                                           {3.6f, {5, -6.4f, -17}, {0.66f, -0.58f, 0.42f}, {-0.1f, 0.95f, 0}}},
                                 .left = {leftAway(0.6f), leftAway(4)}, .knife = {{Grip, TurnX, {{1.6f, 2.3f, 180}, {3.4f, 4.1f, 180}}}}, .length = 4.8f},
-                    .slashes = slashes({-0.1f, 0.95f, -0.3f}, {-0.95f, -0.25f, -0.2f}, {-0.9f, 0.1f, -0.4f}, {0.35f, 0.85f, -0.45f})};
+                    .slashes = slashes({-0.72f, 0.42f, -0.55f}, {-0.95f, -0.25f, -0.2f}, {-0.9f, 0.1f, -0.4f}, {-0.35f, 0.4f, -0.85f})};
         }
 
         Style butterfly() {
@@ -222,7 +222,7 @@ namespace Cosmetics {
                                 .knife = {{Grip, TurnX, {{0.6f, 1.05f, 90}, {2.95f, 3.5f, 90}, {4.6f, 5.3f, 180}}}, {Blade, TurnZ, {{1, 1.35f, -170}, {1.45f, 1.85f, 170}, {1.95f, 2.25f, -175}, {2.4f, 2.8f, 175}}},
                                           {Handle, TurnZ, {{1.08f, 1.45f, -175}, {1.55f, 2, 175}, {2.02f, 2.35f, -180}, {2.5f, 2.95f, 180}}}},
                                 .length = 5.6f},
-                    .slashes = slashes({-0.1f, 0.95f, -0.3f}, {-0.95f, -0.25f, -0.2f}, {-0.9f, 0.1f, -0.4f}, {0.35f, 0.85f, -0.45f})};
+                    .slashes = slashes({-0.72f, 0.42f, -0.55f}, {-0.95f, -0.25f, -0.2f}, {-0.9f, 0.1f, -0.4f}, {-0.35f, 0.4f, -0.85f})};
         }
     }
 

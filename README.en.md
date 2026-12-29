@@ -36,7 +36,7 @@ What to know:
 
 - **Only you can see them.** The other players see your skin and your normal sword.
 - The game reads the cosmetics when it starts: after a change, close Minecraft and start it again from Rekaclient. The "Cosmetics" page of the menu in the game also saves your choices for the next time.
-- The knives work from version 1.20 of the game. The rest, with the CS2 hold and the FOV of the hands, needs 1.26.70: before that, the knife is held like a sword.
+- The knives work from version 1.20 of the game. The rest, with the CS2 hold and the FOV of the hands, needs 1.26.70: before that, turn off **Hold it like in CS2**.
 - They are resource packs, which Rekaclient makes and turns on for you. If they do not show up, activate "Rekaclient" and "Rekaclient - Cosmetics" in **Settings → Global Resources**. Another pack that changes the player or the swords, or the one of a server, may take their place.
 - They have hardly been tried in the game yet. If something is in the wrong place, report it with a screenshot.
 

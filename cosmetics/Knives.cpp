@@ -334,19 +334,36 @@ namespace Cosmetics {
             // The hand of the game is 14.5 under the middle of the fist, where the knife goes
             const ArmMoves& arm = armMovesOf(knife.id, Selection::usualHandFov); // The knife does the same in the hand whatever the field of view
             json += ",\n" + pose("in_fist", arm.grip, {}, R"("position": [0, 14.5, 0])");
-            json += ",\n" + act("arm_take_out", arm.takeOut.knifeAct(), "v.arm_reka_age", during("v.arm_reka_age", arm.takeOut.knifeAct()));
-            json += ",\n" + act("arm_inspect", arm.inspect.knifeAct(), "v.arm_reka_look", during("v.arm_reka_look", arm.inspect.knifeAct()));
+            json += ",\n" + act("arm_take_out", arm.takeOut.knifeAct(), "v.reka_age", during("v.reka_age", arm.takeOut.knifeAct()));
+            json += ",\n" + act("arm_inspect", arm.inspect.knifeAct(), "v.reka_look", during("v.reka_look", arm.inspect.knifeAct()));
         }
         return json + "\n}}\n";
     }
 
     std::string knifeAttachable(const Item& knife, const Tier& tier, const bool inspects, const bool isInFist) {
         const KnifeMoves& moves = movesOf(knife.id);
+        const ArmMoves& arm = armMovesOf(knife.id, Selection::usualHandFov); // Only for the lengths
         const std::string sword = tier.sword;
         const std::string name = sword.substr(sword.find(':') + 1);
         const auto animation = [](const char* id) { return std::string("\"") + id + "\": \"animation.rekaclient.knife." + id + "\""; };
         std::string animations, script, animate;
-        for (const char* id : {"first_person", "third_person", "take_out", "inspect", "slash_1", "slash_2"}) animations += (animations.empty() ? "" : ",\n") + animation(id);
+        const auto add = [&](const char* id, const std::string& condition) {
+            animations += (animations.empty() ? "" : ",\n") + animation(id);
+            animate += (animate.empty() ? "{\"" : ",\n{\"") + std::string(id) + "\": \"" + condition + "\"}";
+        };
+        add("third_person", "!c.is_first_person");
+        if (isInFist) { // The strikes are the ones of the arm
+            add("in_fist", "c.is_first_person");
+            add("take_out", "!c.is_first_person");
+            add("arm_take_out", "c.is_first_person");
+            add("arm_inspect", "c.is_first_person ? v.reka_calm : 0");
+        } else {
+            add("first_person", "c.is_first_person");
+            add("take_out", "1");
+            add("inspect", "c.is_first_person ? v.reka_calm : 0");
+            add("slash_1", "c.is_first_person && v.reka_side < 0.5");
+            add("slash_2", "c.is_first_person && v.reka_side >= 0.5");
+        }
 
         // The game keeps no trace of when the player took the knife: a pause in the drawing tells it. The frames are counted so
         // that the knife stays in place, without this movement, if the game ever forgets the variables from a frame to the next.
@@ -357,21 +374,8 @@ namespace Cosmetics {
 "v.reka_before = v.reka_hit ?? 0;",
 "v.reka_hit = c.owning_entity -> v.attack_time;",
 "v.reka_hit = v.reka_hit ?? 0;",
-)" + movesScript(moves.takeOut.length, moves.inspect.length, inspects ? "q.is_sneaking && c.is_first_person" : "0")
+)" + movesScript(isInFist ? arm.takeOut.length : moves.takeOut.length, isInFist ? arm.inspect.length : moves.inspect.length, inspects ? "q.is_sneaking && c.is_first_person" : "0")
                  + ",\n\"v.reka_look = v.reka_frames > 1 ? v.reka_look : 99;\"";
-        std::string alone = "c.is_first_person";
-        if (isInFist) {
-            // Without our player, for example in an older version of the game, the variable is not there: the knife is held like a sword
-            for (const char* variable : armVariables)
-                script += std::string(",\n\"v.arm_") + variable + " = c.owning_entity -> v." + variable + ";\"";
-            script += ",\n\"v.arm_reka_cs = (v.arm_reka_cs ?? 0) && c.is_first_person;\"";
-            alone += " && !v.arm_reka_cs";
-            for (const char* id : {"in_fist", "arm_take_out", "arm_inspect"}) animations += ",\n" + animation(id);
-            animate = R"(,
-{"in_fist": "v.arm_reka_cs"},
-{"arm_take_out": "v.arm_reka_cs"},
-{"arm_inspect": "v.arm_reka_cs ? v.arm_reka_calm : 0"})";
-        }
         return std::string(R"({"format_version": "1.10.0", "minecraft:attachable": {"description": {
 "identifier": ")") + sword + R"(",
 "materials": {"default": "entity_alphatest", "enchanted": "entity_alphatest_glint"},
@@ -383,12 +387,7 @@ namespace Cosmetics {
 "pre_animation": [
 )" + script + R"(],
 "animate": [
-{"first_person": ")" + alone + R"("},
-{"third_person": "!c.is_first_person"},
-{"take_out": "!c.is_first_person || )" + alone + R"("},
-{"inspect": ")" + alone + R"( ? v.reka_calm : 0"},
-{"slash_1": ")" + alone + R"( && v.reka_side < 0.5"},
-{"slash_2": ")" + alone + R"( && v.reka_side >= 0.5"})" + animate + R"(]},
+)" + animate + R"(]},
 "render_controllers": ["controller.render.rekaclient.knife"]
 }}}
 )";

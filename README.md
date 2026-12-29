@@ -36,7 +36,7 @@ Ce qu'il faut savoir :
 
 - **Seul toi les vois.** Les autres joueurs voient ton skin et ton épée normale.
 - Le jeu lit les cosmétiques en démarrant : après un changement, ferme Minecraft et relance-le depuis Rekaclient. La page « Cosmetics » du menu en jeu enregistre aussi tes choix pour la fois suivante.
-- Les couteaux marchent depuis la version 1.20 du jeu. Le reste, avec la tenue de CS2 et le FOV des mains, demande la 1.26.70 : avant, le couteau est tenu comme une épée.
+- Les couteaux marchent depuis la version 1.20 du jeu. Le reste, avec la tenue de CS2 et le FOV des mains, demande la 1.26.70 : avant, désactive **Tenir comme dans CS2**.
 - Ce sont des packs de ressources, que Rekaclient fabrique et active pour toi. S'ils n'apparaissent pas, active « Rekaclient » et « Rekaclient - Cosmetics » dans **Paramètres → Ressources globales**. Un autre pack qui change le joueur ou les épées, ou celui d'un serveur, peut prendre leur place.
 - Ils sont encore très peu essayés dans le jeu. Si quelque chose est mal placé, signale-le avec une capture.
 

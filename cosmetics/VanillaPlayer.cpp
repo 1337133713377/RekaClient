@@ -114,7 +114,7 @@ const char* const Cosmetics::vanillaPlayer =
 "variable.fp_melee_spear_attack_attachable_rotation_z": "public",
 "variable.tp_melee_spear_attack_attachable_position_z": "public",
 "variable.attack_time": "public",
-"variable.item_use_normalized": "public"$VARIABLES
+"variable.item_use_normalized": "public"
 },
 "should_update_effects_offscreen": "1.0"
 },

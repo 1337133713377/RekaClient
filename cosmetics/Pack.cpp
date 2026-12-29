@@ -67,7 +67,7 @@ namespace Cosmetics {
 
         /// What needs the definition of the player: the things that they wear, their arms with the knife and the field of view of the hands.
         void addPlayer(Files& files, const std::string& folder, const Selection& selection) {
-            std::string materials, textures, geometry, animations, animate, controllers, script, variables;
+            std::string materials, textures, geometry, animations, animate, controllers, script;
             const std::string who = selection.onEveryone ? "" : "query.is_local_player && ";
             for (const Slot slot : wornSlots) {
                 const Item* item = selection.get(slot);
@@ -104,7 +104,6 @@ namespace Cosmetics {
             if (selection.showsArm()) {
                 files[folder + "render_controllers/rekaclient_arm.render_controllers.json"] = armRenderController();
                 script = ",\n" + armScript(knife, selection.inspects);
-                for (const char* variable : armVariables) variables += std::string(",\n\"variable.") + variable + "\": \"public\"";
                 play("arm.rest", "v.reka_cs");
                 play("arm.left", "v.reka_left");
                 play("arm.take_out", "v.reka_cs && v.reka_age < " + number(armMovesOf(knife, selection.handFov).takeOut.length));
@@ -120,7 +119,6 @@ namespace Cosmetics {
             replace(player, "$TEXTURES", textures);
             replace(player, "$GEOMETRY", geometry);
             replace(player, "$PRE_ANIMATION", ",\n\"v.reka_time = (v.reka_time ?? 0.0) + query.delta_time * (query.is_gliding ? 2.2 : (query.is_sprinting ? 1.6 : 1.0));\"" + script);
-            replace(player, "$VARIABLES", variables);
             replace(player, "$ANIMATE", animate);
             replace(player, "$ANIMATIONS", animations);
             replace(player, "$RENDER_CONTROLLERS", controllers);
