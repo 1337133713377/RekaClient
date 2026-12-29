@@ -45,6 +45,14 @@ namespace {
         .titleScreenTitle = L"Title screen of Rekaclient",
         .titleScreenDetails = L"Our name and a night landscape in the main menu of the game.",
 
+        .update = L"Update to version ",
+        .downloading = L"Downloading… ",
+        .installing = L"Installing…",
+        .updateFailed = L"The update failed, nothing has changed. Try again, or download it from GitHub.",
+        .cannotReplace = L"Rekaclient cannot be replaced in this folder. Move it to the desktop, then try again.",
+        .updatesTitle = L"Look for new versions",
+        .updatesDetails = L"Asks GitHub when Rekaclient opens. Nothing is installed without you.",
+
         .folder = L"Open the folder",
         .folderDetails = L"Settings, scripts and logs of the client.",
         .source = L"Source code",
@@ -95,6 +103,14 @@ namespace {
         .inspectDetails = L"Accroupis-toi pour le voir.",
         .titleScreenTitle = L"Écran titre de Rekaclient",
         .titleScreenDetails = L"Notre nom et un paysage de nuit dans le menu principal du jeu.",
+
+        .update = L"Mettre à jour vers la ",
+        .downloading = L"Téléchargement… ",
+        .installing = L"Installation…",
+        .updateFailed = L"La mise à jour a échoué, rien n'a changé. Réessaie, ou télécharge-la sur GitHub.",
+        .cannotReplace = L"Rekaclient ne peut pas être remplacé dans ce dossier. Mets-le sur le bureau, puis réessaie.",
+        .updatesTitle = L"Chercher les nouvelles versions",
+        .updatesDetails = L"Demande à GitHub à l'ouverture. Rien ne s'installe sans toi.",
 
         .folder = L"Ouvrir le dossier",
         .folderDetails = L"Réglages, scripts et journaux du client.",

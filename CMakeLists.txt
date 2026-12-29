@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24.0)
-project(Rekaclient VERSION 1.1.1 LANGUAGES C CXX RC)
+project(Rekaclient VERSION 1.2.0 LANGUAGES C CXX RC)
 
 # Where the players find the source code of this version, as the license requires
 set(CLIENT_SOURCE_URL "https://github.com/1337133713377/RekaClient")
@@ -148,7 +148,7 @@ file(GLOB LAUNCHER_FILES "launcher/*.cpp" "launcher/*.hpp")
 add_executable(launcher WIN32 ${LAUNCHER_FILES} launcher/launcher.rc launcher/launcher.manifest)
 set_target_properties(launcher PROPERTIES OUTPUT_NAME Rekaclient)
 
-target_include_directories(launcher PRIVATE "." "${CMAKE_BINARY_DIR}/client") # launcher.rc looks for the client there
+target_include_directories(launcher PRIVATE "." "lib" "${CMAKE_BINARY_DIR}/client") # launcher.rc looks for the client there
 set_source_files_properties(launcher/launcher.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_BINARY_DIR}/client/Rekaclient.dll")
 add_dependencies(launcher Rekaclient)
 
@@ -158,4 +158,4 @@ target_compile_definitions(launcher PRIVATE
         CLIENT_VERSION_NUMBERS=${PROJECT_VERSION_MAJOR},${PROJECT_VERSION_MINOR},${PROJECT_VERSION_PATCH},0
         CLIENT_SOURCE_URL="${CLIENT_SOURCE_URL}"
 )
-target_link_libraries(launcher PRIVATE Cosmetics advapi32 comctl32 dwmapi gdi32 gdiplus ole32 shell32 user32)
+target_link_libraries(launcher PRIVATE Cosmetics advapi32 bcrypt comctl32 dwmapi gdi32 gdiplus ole32 shell32 user32 winhttp)

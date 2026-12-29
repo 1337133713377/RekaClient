@@ -43,6 +43,14 @@ struct Texts {
     const wchar_t* titleScreenTitle;
     const wchar_t* titleScreenDetails;
 
+    const wchar_t* update;          ///< Followed by the number of the version
+    const wchar_t* downloading;     ///< Followed by a percentage
+    const wchar_t* installing;
+    const wchar_t* updateFailed;
+    const wchar_t* cannotReplace;
+    const wchar_t* updatesTitle;
+    const wchar_t* updatesDetails;
+
     const wchar_t* folder;
     const wchar_t* folderDetails;
     const wchar_t* source;

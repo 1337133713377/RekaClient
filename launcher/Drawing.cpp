@@ -125,6 +125,11 @@ namespace {
                 lines({at(6, 6), at(18, 18)});
                 lines({at(18, 6), at(6, 18)});
                 break;
+            case Download:
+                lines({at(12, 3), at(12, 15)});
+                lines({at(6.5f, 10), at(12, 15.5f), at(17.5f, 10)});
+                lines({at(4, 20), at(20, 20)});
+                break;
             case Play: {
                 const std::array points{at(7, 4), at(20, 12), at(7, 20)};
                 graphics.FillPolygon(&brush, points.data(), static_cast<INT>(points.size()));
@@ -270,6 +275,34 @@ void Drawing::button(const Canvas& canvas, const Icon icon, const wchar_t* label
     RECT place = canvas.area;
     place.left += static_cast<LONG>(scaledBy(dpi, 36));
     write(canvas, label, place, font, text, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+}
+
+void Drawing::updateButton(const Canvas& canvas, const wchar_t* label, const float progress, const HFONT font, const ButtonState& state, const int dpi) {
+    const float size = state.disabled ? 0 : scaledBy(dpi, 16), gap = state.disabled ? 0 : scaledBy(dpi, 9);
+    RECT place = canvas.area;
+    {
+        Painter graphics(canvas);
+        const RectF area = toRect(canvas.area);
+        const float radius = area.Height / 2;
+        fillRounded(graphics, area, radius, Gdiplus::SolidBrush(state.disabled ? cardHovered : state.pressed ? dark : state.hovered ? light : accent));
+        if (progress > 0) { // Drawn through its own shape, so that the end stays round
+            Gdiplus::GraphicsPath path;
+            roundedRectangle(path, area, radius);
+            graphics.SetClip(RectF(0, 0, area.Width * std::min(progress, 1.f), area.Height));
+            const Gdiplus::SolidBrush brush(accent);
+            graphics.FillPath(&brush, &path);
+            graphics.ResetClip();
+        }
+        // The icon and the text are in the middle together
+        RectF text;
+        const Gdiplus::Font measured(canvas.dc, font);
+        graphics.MeasureString(label, -1, &measured, PointF(0, 0), Gdiplus::StringFormat::GenericTypographic(), &text);
+        const float left = std::max((area.Width - text.Width - size - gap) / 2, 0.f);
+        if (size > 0) drawIcon(graphics, Icon::Download, {left, (area.Height - size) / 2}, size, white);
+        if (state.focused) outline(graphics, area, radius, white, scaledBy(dpi, 2));
+        place.left = static_cast<LONG>(size + gap);
+    }
+    write(canvas, label, place, font, text, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
 }
 
 void Drawing::category(const Canvas& canvas, const wchar_t* label, const bool isUsed, const HFONT font, const ButtonState& state, const int dpi) {

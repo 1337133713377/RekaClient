@@ -14,6 +14,7 @@
 #include <string>
 #include <thread>
 #include <tuple>
+#include <utility>
 
 #include <windows.h>
 #include <commctrl.h>
@@ -29,6 +30,7 @@
 #include "Game.hpp"
 #include "GameSettings.hpp"
 #include "Texts.hpp"
+#include "Updater.hpp"
 #include "Wardrobe.hpp"
 #include "resource.h"
 
@@ -42,8 +44,12 @@ using Cosmetics::Slot;
 namespace {
     constexpr const wchar_t* windowClass = L"RekaclientLauncher";
     constexpr const wchar_t* gridClass = L"RekaclientGrid";
+    constexpr const wchar_t* instanceName = L"Rekaclient-Launcher";
     constexpr UINT messageLoaded = WM_APP + 1;   ///< The client has been loaded, or not (wParam)
     constexpr UINT messagePrepared = WM_APP + 2; ///< The cosmetics are in the game, or not (wParam): it can start
+    constexpr UINT messageUpdateFound = WM_APP + 3;    ///< An Updater::Release in lParam, for the window to delete
+    constexpr UINT messageUpdateProgress = WM_APP + 4; ///< From 0 to 100 (wParam)
+    constexpr UINT messageUpdateDone = WM_APP + 5;     ///< An UpdateResult in wParam
     constexpr UINT_PTR refreshTimer = 1;
     constexpr UINT_PTR previewTimer = 2;
     constexpr const wchar_t* sourceUrl = L"" CLIENT_SOURCE_URL; // From CMakeLists.txt
@@ -59,7 +65,7 @@ namespace {
         PlayButton = 100, StatusLabel, NoticeLabel,
         NavigationHome, NavigationCosmetics, NavigationSettings,
         PreviewBox, HintLabel, Grid, RandomButton, ClearButton, EveryoneBox, InspectBox,
-        LightBox, TitleScreenBox, FolderLink, SourceLink,
+        LightBox, TitleScreenBox, UpdatesBox, FolderLink, SourceLink, UpdateButton,
         FirstOutfit = 200,  ///< The four cards of the first page
         FirstCategory = 220,
         FirstCard = 1000    ///< "None", then the cosmetics of the category
@@ -74,14 +80,15 @@ namespace {
         int x, y, width, height;
     };
     constexpr std::array places{
-        Place{StatusLabel, Page::Home, 218, 226, 600, 26}, Place{PlayButton, Page::Home, 368, 262, 300, 64},
-        Place{NoticeLabel, Page::Home, 96, 572, 844, 20},
+        Place{StatusLabel, Page::Home, 96, 226, 844, 26}, Place{PlayButton, Page::Home, 368, 262, 300, 64},
+        Place{UpdateButton, Page::Home, 368, 364, 300, 34}, Place{NoticeLabel, Page::Home, 96, 572, 844, 20},
         Place{PreviewBox, Page::Cosmetics, 676, 24, 260, 390}, Place{HintLabel, Page::Cosmetics, 676, 418, 260, 34},
         Place{Grid, Page::Cosmetics, 268, 84, 392, 492}, Place{RandomButton, Page::Cosmetics, 96, 492, 156, 38},
         Place{ClearButton, Page::Cosmetics, 96, 538, 156, 38}, Place{EveryoneBox, Page::Cosmetics, 676, 456, 260, 56},
         Place{InspectBox, Page::Cosmetics, 676, 520, 260, 56},
         Place{LightBox, Page::Settings, 100, 90, 560, 70}, Place{TitleScreenBox, Page::Settings, 100, 170, 560, 70},
-        Place{FolderLink, Page::Settings, 100, 250, 560, 70}, Place{SourceLink, Page::Settings, 100, 330, 560, 70},
+        Place{UpdatesBox, Page::Settings, 100, 250, 560, 70}, Place{FolderLink, Page::Settings, 100, 330, 560, 70},
+        Place{SourceLink, Page::Settings, 100, 410, 560, 70},
     };
 
     const Texts& texts = Texts::get();
@@ -104,6 +111,15 @@ namespace {
     std::optional<POINT> previewGrab;     ///< The preview is being turned
     std::wstring hint;                    ///< Shown under the preview for a few seconds
     Clock::time_point hintEnd;
+
+    // ---- The next version
+
+    enum class UpdateResult { Installed, Failed, CannotReplace };
+
+    std::optional<Updater::Release> newVersion;
+    std::optional<int> updateProgress; ///< In percent, while it is being installed
+    bool previousRemains = true;       ///< The file of the last version may still have to be deleted
+    HANDLE instanceMutex = nullptr;    ///< Tells the other launchers that this one is open
 
     // ---- What the game does
 
@@ -244,6 +260,13 @@ namespace {
             redraw(PlayButton);
         }
 
+        if (previousRemains) previousRemains = !Updater::removePrevious();
+        const bool canUpdate = !updateProgress && !loading && !askedToStart;
+        if ((IsWindowEnabled(control(UpdateButton)) != FALSE) != canUpdate) {
+            EnableWindow(control(UpdateButton), canUpdate);
+            redraw(UpdateButton);
+        }
+
         if (now > hintEnd) hint = texts.dragToTurn;
         setText(control(HintLabel), hint);
         if (lightMessage && now > lightMessageEnd) {
@@ -283,6 +306,79 @@ namespace {
         lightMessageEnd = Clock::now() + 6s;
         SendMessageW(control(LightBox), BM_SETCHECK, GameSettings::areLight() ? BST_CHECKED : BST_UNCHECKED, 0);
         redraw(LightBox);
+    }
+
+    // ---- Updates. Their threads are left alone when the window closes: a web request may take a while, and nothing depends on them.
+
+    void lookForUpdates() {
+        if (!Updater::isAllowed()) return;
+        std::thread([target = window] {
+            try {
+                if (auto release = Updater::findNewer()) {
+                    auto found = std::make_unique<Updater::Release>(std::move(*release));
+                    if (PostMessageW(target, messageUpdateFound, 0, reinterpret_cast<LPARAM>(found.get()))) found.release();
+                }
+            } catch (const std::exception& e) {
+                writeError(L"Updates: " + toWide(e.what())); // Without Internet, for example: the game does not need it
+            }
+        }).detach();
+    }
+
+    void showUpdate() {
+        const bool isVisible = page == Page::Home && newVersion.has_value();
+        if (newVersion) {
+            setText(control(UpdateButton), !updateProgress         ? texts.update + toWide(newVersion->version)
+                                           : *updateProgress < 100 ? texts.downloading + std::to_wstring(*updateProgress) + L" %"
+                                                                   : std::wstring(texts.installing));
+        }
+        ShowWindow(control(UpdateButton), isVisible ? SW_SHOWNA : SW_HIDE);
+        if (isVisible) redraw(UpdateButton);
+    }
+
+    void update() {
+        if (!newVersion || updateProgress) return;
+        problem = nullptr;
+        updateProgress = 0;
+        showUpdate();
+        refresh();
+        std::thread([target = window, release = *newVersion] {
+            auto result = UpdateResult::Installed;
+            try {
+                Updater::install(release, [target](const int percent) { PostMessageW(target, messageUpdateProgress, static_cast<WPARAM>(percent), 0); });
+            } catch (const std::exception& e) {
+                writeError(L"Updates: " + toWide(e.what()));
+                result = dynamic_cast<const Updater::CannotReplace*>(&e) ? UpdateResult::CannotReplace : UpdateResult::Failed;
+            }
+            PostMessageW(target, messageUpdateDone, static_cast<WPARAM>(result), 0);
+        }).detach();
+    }
+
+    void finishUpdate(const UpdateResult result) {
+        updateProgress.reset();
+        if (result == UpdateResult::Installed) {
+            // The new version must not find this one open
+            CloseHandle(std::exchange(instanceMutex, nullptr));
+            if (Updater::startInstalled()) {
+                DestroyWindow(window);
+                return;
+            }
+            instanceMutex = CreateMutexW(nullptr, FALSE, instanceName);
+        }
+        showProblem(result == UpdateResult::CannotReplace ? texts.cannotReplace : texts.updateFailed, gameState);
+        showUpdate();
+        refresh();
+    }
+
+    void toggleUpdates() {
+        try {
+            Updater::allow(!Updater::isAllowed());
+        } catch (const std::exception& e) {
+            writeError(toWide(e.what()));
+        }
+        const bool isAllowed = Updater::isAllowed();
+        SendMessageW(control(UpdatesBox), BM_SETCHECK, isAllowed ? BST_CHECKED : BST_UNCHECKED, 0);
+        redraw(UpdatesBox);
+        if (isAllowed && !newVersion) lookForUpdates();
     }
 
     void openFolder() {
@@ -447,6 +543,7 @@ namespace {
         drawBackdrop();
         const auto show = [](const int id, const bool isVisible) { ShowWindow(control(id), isVisible ? SW_SHOWNA : SW_HIDE); };
         for (const Place& place : places) show(place.id, place.page == page && (place.id != SourceLink || *sourceUrl));
+        showUpdate(); // Only when there is one
         for (size_t i = 0; i < outfitSlots.size(); i++) show(FirstOutfit + static_cast<int>(i), page == Page::Home);
         for (size_t i = 0; i < Cosmetics::slotCount; i++) show(FirstCategory + static_cast<int>(i), page == Page::Cosmetics);
         if (page == Page::Cosmetics) SetTimer(window, previewTimer, 40, nullptr);
@@ -476,6 +573,7 @@ namespace {
         using Drawing::Icon;
         switch (id) {
             case PlayButton: return Drawing::playButton(canvas, text, fonts.button, state, dpi);
+            case UpdateButton: return Drawing::updateButton(canvas, text, static_cast<float>(updateProgress.value_or(0)) / 100, fonts.text, state, dpi);
             case NavigationHome: state.chosen = page == Page::Home; return Drawing::navigation(canvas, Icon::Home, state, dpi);
             case NavigationCosmetics: state.chosen = page == Page::Cosmetics; return Drawing::navigation(canvas, Icon::Hanger, state, dpi);
             case NavigationSettings: state.chosen = page == Page::Settings; return Drawing::navigation(canvas, Icon::Gear, state, dpi);
@@ -485,6 +583,7 @@ namespace {
             case EveryoneBox: return Drawing::option(canvas, text, texts.everyoneDetails, fonts, true, state, dpi);
             case InspectBox: return Drawing::option(canvas, text, texts.inspectDetails, fonts, true, state, dpi);
             case TitleScreenBox: return Drawing::option(canvas, text, texts.titleScreenDetails, fonts, true, state, dpi);
+            case UpdatesBox: return Drawing::option(canvas, text, texts.updatesDetails, fonts, true, state, dpi);
             case FolderLink: return Drawing::option(canvas, text, texts.folderDetails, fonts, false, state, dpi);
             case SourceLink: return Drawing::option(canvas, text, texts.sourceDetails, fonts, false, state, dpi);
             default: break;
@@ -578,6 +677,7 @@ namespace {
 
         create(L"STATIC", texts.closed, label, StatusLabel);
         create(L"BUTTON", texts.play, WS_TABSTOP | BS_DEFPUSHBUTTON, PlayButton);
+        create(L"BUTTON", texts.update, button, UpdateButton);
         for (size_t i = 0; i < outfitSlots.size(); i++) create(L"BUTTON", nameOf(info(outfitSlots[i]).name).c_str(), button, FirstOutfit + static_cast<int>(i));
         create(L"STATIC", texts.notice, label, NoticeLabel);
 
@@ -592,6 +692,7 @@ namespace {
 
         create(L"BUTTON", texts.lightTitle, box, LightBox);
         create(L"BUTTON", texts.titleScreenTitle, box, TitleScreenBox);
+        create(L"BUTTON", texts.updatesTitle, box, UpdatesBox);
         create(L"BUTTON", texts.folder, button, FolderLink);
         create(L"BUTTON", texts.source, button, SourceLink);
 
@@ -600,6 +701,7 @@ namespace {
         check(EveryoneBox, selection.onEveryone);
         check(InspectBox, selection.inspects);
         check(TitleScreenBox, selection.titleScreen);
+        check(UpdatesBox, Updater::isAllowed());
     }
 
     void onButton(const int id) {
@@ -619,6 +721,8 @@ namespace {
             case InspectBox: return toggle(selection.inspects);
             case TitleScreenBox: return toggle(selection.titleScreen);
             case LightBox: return toggleLightSettings();
+            case UpdatesBox: return toggleUpdates();
+            case UpdateButton: return update();
             case FolderLink: return openFolder();
             case SourceLink: ShellExecuteW(window, L"open", sourceUrl, nullptr, nullptr, SW_SHOWNORMAL); return;
             default: break;
@@ -704,6 +808,7 @@ namespace {
                 layout();
                 refresh();
                 SetTimer(window, refreshTimer, 500, nullptr);
+                lookForUpdates();
                 return 0;
 
             case WM_TIMER:
@@ -719,6 +824,20 @@ namespace {
 
             case messagePrepared:
                 startGame(wParam != FALSE);
+                return 0;
+
+            case messageUpdateFound:
+                newVersion = *std::unique_ptr<Updater::Release>(reinterpret_cast<Updater::Release*>(lParam));
+                showUpdate();
+                return 0;
+
+            case messageUpdateProgress:
+                if (updateProgress) updateProgress = static_cast<int>(wParam);
+                showUpdate();
+                return 0;
+
+            case messageUpdateDone:
+                finishUpdate(static_cast<UpdateResult>(wParam));
                 return 0;
 
             case WM_COMMAND:
@@ -830,7 +949,7 @@ namespace {
 
     /// Returns true when the launcher was already open: its window comes to the front instead.
     bool isAlreadyOpen() {
-        CreateMutexW(nullptr, FALSE, L"Rekaclient-Launcher"); // Freed with the process
+        instanceMutex = CreateMutexW(nullptr, FALSE, instanceName); // Freed with the process
         if (GetLastError() != ERROR_ALREADY_EXISTS) return false;
         if (const HWND other = FindWindowW(windowClass, nullptr)) {
             ShowWindow(other, SW_RESTORE);
