@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24.0)
-project(Rekaclient VERSION 1.0.0 LANGUAGES C CXX RC)
+project(Rekaclient VERSION 1.1.0 LANGUAGES C CXX RC)
 
 # Where the players find the source code of this version, as the license requires
 set(CLIENT_SOURCE_URL "https://github.com/1337133713377/RekaClient")
@@ -73,6 +73,12 @@ FetchContent_Declare(
 set(FMT_MODULE OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(libhat entt fmt magic_enum LuaBridge safetyhook jsoncpp)
 
+# ---- The cosmetics: used by the launcher and by the menu in the game
+
+file(GLOB COSMETICS_FILES "cosmetics/*.cpp" "cosmetics/*.hpp")
+add_library(Cosmetics STATIC ${COSMETICS_FILES})
+target_include_directories(Cosmetics PRIVATE "lib")
+
 # ---- The client: a library that the launcher loads into the game
 
 file(GLOB_RECURSE CLIENT_FILES "src/*.cpp" "src/*.hpp")
@@ -92,6 +98,7 @@ add_subdirectory(lib/lua)
 add_subdirectory(lib/freetype) # Adds its headers to the client
 
 target_link_libraries(Rekaclient PRIVATE
+        Cosmetics
         EnTT::EnTT fmt::fmt jsoncpp libhat lua_static LuaBridge magic_enum safetyhook
         "${CMAKE_CURRENT_SOURCE_DIR}/lib/curl/libcurl.lib"
         "${CMAKE_CURRENT_SOURCE_DIR}/lib/freetype/libs/freetype.lib" # Contains zlib, which curl needs too
@@ -141,7 +148,7 @@ file(GLOB LAUNCHER_FILES "launcher/*.cpp" "launcher/*.hpp")
 add_executable(launcher WIN32 ${LAUNCHER_FILES} launcher/launcher.rc launcher/launcher.manifest)
 set_target_properties(launcher PROPERTIES OUTPUT_NAME Rekaclient)
 
-target_include_directories(launcher PRIVATE "${CMAKE_BINARY_DIR}/client") # launcher.rc looks for the client there
+target_include_directories(launcher PRIVATE "." "${CMAKE_BINARY_DIR}/client") # launcher.rc looks for the client there
 set_source_files_properties(launcher/launcher.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_BINARY_DIR}/client/Rekaclient.dll")
 add_dependencies(launcher Rekaclient)
 
@@ -151,4 +158,4 @@ target_compile_definitions(launcher PRIVATE
         CLIENT_VERSION_NUMBERS=${PROJECT_VERSION_MAJOR},${PROJECT_VERSION_MINOR},${PROJECT_VERSION_PATCH},0
         CLIENT_SOURCE_URL="${CLIENT_SOURCE_URL}"
 )
-target_link_libraries(launcher PRIVATE advapi32 comctl32 dwmapi gdi32 gdiplus ole32 shell32 user32)
+target_link_libraries(launcher PRIVATE Cosmetics advapi32 comctl32 dwmapi gdi32 gdiplus ole32 shell32 user32)

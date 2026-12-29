@@ -12,6 +12,7 @@
 #include "Elements/Windows/WindowRect.hpp"
 #include "Elements/Control/Tooltip/ToolTipStruct.hpp"
 #include "Elements/Structs/HSV.hpp"
+#include <cosmetics/Image.hpp>
 #include <imgui/imgui.h>
 #include <thread>
 #include <future>
@@ -154,6 +155,10 @@ namespace FlarialGUI {
 	void image(const std::string& imageName, D2D1_RECT_F rect);
 	/// Draws one of the images that come with the client.
 	void image(int resourceId, D2D1_RECT_F rect, LPCTSTR type = "PNG", bool shouldadd = true, ImColor col = IM_COL32_WHITE);
+	/// Draws a part of a picture made by the client, from 0 to 1. It is sent to the graphics card once: another picture needs
+	/// another name, and there is room for about a hundred of them.
+	void picture(const std::string& name, const Cosmetics::Image& image, D2D1_RECT_F rect, ImVec2 from = ImVec2(0, 0), ImVec2 to = ImVec2(1, 1),
+		ImColor color = IM_COL32_WHITE);
 
 	/// Copies a file of the client into the assets folder.
 	void ExtractResource(int id, const std::string& fileName, LPCTSTR type);

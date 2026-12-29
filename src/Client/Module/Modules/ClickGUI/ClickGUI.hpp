@@ -3,6 +3,7 @@
 #include "../Module.hpp"
 #include "../../../Client.hpp"
 #include "Elements/ClickGUIElements.hpp"
+#include "Elements/Menu.hpp"
 #include "Utils/WinrtUtils.hpp"
 #include "Utils/PlatformUtils.hpp"
 #include <atomic>
@@ -36,32 +37,34 @@ private:
     float pendingSavedAccumBarPos = 0;
     float baseHeightReal = 0.f;
     float realBlurAmount = 0.00001f;
-    float radioPushAmount1 = 0.0000001f;
-    float radioPushAmount2 = 0.0000001f;
-    float width1 = 0.000001f;
-    float width2 = 0.000001f;
-    float width3 = 0.000001f;
+    float homeOpacity = 0.f;
+    float cosmeticsOpacity = 0.f;
     std::string searchBarString;
     Module *ghostMainModule;
+
+    enum class ModFilter { All, Hud, Gameplay, Enabled, Favorites };
+    ModFilter filter = ModFilter::All;
+
+    void openPage(const std::string& name);
+    void follow(Menu::Page wanted);
+    [[nodiscard]] bool passesFilter(Module& module) const;
+    void drawModCards(const std::vector<std::shared_ptr<Module>>& modules, const Menu::Area& view, float opacity);
 
 public:
     static inline float baseHeightActual = 0.00001f;
     static inline float modcardOpacity = 1.f;
     static inline float settingsOpacity = 0.f;
     static inline float scriptingOpacity = 0.f;
-    static inline float modcardOffset = 0.f;
     static inline float settingsOffset = Constraints::RelativeConstraint(2.f, "height", true);
-    static inline float scriptingOffset = Constraints::RelativeConstraint(4.f, "height", true);
 
     static inline PageType page;
-    static inline std::string curr = "modules";
+    static inline std::string curr = "modules"; ///< Or "home", "cosmetics", "settings", "scripting"
     static inline std::map<std::string, ScrollInfo> scrollInfo;
     static float inline saved_acumilatedPos = 1;
     static float inline saved_acumilatedBarPos = 1;
     static float inline accumilatedPos = 1;
     static float inline accumilatedBarPos = 1;
     static bool inline isAnimatingModSet = false;
-    static std::chrono::time_point<std::chrono::high_resolution_clock> favoriteStart;
 
     static D2D_COLOR_F getColor(std::string_view text);
     static D2D_COLOR_F getFormatColor(const std::string& colorName);
@@ -108,13 +111,14 @@ public:
         getKeybind();
         Module::defaultConfig("core");
         setDef("editmenubind", (std::string) "L");
+        setDef("homescreen", true);
         setDef("globalText", (std::string) "ffffff", 1.f, false);
         setDef("headerText", (std::string) "ffffff", 1.f, false);
         setDef("settingsText", (std::string) "ffffff", 1.f, false);
         setDef("settingsSubtext", (std::string) "8f88a3", 1.f, false);
         setDef("modNameText", (std::string) "b4adc4", 1.f, false);
-        setDef("modCardEnabled", (std::string) "188830", 1.f, false);
-        setDef("modCardDisabled", (std::string) "7d1820", 1.f, false);
+        setDef("modCardEnabled", (std::string) "2a9d62", 1.f, false);
+        setDef("modCardDisabled", (std::string) "8f2935", 1.f, false);
         setDef("primary1", (std::string) "7c4dff", 1.f, false);
         setDef("primary2", (std::string) "ffffff", 1.f, false);
         setDef("primary3", (std::string) "7c6b9a", 1.f, false);
@@ -160,6 +164,7 @@ public:
         this->addHeader("Keybinds");
         this->addKeybind("Open Menu Bind", "", "keybind", true);
         this->addKeybind("Edit Menu Bind", "", "editmenubind", true);
+        this->addToggle("Home Screen", "Shows the large buttons first. Turn it off to go straight to the mods.", "homescreen");
 
         this->extraPadding();
 
@@ -307,7 +312,7 @@ public:
                 }
 
                 page.type = "normal";
-                curr = "modules";
+                curr = getOps<bool>("homescreen") ? "home" : "modules";
             }
         }
 
@@ -364,7 +369,7 @@ public:
                 };
             }
 
-            if (((!isTyping && curr == "settings") || curr == "modules") && !FlarialGUI::TextBoxes[0].isActive && isKeyPartOfAdditionalKeybind(event.key, this->settings.getSettingByName<std::string>("editmenubind")->value)) {
+            if ((!isTyping || curr == "modules") && !FlarialGUI::TextBoxes[0].isActive && isKeyPartOfAdditionalKeybind(event.key, this->settings.getSettingByName<std::string>("editmenubind")->value)) {
                 event.setKey(MouseButton::None);
                 event.setAction(MouseAction::Release);
                 if (!editmenu) {

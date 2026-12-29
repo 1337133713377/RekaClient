@@ -197,7 +197,8 @@ namespace {
 	}
 
 	template <typename Decode>
-	void drawImage(const int slot, D2D1_RECT_F rect, const bool followsScroll, const ImColor color, Decode&& decode) {
+	void drawImage(const int slot, D2D1_RECT_F rect, const bool followsScroll, const ImColor color, Decode&& decode,
+				   const ImVec2 from = ImVec2(0, 0), const ImVec2 to = ImVec2(1, 1)) {
 		const auto* withoutIcons = Client::settings.getSettingByName<bool>("noicons");
 		if (withoutIcons && withoutIcons->value) return;
 
@@ -210,7 +211,13 @@ namespace {
 
 		if (const LoadedImage* image = findImage(slot, std::forward<Decode>(decode)))
 			ImGui::GetBackgroundDrawList()->AddImage(image->id, ImVec2(rect.left, rect.top), ImVec2(rect.right, rect.bottom),
-													 ImVec2(0, 0), ImVec2(1, 1), color);
+													 from, to, color);
+	}
+
+	/// The images that have a name instead of a number come after those of our own files.
+	int slotOf(const std::string& name) {
+		static std::unordered_map<std::string, int> slots;
+		return slots.try_emplace(name, MAX_IMAGE_ID + 1 + static_cast<int>(slots.size())).first->second;
 	}
 }
 
@@ -220,12 +227,24 @@ void FlarialGUI::image(const int resourceId, const D2D1_RECT_F rect, const LPCTS
 }
 
 void FlarialGUI::image(const std::string& imageName, const D2D1_RECT_F rect) {
-	static std::unordered_map<std::string, int> slots; // After those of our own images
-	const auto slot = slots.try_emplace(imageName, MAX_IMAGE_ID + 1 + static_cast<int>(slots.size())).first;
-	drawImage(slot->second, rect, true, IM_COL32_WHITE, [&] {
+	drawImage(slotOf(imageName), rect, true, IM_COL32_WHITE, [&] {
 		const auto bytes = Memory::readFile(std::filesystem::path(Utils::getClientPath()) / to_wide(imageName));
 		return decodeImage(bytes.data(), bytes.size());
 	});
+}
+
+void FlarialGUI::picture(const std::string& name, const Cosmetics::Image& image, const D2D1_RECT_F rect, const ImVec2 from,
+	const ImVec2 to, const ImColor color) {
+	drawImage(slotOf(name), rect, true, color, [&] {
+		DecodedImage copy;
+		const size_t size = image.pixels.size() * sizeof(Cosmetics::Rgba);
+		copy.pixels.reset(static_cast<stbi_uc*>(STBI_MALLOC(size))); // Freed like the others
+		if (!copy.pixels) return copy;
+		std::memcpy(copy.pixels.get(), image.pixels.data(), size);
+		copy.width = image.width;
+		copy.height = image.height;
+		return copy;
+	}, from, to);
 }
 
 void FlarialGUI::ReleaseImages() {

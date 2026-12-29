@@ -1,0 +1,41 @@
+# Compiles the client on a Windows machine of GitHub, exactly like build.bat does on a PC.
+# The program can then be downloaded from the page of the run ("Artifacts").
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Compile
+        shell: pwsh
+        run: |
+          cmd /c "build.bat 2>&1" | Tee-Object -FilePath build.log
+          $result = $LASTEXITCODE
+          if ($result -ne 0) {
+            # Shown on the page of the pull request, without having to look for them in the log
+            Select-String -Path build.log -Pattern ': (fatal )?error |CMake Error|unresolved external' | Select-Object -First 9 |
+              ForEach-Object { "::error::" + $_.Line }
+          }
+          exit $result
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Rekaclient
+          path: build/Rekaclient.exe
+          if-no-files-found: error

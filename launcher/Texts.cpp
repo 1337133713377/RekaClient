@@ -26,9 +26,32 @@ namespace {
         .lightNeverStarted = L"Start Minecraft once first, so that it creates its settings.",
         .lightFailed = L"The settings of the game could not be changed.",
 
+        .home = L"Home",
+        .cosmetics = L"Cosmetics",
+        .settings = L"Settings",
+
+        .nothing = L"None",
+        .swordColor = L"Like the sword",
+        .random = L"Surprise me",
+        .removeAll = L"Take everything off",
+        .dragToTurn = L"Drag to turn",
+        .restartGame = L"Close Minecraft, then play from here to see your changes.",
+        .cosmeticsFailed = L"The cosmetics could not be put in the game.",
+
+        .everyoneTitle = L"On everyone",
+        .everyoneDetails = L"Only on your screen.",
+        .inspectTitle = L"Inspect the knife",
+        .inspectDetails = L"Sneak to look at it.",
+        .titleScreenTitle = L"Title screen of Rekaclient",
+        .titleScreenDetails = L"Our name and a night landscape in the main menu of the game.",
+
         .folder = L"Open the folder",
+        .folderDetails = L"Settings, scripts and logs of the client.",
         .source = L"Source code",
+        .sourceDetails = L"Read it, change it, or report a problem.",
         .notice = L"Based on Flarial Client. Free software under AGPL-3.0, without any warranty.",
+
+        .isFrench = false,
     };
 
     constexpr Texts french{
@@ -54,9 +77,32 @@ namespace {
         .lightNeverStarted = L"Lance d'abord Minecraft une fois, pour qu'il crée ses réglages.",
         .lightFailed = L"Les réglages du jeu n'ont pas pu être modifiés.",
 
+        .home = L"Accueil",
+        .cosmetics = L"Cosmétiques",
+        .settings = L"Réglages",
+
+        .nothing = L"Aucun",
+        .swordColor = L"Comme l'épée",
+        .random = L"Au hasard",
+        .removeAll = L"Tout enlever",
+        .dragToTurn = L"Glisse pour tourner",
+        .restartGame = L"Ferme Minecraft, puis joue depuis ici pour voir tes changements.",
+        .cosmeticsFailed = L"Les cosmétiques n'ont pas pu être mis dans le jeu.",
+
+        .everyoneTitle = L"Sur tout le monde",
+        .everyoneDetails = L"Seulement sur ton écran.",
+        .inspectTitle = L"Inspecter le couteau",
+        .inspectDetails = L"Accroupis-toi pour le voir.",
+        .titleScreenTitle = L"Écran titre de Rekaclient",
+        .titleScreenDetails = L"Notre nom et un paysage de nuit dans le menu principal du jeu.",
+
         .folder = L"Ouvrir le dossier",
+        .folderDetails = L"Réglages, scripts et journaux du client.",
         .source = L"Code source",
+        .sourceDetails = L"Pour le lire, le modifier ou signaler un problème.",
         .notice = L"Basé sur Flarial Client. Logiciel libre sous AGPL-3.0, sans aucune garantie.",
+
+        .isFrench = true,
     };
 }
 

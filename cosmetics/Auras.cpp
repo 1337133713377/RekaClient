@@ -1,0 +1,195 @@
+#include "Worn.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace Cosmetics {
+    namespace {
+        // These bones have no parent: they stay upright when the player bends.
+
+        Model glowing() {
+            Model model;
+            model.glows = true;
+            return model;
+        }
+        Model done(Model model) {
+            model.finish();
+            return model;
+        }
+
+        /// A picture lying on the ground, which turns around the player.
+        void addGround(Model& model, const std::string& name, const Image& picture, const float pixelSize, const float height, const float speed) {
+            Bone& bone = model.add(name, "", {0, height, 0});
+            bone.turn[1] = {.rate = speed, .period = 360 / std::abs(speed)};
+            model.add(name + "_flat", name, {0, height, 0}, {90, 0, 0});
+            const float half = static_cast<float>(picture.width) * pixelSize / 2;
+            model.addPicture(model.bones.size() - 1, picture, {-half, height + half, 0}, pixelSize, 0.15f);
+        }
+
+        Point onCircle(const float center, const float radius, const float angle) {
+            const float radians = angle * 3.14159265f / 180;
+            return {center + std::cos(radians) * radius, center + std::sin(radians) * radius};
+        }
+
+        Image magicCircle(const int points, const Rgba light, const Rgba color) {
+            constexpr int size = 56;
+            constexpr float middle = size / 2.f;
+            Image image(size, size);
+            const Painter paint = [&](const int x, const int y) { return mix(light, color, std::hypot(static_cast<float>(x) - middle, static_cast<float>(y) - middle) / middle); };
+            image.ring({middle, middle}, 27, 1.2f, paint);
+            image.ring({middle, middle}, 22.5f, 1.1f, paint);
+            image.ring({middle, middle}, 10, 1.1f, paint);
+            for (int i = 0; i < points; i++) {
+                const float angle = 360.f * static_cast<float>(i) / static_cast<float>(points);
+                image.line(onCircle(middle, 22, angle), onCircle(middle, 22, angle + 720.f / static_cast<float>(points)), 1.1f, paint);
+                image.ellipse(onCircle(middle, 24.8f, angle + 180.f / static_cast<float>(points)), 1.3f, 1.3f, paint);
+                image.line(onCircle(middle, 23.4f, angle), onCircle(middle, 26, angle), 1.6f, paint);
+            }
+            return image;
+        }
+
+        Model arcane() {
+            Model model = glowing();
+            addGround(model, "reka_circle", magicCircle(6, hex(0xf0dcff), hex(0x9a3dff)), 0.9f, 0.5f, 25);
+            Image inner(32, 32);
+            inner.ring({16, 16}, 15, 1.1f, [](int, int) { return hex(0xc98aff); });
+            for (int i = 0; i < 8; i++) inner.line(onCircle(16, 9, 45.f * static_cast<float>(i)), onCircle(16, 14, 45.f * static_cast<float>(i)), 1.1f, hex(0xf0dcff));
+            addGround(model, "reka_circle2", inner, 0.7f, 1, -40);
+            return done(std::move(model));
+        }
+        Model holy() {
+            Model model = glowing();
+            addGround(model, "reka_circle", magicCircle(8, hex(0xffffff), hex(0xffc93a)), 0.9f, 0.5f, 18);
+            return done(std::move(model));
+        }
+        Model infernal() {
+            Model model = glowing();
+            addGround(model, "reka_circle", magicCircle(5, hex(0xffd27a), hex(0xe01f1f)), 0.9f, 0.5f, -22);
+            const Image flame = Image::fromText({"...r...", "..rr.r.", "..rorr.", ".rroorr", ".rooorr", "rrooyor", "royyyor", ".royyr."}, {{'r', hex(0xe0301a)}, {'o', hex(0xff9320)}, {'y', hex(0xfff08a)}});
+            for (int i = 0; i < 10; i++) {
+                const float angle = 36.f * static_cast<float>(i);
+                const std::string name = "reka_flame" + std::to_string(i);
+                model.add(name + "_place", "", {0, 0, 0}, {0, angle, 0});
+                Bone& bone = model.add(name, name + "_place", {0, 0, -20});
+                bone.move[1] = {.base = -0.4f, .amplitude = 0.9f, .speed = 260, .phase = angle * 3};
+                bone.turn[2] = {.amplitude = 6, .speed = 310, .phase = angle * 5};
+                model.addPicture(model.bones.size() - 1, flame, {-2.8f, 6.4f, -20}, 0.8f, 0.8f);
+            }
+            return done(std::move(model));
+        }
+
+        Model helix() {
+            Model model = glowing();
+            Bone& bone = model.add("reka_helix", "", {0, 0, 0});
+            bone.turn[1] = {.rate = 100, .period = 3.6f};
+            constexpr int count = 18;
+            for (int strand = 0; strand < 2; strand++) {
+                for (int i = 0; i < count; i++) {
+                    const float share = static_cast<float>(i) / (count - 1);
+                    const float angle = (share * 540 + 180.f * static_cast<float>(strand)) * 3.14159265f / 180;
+                    const float size = 0.9f + 0.7f * std::sin(share * 3.14159265f);
+                    const Vec3 center{std::sin(angle) * 11, 1 + share * 32, std::cos(angle) * 11};
+                    model.addBox(0, {center.x - size / 2, center.y - size / 2, center.z - size / 2}, {size, size, size},
+                                 strand ? mix(hex(0xff4fd8), hex(0xffd0f4), share) : mix(hex(0x2ad4ff), hex(0xd8f8ff), share));
+                }
+            }
+            return done(std::move(model));
+        }
+
+        /// Small pictures that go up or down around the player, again and again.
+        Model rain(const std::vector<Image>& pictures, const int count, const float speed, const float radius, const float pixelSize, const bool glows) {
+            Model model;
+            model.glows = glows;
+            constexpr float range = 38;
+            const float period = range / std::abs(speed);
+            Bone& all = model.add("reka_rain", "", {0, 0, 0});
+            all.turn[1] = {.rate = 24, .period = 15};
+            for (int i = 0; i < count; i++) {
+                const float angle = 137.5f * static_cast<float>(i);
+                const float distance = radius * (0.72f + 0.45f * noise(i, 3, 5));
+                const std::string name = "reka_drop" + std::to_string(i);
+                model.add(name + "_place", "reka_rain", {0, 0, 0}, {0, std::fmod(angle, 360.f), 0});
+                Bone& bone = model.add(name, name + "_place", {0, 0, -distance});
+                bone.move[1] = {.base = speed > 0 ? 0 : range, .rate = speed, .period = period, .offset = period * static_cast<float>(i) / static_cast<float>(count)};
+                bone.move[0] = {.amplitude = 1.6f, .speed = 90, .phase = angle};
+                bone.turn[1] = {.amplitude = 60, .speed = 80, .phase = angle};
+                const Image& picture = pictures[static_cast<size_t>(i) % pictures.size()];
+                model.addPicture(model.bones.size() - 1, picture, {-static_cast<float>(picture.width) * pixelSize / 2, static_cast<float>(picture.height) * pixelSize / 2, -distance}, pixelSize, 0.3f);
+            }
+            return done(std::move(model));
+        }
+
+        Model petals() {
+            const auto petal = [](const Rgba a, const Rgba b) { return Image::fromText({".aa", "aab", "ab."}, {{'a', a}, {'b', b}}); };
+            return rain({petal(hex(0xffc4da), hex(0xff8fb8)), petal(hex(0xffe3ee), hex(0xffb0cc))}, 18, -9, 13, 0.7f, false);
+        }
+        Model snowfall() { return rain({Image::fromText({".a.", "aaa", ".a."}, {{'a', hex(0xffffff)}}), Image::fromText({"a"}, {{'a', hex(0xd8f3ff)}})}, 20, -10, 13, 0.8f, true); }
+        Model embers() {
+            return rain({Image::fromText({"a", "b"}, {{'a', hex(0xfff08a)}, {'b', hex(0xff7a1a)}}), Image::fromText({"ab", "b."}, {{'a', hex(0xffb52e)}, {'b', hex(0xe0401a)}})}, 22, 15, 12, 0.9f, true);
+        }
+        Model bubbles() {
+            return rain({Image::fromText({".aaa.", "awb.a", "ab..a", "a...a", ".aaa."}, {{'a', hex(0x7fdcff)}, {'w', hex(0xffffff)}, {'b', hex(0xd8f8ff)}}),
+                         Image::fromText({".a.", "a.a", ".a."}, {{'a', hex(0xa9e9ff)}})}, 16, 8, 13, 0.7f, true);
+        }
+        Model code() {
+            std::vector<Image> glyphs;
+            for (int i = 0; i < 5; i++) {
+                Image glyph(3, 5);
+                glyph.fill([&](const int x, const int y) { return noise(x, y, 80 + i) > 0.42f ? hex(y == 4 ? 0xe0ffe0 : 0x2bff6a) : Rgba{}; });
+                glyphs.push_back(glyph);
+            }
+            return rain(glyphs, 24, -20, 13, 0.6f, true);
+        }
+
+        Model rings() {
+            Model model = glowing();
+            for (int i = 0; i < 3; i++) {
+                const std::string name = "reka_ring" + std::to_string(i);
+                Bone& bone = model.add(name, "", {0, 0, 0});
+                bone.move[1] = {.rate = 13, .period = 34 / 13.f, .offset = 34 / 39.f * static_cast<float>(i)};
+                bone.turn[1] = {.rate = 60, .period = 6};
+                constexpr int count = 16;
+                for (int part = 0; part < count; part++) {
+                    const float angle = 360.f / count * static_cast<float>(part);
+                    const float radians = angle * 3.14159265f / 180;
+                    model.addBox(static_cast<size_t>(i), {std::sin(radians) * 11 - 2.3f, 0, -std::cos(radians) * 11 - 0.3f}, {4.6f, 0.6f, 0.6f}, part % 4 ? hex(0x35d0ff) : hex(0xffffff), {0, -angle, 0});
+                }
+            }
+            return done(std::move(model));
+        }
+
+        Model storm() {
+            Model model = glowing();
+            const Image bolt = Image::fromText({"..a....", "..aa...", "...aa..", "....aa.", "...aa..", "..aa...", ".aaaaa.", "...aa..", "..aa...", "..a....", ".aa....", ".a....."}, {{'a', hex(0x9fe8ff)}});
+            for (int i = 0; i < 5; i++) {
+                const float angle = 72.f * static_cast<float>(i);
+                const std::string name = "reka_bolt" + std::to_string(i);
+                Bone& turning = model.add(name + "_place", "", {0, 0, 0}, {0, angle, 0});
+                turning.turn[1] = {.rate = -130, .period = 360 / 130.f};
+                Bone& bone = model.add(name, name + "_place", {0, 0, -12});
+                bone.move[1] = {.base = 11, .amplitude = 10, .speed = 170, .phase = angle * 2};
+                bone.turn[2] = {.amplitude = 25, .speed = 420, .phase = angle};
+                model.addPicture(model.bones.size() - 1, i % 2 ? bolt.mirrored() : bolt, {-2.8f, 5, -12}, 0.8f, 0.5f);
+            }
+            return done(std::move(model));
+        }
+    }
+
+    std::span<const Item> auras() {
+        static constexpr Item list[]{
+            {"arcane", {"Arcane Circle", "Cercle magique"}, arcane},
+            {"holy", {"Holy Circle", "Cercle sacré"}, holy},
+            {"infernal", {"Infernal", "Infernale"}, infernal},
+            {"helix", {"Double Helix", "Double hélice"}, helix},
+            {"rings", {"Energy Rings", "Anneaux d'énergie"}, rings},
+            {"storm", {"Storm", "Orage"}, storm},
+            {"petals", {"Petals", "Pétales"}, petals},
+            {"snowfall", {"Snowfall", "Neige"}, snowfall},
+            {"embers", {"Embers", "Braises"}, embers},
+            {"bubbles", {"Bubbles", "Bulles"}, bubbles},
+            {"code", {"Code Rain", "Pluie de code"}, code},
+        };
+        return list;
+    }
+}

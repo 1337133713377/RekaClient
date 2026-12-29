@@ -1,0 +1,197 @@
+#include "Worn.hpp"
+
+#include <utility>
+
+namespace Cosmetics {
+    namespace {
+        constexpr Vec3 place{14, 28, 5}; // Next to the left shoulder
+
+        /// Floats next to the player. The coordinates of the parts start from its middle.
+        struct Pet {
+            Model model;
+
+            explicit Pet(const float bob = 1.2f, const float speed = 110) {
+                Bone& bone = model.add("reka_pet", "", place);
+                bone.move[1] = {.amplitude = bob, .speed = speed};
+                bone.move[0] = {.amplitude = 0.7f, .speed = speed * 0.5f, .phase = 40};
+                bone.turn[1] = {.amplitude = 10, .speed = speed * 0.4f};
+            }
+            Bone& part(const std::string& name, const Vec3 pivot, const Vec3 rotation = {}) { return model.add("reka_" + name, "reka_pet", place + pivot, rotation); }
+            void box(const Vec3 origin, const Vec3 size, const Rgba color) { model.addBox(model.bones.size() - 1, place + origin, size, color); }
+            void box(const Vec3 origin, const Vec3 size, const Model::BoxPainter& paint) { model.addBox(model.bones.size() - 1, place + origin, size, paint); }
+
+            Model done() {
+                model.finish();
+                return std::move(model);
+            }
+        };
+
+        /// A box with a picture on its front.
+        Model::BoxPainter faced(const Rgba color, const std::vector<std::string>& rows, const std::vector<std::pair<char, Rgba>>& palette) {
+            return [color, picture = Image::fromText(rows, palette)](const Face face, const int x, const int y, int, const int height) {
+                if (face == North && picture.get(x, y).a > 0) return picture.get(x, y);
+                const float light = face == Up ? 1.08f : face == Down ? 0.8f : 1.04f - 0.16f * static_cast<float>(y) / static_cast<float>(height);
+                return shade(color, light + (noise(x, y, static_cast<int>(face)) - 0.5f) * 0.06f);
+            };
+        }
+
+        const Rgba black = hex(0x17151d), white = hex(0xffffff);
+
+        void addWings(Pet& pet, const Image& picture, const Vec3 pivot, const float pixelSize, const float amplitude, const float speed) {
+            for (const float side : {1.f, -1.f}) {
+                Bone& bone = pet.part(side > 0 ? "left" : "right", {side * pivot.x, pivot.y, pivot.z}, {0, -side * 15, 0});
+                bone.turn[2] = {.amplitude = side * amplitude, .speed = speed};
+                const float width = static_cast<float>(picture.width) * pixelSize;
+                pet.model.addPicture(pet.model.bones.size() - 1, side > 0 ? picture : picture.mirrored(),
+                                     place + Vec3{side > 0 ? pivot.x : -pivot.x - width, pivot.y + static_cast<float>(picture.height) * pixelSize * 0.6f, pivot.z}, pixelSize, 0.4f);
+            }
+        }
+
+        Model dragon() {
+            Pet pet(1.6f, 140);
+            const Rgba scales = hex(0x8a3dff), belly = hex(0xe3c9ff);
+            pet.box({-2, -2.5f, -1.5f}, {4, 4, 5}, [&](const Face face, const int x, const int y, int, int) { return face == Down || (face == North && x > 0 && x < 3) ? belly : shade(scales, 0.93f + 0.12f * noise(x, y, 4)); });
+            pet.box({-2.5f, 0.5f, -5}, {5, 4, 4}, faced(scales, {".....", "wk.kw", ".....", ".ppp."}, {{'w', white}, {'k', black}, {'p', belly}}));
+            pet.box({-1.5f, 0.6f, -6.6f}, {3, 1.8f, 1.8f}, shade(scales, 0.86f));
+            for (const float side : {1.f, -1.f}) {
+                pet.box({side * 1.6f - 0.5f, 4.4f, -3}, {1, 2, 1}, belly);
+                pet.box({side * 1.4f - 0.6f, -3.6f, -0.6f}, {1.2f, 1.4f, 1.2f}, shade(scales, 0.8f));
+            }
+            pet.box({-1, -1.8f, 3.4f}, {2, 2, 3}, scales);
+            pet.box({-0.6f, -1.4f, 6.2f}, {1.2f, 1.2f, 2.6f}, belly);
+            addWings(pet, Image::fromText({"...aaaa", "..abbba", ".abbbba", "abbbba.", "abbab..", "aba.a..", "aa....."}, {{'a', hex(0x4d1a9e)}, {'b', hex(0xc48aff)}}), {1.8f, 1, 1}, 0.9f, 32, 380);
+            return pet.done();
+        }
+
+        Model ghost() {
+            Pet pet(2, 90);
+            pet.model.glows = true;
+            const auto paint = faced(hex(0xe4ebff), {"......", ".kk.kk", ".kk.kk", "......", "p.oo.p", "......"}, {{'k', hex(0x272447)}, {'o', hex(0x5c5590)}, {'p', hex(0xffb6cf)}});
+            pet.box({-3, -2, -3}, {6, 6, 6}, paint);
+            for (int i = 0; i < 9; i += 2) pet.box({-3 + 2.f * static_cast<float>(i % 3), -3.4f, -3 + 2.f * static_cast<float>(i / 3)}, {2, 1.6f, 2}, hex(0xc9d4fb));
+            for (const float side : {1.f, -1.f}) pet.box({side * 3.4f - 0.6f, -0.6f, -1.4f}, {1.2f, 2.2f, 1.6f}, hex(0xd8e1ff));
+            return pet.done();
+        }
+
+        Model slime() {
+            Pet pet(2.2f, 190);
+            pet.box({-3, -3, -3}, {6, 5.4f, 6}, faced(hex(0x7ddc5c), {"......", ".kk.kk", ".kw.kw", "......", "..kk.."}, {{'k', hex(0x1f3d16)}, {'w', white}}));
+            pet.box({-1, 2.4f, -1}, {2, 1, 2}, hex(0xffe04a));
+            pet.box({-1, 3.2f, -1}, {0.7f, 1, 0.7f}, hex(0xffe04a));
+            pet.box({0.3f, 3.2f, 0.3f}, {0.7f, 1, 0.7f}, hex(0xffe04a));
+            return pet.done();
+        }
+
+        Model robot() {
+            Pet pet(1, 130);
+            const Rgba metal = hex(0xb8bfcc), dark = hex(0x4c5364), light = hex(0x35f0ff);
+            pet.box({-3, -0.5f, -2.5f}, {6, 5, 5}, faced(metal, {"......", "dddddd", "dcddcd", "dddddd", "......"}, {{'d', hex(0x14161f)}, {'c', light}}));
+            pet.box({-2, -3.5f, -1.5f}, {4, 3, 3}, faced(dark, {"....", ".cc.", "...."}, {{'c', light}}));
+            pet.box({-0.3f, 4.5f, -0.3f}, {0.6f, 1.8f, 0.6f}, dark);
+            pet.box({-0.8f, 6.2f, -0.8f}, {1.6f, 1.4f, 1.6f}, hex(0xff5c5c));
+            for (const float side : {1.f, -1.f}) {
+                Bone& arm = pet.part(side > 0 ? "left_arm" : "right_arm", {side * 2.6f, -1, 0});
+                arm.turn[0] = {.amplitude = 30, .speed = 200, .phase = side * 90};
+                pet.box({side * 2.6f - 0.6f, -3.6f, -0.6f}, {1.2f, 2.8f, 1.2f}, metal);
+            }
+            Bone& flame = pet.part("flame", {0, -4, 0});
+            flame.move[1] = {.amplitude = 0.4f, .speed = 700};
+            pet.box({-1, -5.4f, -1}, {2, 2, 2}, light);
+            return pet.done();
+        }
+
+        Model bee() {
+            Pet pet(1.6f, 210);
+            pet.box({-2, -2, -3}, {4, 4, 6}, [&](const Face face, const int x, const int y, int, int) {
+                if (face == North) return y == 1 && (x == 0 || x == 3) ? black : hex(0xffc93a);
+                const int along = face == East ? 5 - x : face == West ? x : face == South ? 5 : face == Up ? 5 - y : y;
+                return along % 3 == 2 ? hex(0x3a2412) : hex(0xffc93a);
+            });
+            pet.box({-0.3f, -0.4f, 3}, {0.6f, 0.6f, 1.2f}, black);
+            for (const float side : {1.f, -1.f}) pet.box({side - 0.2f, 1.8f, -3.8f}, {0.4f, 1.4f, 1}, black);
+            addWings(pet, Image::fromText({".aaa.", "aabba", "abbba", "aaaa."}, {{'a', hex(0xbfe6ff)}, {'b', hex(0xf2fbff)}}), {0.8f, 1.8f, 0}, 0.9f, 38, 1400);
+            return pet.done();
+        }
+
+        Model duck() {
+            Pet pet(1, 100);
+            const Rgba yellow = hex(0xffd84a), orange = hex(0xff8a1f);
+            pet.box({-2.5f, -3, -2.5f}, {5, 3.4f, 6}, yellow);
+            pet.box({-1, -1.4f, 3.2f}, {2, 1.6f, 1.6f}, shade(yellow, 0.9f));
+            pet.box({-2, 0.2f, -3.6f}, {4, 4, 4}, faced(yellow, {"....", "k..k", "....", "...."}, {{'k', black}}));
+            pet.box({-1.3f, 0.8f, -5.2f}, {2.6f, 1, 1.8f}, orange);
+            addWings(pet, Image::fromText({"aaa", "aba", ".aa"}, {{'a', hex(0xf4b625)}, {'b', yellow}}), {2.5f, -1.2f, 0.4f}, 1, 22, 260);
+            return pet.done();
+        }
+
+        Model cat() {
+            Pet pet(1, 90);
+            const Rgba fur = hex(0x2b2833), light = hex(0xffffff);
+            pet.box({-2, -3, -2}, {4, 3.4f, 6}, [&](const Face face, const int x, const int y, int, const int height) { return y == height - 1 && face != Up ? light : shade(fur, 0.95f + 0.14f * noise(x, y, 3)); });
+            pet.box({-2.5f, -0.4f, -5}, {5, 4, 4}, faced(fur, {".....", "gk.kg", "..p..", ".www."}, {{'g', hex(0xb9ff5c)}, {'k', black}, {'p', hex(0xff9ec2)}, {'w', light}}));
+            for (const float side : {1.f, -1.f}) pet.box({side * 1.7f - 0.7f, 3.6f, -3.6f}, {1.4f, 1.4f, 0.8f}, fur);
+            Bone& tail = pet.part("tail", {0, -0.6f, 4});
+            tail.turn[1] = {.amplitude = 25, .speed = 150};
+            tail.turn[0] = {.base = -25, .amplitude = 8, .speed = 110};
+            pet.box({-0.5f, -1.1f, 3.6f}, {1, 1, 4.6f}, fur);
+            pet.box({-0.5f, -1.1f, 8.2f}, {1, 1, 1.2f}, light);
+            return pet.done();
+        }
+
+        Model saucer() {
+            Pet pet(1.4f, 120);
+            const auto lights = [](const Face face, const int x, const int y, int, int) {
+                if (face == Up || face == Down) return shade(hex(0x8d95a6), 0.95f + 0.1f * noise(x, y, 2));
+                return x % 3 == 1 ? hue(static_cast<float>(x + face) * 0.13f, 0.7f, 1) : hex(0x6c7486);
+            };
+            pet.box({-1.8f, 0.8f, -1.8f}, {3.6f, 2.6f, 3.6f}, faced(hex(0x8ff3d8), {"....", ".kk.", "...."}, {{'k', hex(0x1d7a5c)}}));
+            Bone& disc = pet.part("disc", {0, 0, 0});
+            disc.turn[1] = {.rate = 120, .period = 3};
+            pet.box({-4.6f, -0.6f, -2.8f}, {9.2f, 1.4f, 5.6f}, lights);
+            pet.box({-2.8f, -0.6f, -4.6f}, {5.6f, 1.4f, 9.2f}, lights);
+            pet.box({-2.2f, -1.6f, -2.2f}, {4.4f, 1, 4.4f}, hex(0x565d6e));
+            return pet.done();
+        }
+
+        Model fish() {
+            Pet pet(1.2f, 100);
+            const Rgba orange = hex(0xff7a1f);
+            pet.box({-1.2f, -2, -3.4f}, {2.4f, 4, 6}, [&](const Face face, const int x, const int y, int, int) {
+                const int along = face == East ? 5 - x : face == West ? x : face == South ? 5 : face == North ? 0 : 3;
+                if ((face == East || face == West) && along == 0 && y == 1) return black;
+                return along == 1 || along == 4 ? white : shade(orange, 0.95f + 0.1f * noise(x, y, 5));
+            });
+            Bone& tail = pet.part("tail", {0, 0, 2.6f});
+            tail.turn[1] = {.amplitude = 28, .speed = 260};
+            pet.box({-0.3f, -1.8f, 2.6f}, {0.6f, 3.6f, 2.4f}, orange);
+            pet.box({-0.3f, 2, -1.4f}, {0.6f, 1.4f, 2.8f}, orange);
+            return pet.done();
+        }
+
+        Model moon() {
+            Pet pet(1.2f, 70);
+            pet.model.glows = true;
+            Bone& bone = pet.part("moon", {0, 0, 0}, {0, 0, 14});
+            bone.turn[1] = {.rate = 24, .period = 15};
+            const auto paint = [](const Face face, const int x, const int y, int, int) { return smoothNoise(static_cast<float>(x) * 0.7f, static_cast<float>(y) * 0.7f, static_cast<int>(face) + 3) > 0.6f ? hex(0xd9c98c) : hex(0xfff2c0); };
+            for (const Vec3 trim : {Vec3{1, 1, 0}, Vec3{1, 0, 1}, Vec3{0, 1, 1}}) pet.box({trim.x - 3.4f, trim.y - 3.4f, trim.z - 3.4f}, {6.8f - 2 * trim.x, 6.8f - 2 * trim.y, 6.8f - 2 * trim.z}, paint);
+            return pet.done();
+        }
+    }
+
+    std::span<const Item> companions() {
+        static constexpr Item list[]{
+            {"dragon", {"Baby Dragon", "Bébé dragon"}, dragon},
+            {"cat", {"Cat", "Chat"}, cat},
+            {"ghost", {"Ghost", "Fantôme"}, ghost},
+            {"robot", {"Robot", "Robot"}, robot},
+            {"slime", {"Royal Slime", "Slime royal"}, slime},
+            {"bee", {"Bee", "Abeille"}, bee},
+            {"duck", {"Duck", "Canard"}, duck},
+            {"fish", {"Clownfish", "Poisson-clown"}, fish},
+            {"saucer", {"Flying Saucer", "Soucoupe volante"}, saucer},
+            {"moon", {"Little Moon", "Petite lune"}, moon},
+        };
+        return list;
+    }
+}

@@ -2,16 +2,17 @@
 
 #include <random>
 #include <algorithm>
+#include <array>
 #include <Scripting/ScriptManager.hpp>
 #include <Scripting/ModuleScript.hpp>
 
 #include <Client/GUI/Engine/Effects/Blur.hpp>
+#include "Elements/CosmeticsPage.hpp"
+#include "Elements/Menu.hpp"
 #include "Hook/Hooks/Render/DirectX/DXGI/SwapchainHook.hpp"
 #include "Utils/PlatformUtils.hpp"
 #include <imgui/imgui.h>
 #include <imgui/imgui_internal.h>
-
-std::chrono::time_point<std::chrono::high_resolution_clock> ClickGUI::favoriteStart;
 
 ClickGUI::HudFadeGuard::HudFadeGuard()
     : vtxStart(ImGui::GetBackgroundDrawList()->VtxBuffer.Size) {}
@@ -74,15 +75,94 @@ static void leaveModulePage() {
     ClickGUI::page.type = "normal";
 }
 
+/// Changes the page of the panel. Each one remembers how far it was scrolled.
+void ClickGUI::openPage(const std::string& name) {
+    const bool keepsPosition = Client::settings.getSettingByName<bool>("saveScrollPos")->value;
+    if (page.type == "normal") scrollInfo[curr] = {accumilatedPos, accumilatedBarPos};
+    if (curr == "modules") {
+        saved_acumilatedPos = accumilatedPos;
+        saved_acumilatedBarPos = accumilatedBarPos;
+    }
+    if (curr == "cosmetics") CosmeticsPage::close();
+
+    curr = name;
+    leaveModulePage();
+
+    // The other text boxes are forgotten, but not the search
+    const std::string search = searchBarString;
+    FlarialGUI::ResetUIState();
+    searchBarString = search;
+    FlarialGUI::TextBoxes[0].text = search;
+
+    const ScrollInfo place = curr == "modules" && keepsPosition ? ScrollInfo{saved_acumilatedPos, saved_acumilatedBarPos} : scrollInfo[curr];
+    accumilatedPos = FlarialGUI::scrollpos = place.scrollpos;
+    accumilatedBarPos = FlarialGUI::barscrollpos = place.barscrollpos;
+}
+
+void ClickGUI::follow(const Menu::Page wanted) {
+    switch (wanted) {
+        case Menu::Page::None: break;
+        case Menu::Page::Home: openPage("home"); break;
+        case Menu::Page::Mods: openPage("modules"); break;
+        case Menu::Page::Cosmetics: openPage("cosmetics"); break;
+        case Menu::Page::Settings: openPage("settings"); break;
+        case Menu::Page::Scripts: openPage("scripting"); break;
+        case Menu::Page::EditHud:
+            WinrtUtils::setCursorTypeThreaded(winrt::Windows::UI::Core::CoreCursorType::Arrow);
+            this->active = false;
+            menuOpen = false;
+            Client::SaveSettings();
+            editmenu = true;
+            break;
+    }
+}
+
+/// The search looks at the name of the module and at the other words that lead to it.
+static bool matchesSearch(const Module& module, const std::string& search) {
+    if (search.empty()) return true;
+    const std::string wanted = String::toLower(search);
+    return String::toLower(module.name).contains(wanted) ||
+           std::ranges::any_of(module.aliases, [&](const std::string& alias) { return String::toLower(alias).contains(wanted); });
+}
+
+bool ClickGUI::passesFilter(Module& module) const {
+    switch (filter) {
+        case ModFilter::Hud: return module.settings.getSettingByName<float>("percentageX") != nullptr;
+        case ModFilter::Gameplay: return module.settings.getSettingByName<float>("percentageX") == nullptr;
+        case ModFilter::Enabled: return module.isEnabled();
+        case ModFilter::Favorites: {
+            const auto* favorite = module.settings.getSettingByName<bool>("favorite");
+            return favorite != nullptr && favorite->value;
+        }
+        default: return true;
+    }
+}
+
+void ClickGUI::drawModCards(const std::vector<std::shared_ptr<Module>>& modules, const Menu::Area& view, const float opacity) {
+    constexpr int columns = 4;
+    const float width = Menu::size(Menu::modCardWidth), height = Menu::size(Menu::modCardHeight);
+    const float gap = (view.width - columns * width) / (columns + 1);
+    const int count = static_cast<int>(modules.size());
+
+    FlarialGUI::ScrollBar(view.x, view.y, 10, static_cast<float>((count + columns - 1) / columns) * (height + gap), 2);
+    FlarialGUI::SetScrollView(view.x, view.y, view.width, view.height);
+    for (int i = 0; i < count; i++) {
+        const float y = view.y + gap * 0.5f + static_cast<float>(i / columns) * (height + gap);
+        const float shown = y + FlarialGUI::scrollpos;
+        const bool isVisible = shown + height > view.y && shown < view.y + view.height;
+        ClickGUIElements::ModCard(view.x + gap + static_cast<float>(i % columns) * (width + gap), y, modules[static_cast<size_t>(i)].get(),
+                                  modules[static_cast<size_t>(i)]->icon, i, isVisible, opacity);
+    }
+    FlarialGUI::UnsetScrollView();
+    if (count == 0) Menu::write("Nothing here", {view.x, view.y, view.width, Menu::size(0.12f)}, 0.018f, Menu::color("settingsSubtext", opacity));
+}
+
 ClickGUI::ClickGUI() : Module("ClickGUI", "What do you think it is?",
     IDR_CLICKGUI_PNG, "K", false, {"theme", "key", "watermark", "logo"}
 ) {
     currentMenu = this;
     this->ghostMainModule = new Module("main", "troll", IDR_COMBO_PNG, "");
     this->ghostMainModule->requiredLevel = SupportLevel::Basic;
-    scrollInfo["modules"] = {0, 0};
-    scrollInfo["scripting"] = {0, 0};
-    scrollInfo["settings"] = {0, 0};
 
     Listen(this, MouseEvent, &ClickGUI::onMouse)
 
@@ -104,6 +184,7 @@ void ClickGUI::onRender(RenderEvent &event) {
         // Only the unsafe state cleanup (strings, maps, ResetUIState) is deferred here.
         MC::lastMouseScroll = MouseAction::Release;
         leaveModulePage();
+        CosmeticsPage::close();
         curr = "modules";
         if (pendingSaveScrollPos) {
             saved_acumilatedPos = pendingSavedAccumPos;
@@ -158,10 +239,13 @@ void ClickGUI::onRender(RenderEvent &event) {
     // smoothly reappear and sliders can be previewed in real time.
     const bool onSettingsPage = (page.type != "normal");
 
+    const bool isHome = curr == "home"; // The panel is not there yet
+
     if (this->active) {
         setEnabled(true);
         float openFactor = floorf(FlarialGUI::frameFactor * 100.0f) / 100.0f;
-        FlarialGUI::lerp(baseHeightActual, 0.64f, 0.18f * openFactor);
+        FlarialGUI::lerp(baseHeightActual, isHome ? 0.00001f : 0.64f, (isHome ? 0.30f : 0.18f) * openFactor);
+        if (isHome) FlarialGUI::lerp(baseHeightReal, 0.0001f, 0.22f * openFactor);
 
         if (onSettingsPage) {
             // Fade blur out when entering a settings page
@@ -194,557 +278,120 @@ void ClickGUI::onRender(RenderEvent &event) {
     }
     blurActive = hudOpacity <= 0.01f;
 
+    // Nothing can be clicked while the menu fades away: the mouse belongs to the game again
+    const auto lewis = ModuleManager::getModule("Lewis");
+    Menu::startFrame(this->active, lewis != nullptr && lewis->getOps<bool>("lewislogo") ? IDR_LEWIS_PNG : IDR_WHITE_LOGO_PNG);
+
+    FlarialGUI::lerp(homeOpacity, this->active && isHome ? 1.f : 0.f, 0.16f * FlarialGUI::frameFactor);
+    if (SwapchainHook::init && homeOpacity > 0.02f) follow(Menu::drawHome(homeOpacity));
+
     if (SwapchainHook::init && baseHeightActual > 0.1f) {
-        /* Base Rectangle Start */
+        /* The panel: a bar on the left, and the page */
 
         float baseWidth = Constraints::RelativeConstraint(0.81);
 
-        if (this->active) {
+        if (this->active && !isHome) {
             FlarialGUI::lerp(baseHeightReal, 0.64f, 0.28f * floorf(FlarialGUI::frameFactor * 100.0f) / 100.0f);
         }
 
-
         float baseHeight = Constraints::RelativeConstraint(baseHeightReal);
+        const float barWidth = Menu::size(0.185f);
+        Vec2<float> center = Constraints::CenterConstraint(baseWidth, baseHeight, "r", 1, 1);
+        center.x += barWidth / 2; // The middle of the screen is the one of the bar and the page together
 
-        Vec2<float> center = Constraints::CenterConstraint(baseWidth,
-                                                           Constraints::RelativeConstraint(baseHeightReal), "r",
-                                                           1, 1);
-        Vec2<float> round = Constraints::RoundingConstraint(43, 43);
-        Vec2<float> baseRound = round;
+        Vec2<float> round = Constraints::RoundingConstraint(30, 30);
+        const Menu::Area whole{center.x - barWidth, center.y, baseWidth + barWidth, baseHeight};
+        FlarialGUI::ShadowRect(Vec2{whole.x, whole.y}, Vec2{whole.width, whole.height}, D2D1::ColorF(0.f, 0.f, 0.f, 0.6f), round.x, 14);
+        Menu::box(whole, ClickGUI::getColor("secondary3"), round.x);
+        Menu::box({whole.x, whole.y, barWidth, whole.height}, ClickGUI::getColor("secondary4"), round.x, ImDrawFlags_RoundCornersLeft);
+        Menu::outline(whole, Menu::color("secondary1", 0.8f), round.x, std::max(1.f, Menu::size(0.0014f)));
 
-        D2D1_COLOR_F basebaseRectangleColor = ClickGUI::getColor("secondary3");
-
-        FlarialGUI::RoundedRect(center.x, center.y,
-                                basebaseRectangleColor, baseWidth,
-                                Constraints::RelativeConstraint(baseHeightReal), round.x, round.x);
-
+        // What the panel contains appears when there is enough room for it
+        const float pageOpacity = std::clamp((baseHeightReal - 0.5f) / 0.13f, 0.f, 1.f);
+        const bool isModulePage = page.type != "normal";
+        const Menu::Page current = isModulePage || curr == "modules" ? Menu::Page::Mods
+                                   : curr == "cosmetics"             ? Menu::Page::Cosmetics
+                                   : curr == "scripting"             ? Menu::Page::Scripts
+                                                                     : Menu::Page::Settings;
+        Menu::Page wanted = Menu::Page::None;
+        if (pageOpacity > 0) {
+            if (ModuleManager::cguiRefresh.exchange(false) || ModuleManager::modulesVector.empty()) ModuleManager::updateModulesVector();
+            const auto enabled = std::ranges::count_if(ModuleManager::modulesVector, [](const auto& module) { return module->isEnabled(); });
+            FlarialGUI::PushImClipRect(D2D1::RectF(whole.x, whole.y, whole.x + whole.width, whole.y + whole.height));
+            wanted = Menu::drawSideBar({whole.x, whole.y, barWidth, whole.height}, current, std::to_string(enabled) + " mods enabled", pageOpacity);
+            FlarialGUI::PopImClipRect();
+        }
 
         FlarialGUI::PushSize(center.x, center.y, baseWidth, Constraints::RelativeConstraint(baseHeightActual));
 
-        /* Base Rectangle End */
-
-
-        /* Nav Bar Start */
+        /* The line above the page: its name, what it shows and the search */
 
         float navigationBarWidth = Constraints::RelativeConstraint(1.235f);
         float navigationBarHeight = Constraints::RelativeConstraint(0.124f);
         float navx = Constraints::PercentageConstraint(0.013f, "left");
         float navy = Constraints::PercentageConstraint(0.019f, "top");
-        round = Constraints::RoundingConstraint(28, 28);
-
-        D2D1_COLOR_F navColor = ClickGUI::getColor("secondary2");
-
-        FlarialGUI::RoundedRect(navx, navy, navColor,
-                                navigationBarWidth, navigationBarHeight, round.x, round.x);
-
-
         FlarialGUI::PushSize(navx, navy, navigationBarWidth, navigationBarHeight);
-
-        /* Nav Bar End */
-
-        /* Logo Start */
-
-
-        float logoWidth = Constraints::RelativeConstraint(1.21);
-        float logoWidthButReal = Constraints::RelativeConstraint(0.5);
-
-        float logoX = navx - Constraints::SpacingConstraint(0.05, logoWidthButReal) + (logoWidthButReal * 0.6);
-        float logoY = (navy + navigationBarHeight / 2.0f - logoWidthButReal / 2.0f);
-
-        D2D1_COLOR_F logoColor = ClickGUI::getColor("logo");
-
-        if (!Client::settings.getSettingByName<bool>("noicons")->value) {
-            const auto lewis = ModuleManager::getModule("Lewis");
-            if (lewis != nullptr && lewis->getOps<bool>("lewislogo"))
-                FlarialGUI::image(
-                    IDR_LEWIS_PNG, D2D1::RectF(logoX - (logoWidthButReal * 0.2), logoY - (logoWidthButReal * 0.2),
-                                               logoX + (logoWidthButReal * 1.4), logoY + (logoWidthButReal * 1.4)),
-                    "PNG");
-            else
-                FlarialGUI::image(
-                    IDR_WHITE_LOGO_PNG, D2D1::RectF(logoX, logoY, logoX + logoWidthButReal, logoY + logoWidthButReal),
-                    "PNG", true, FlarialGUI::D2DColorToImColor(logoColor));
-        }
-        FlarialGUI::Tooltip("easter egg", logoX, logoY, "Never gonna give you up", logoWidthButReal, logoWidthButReal);
-
-        /* Logo End */
-
-        /* tab buttons start */
-
-        D2D1_COLOR_F RadioButtonEnabled = ClickGUI::getColor("enabledRadioButton");
-        D2D1_COLOR_F RadioButtonDisabled = ClickGUI::getColor("disabledRadioButton");
-
-        float tabBaseWidth = Constraints::RelativeConstraint(0.448f);
-
-        float RadioButtonWidth = Constraints::RelativeConstraint(0.134, "width");
-        float RadioButtonHeight = tabBaseWidth;
-
-        if (curr == "modules") FlarialGUI::lerp(width1, RadioButtonWidth, 0.15f * FlarialGUI::frameFactor);
-        else FlarialGUI::lerp(width1, tabBaseWidth, 0.15f * FlarialGUI::frameFactor);
-
-        if (curr == "settings") FlarialGUI::lerp(width2, RadioButtonWidth, 0.15f * FlarialGUI::frameFactor);
-        else FlarialGUI::lerp(width2, tabBaseWidth, 0.15f * FlarialGUI::frameFactor);
-
-        if (curr == "scripting") FlarialGUI::lerp(width3, RadioButtonWidth, 0.15f * FlarialGUI::frameFactor);
-        else FlarialGUI::lerp(width3, tabBaseWidth, 0.15f * FlarialGUI::frameFactor);
-
-        float radioX = navx - Constraints::SpacingConstraint(-0.85, logoWidth);
-        float radioY(navy + navigationBarHeight / 2.0f - RadioButtonHeight / 2.0f);
-
-        round = Constraints::RoundingConstraint(17.5f, 17.5f);
-
-        D2D1_COLOR_F modTextCol = ClickGUI::getColor("globalText");
-
-        D2D1_COLOR_F mod6Col = ClickGUI::getColor("secondary6");
-        static D2D1_COLOR_F tabBgCol = ClickGUI::getColor("secondary6");
-        static D2D1_COLOR_F tabBgCol2 = ClickGUI::getColor("secondary6");
-        static D2D1_COLOR_F tabBgCol3 = ClickGUI::getColor("secondary6");
-        static D2D1_COLOR_F tabBgCol4 = ClickGUI::getColor("secondary6");
-
-        D2D_COLOR_F secondary8 = ClickGUI::getColor("secondary8");
-        D2D_COLOR_F secondary6 = ClickGUI::getColor("secondary6");
-
-        //radiobutton of modules
-
-        if (curr != "modules") tabBgCol = FlarialGUI::LerpColor(tabBgCol, secondary8, 0.15f * FlarialGUI::frameFactor);
-        else tabBgCol = FlarialGUI::LerpColor(tabBgCol, secondary6, 0.15f * FlarialGUI::frameFactor);
-
-        FlarialGUI::ShadowRect(Vec2(radioX, radioY + Constraints::SpacingConstraint(0.015f, logoWidth)),
-                               Vec2{width1, RadioButtonHeight + Constraints::SpacingConstraint(0.015f, logoWidth)},
-                               D2D1::ColorF(D2D1::ColorF::Black), round.x, 3);
-
-        if (!FlarialGUI::activeColorPickerWindows && FlarialGUI::RoundedRadioButton(1, radioX, radioY, tabBgCol,
-                modTextCol, L"Modules",
-                width1,
-                RadioButtonHeight, round.x,
-                round.x, "modules", curr)) {
-            auto &_scrollData = scrollInfo[curr];
-            _scrollData.scrollpos = FlarialGUI::scrollpos;
-            _scrollData.barscrollpos = FlarialGUI::barscrollpos;
-
-            curr = "modules";
-            leaveModulePage();
-
-            // Save search string before ResetUIState clears TextBoxes
-            std::string savedSearch = searchBarString;
-            FlarialGUI::ResetUIState();
-            // Restore the search state so filtering continues to work
-            searchBarString = savedSearch;
-            FlarialGUI::TextBoxes[0].text = savedSearch;
-
-            auto &scrollData = scrollInfo[curr];
-
-            FlarialGUI::scrollpos = scrollData.scrollpos;
-            FlarialGUI::barscrollpos = scrollData.barscrollpos;
-            accumilatedPos = scrollData.scrollpos;
-            accumilatedBarPos = scrollData.barscrollpos;
-
-            if (Client::settings.getSettingByName<bool>("saveScrollPos")->value) {
-                accumilatedPos = saved_acumilatedPos;
-                accumilatedBarPos = saved_acumilatedBarPos;
+        if (pageOpacity > 0) {
+            const std::string title = isModulePage ? "Options" : curr == "modules" ? "Mods" : curr == "cosmetics" ? "Cosmetics" : curr == "scripting" ? "Scripts" : "Settings";
+            constexpr float letters = 0.026f;
+            const float left = navx + Menu::size(0.01f);
+            Menu::write(title, {left, navy, Menu::size(0.3f), navigationBarHeight}, letters, Menu::color("globalText", pageOpacity), DWRITE_TEXT_ALIGNMENT_LEADING, true);
+            const float titleWidth = FlarialGUI::getFlarialTextSize(FlarialGUI::to_wide(title).c_str(), 0, 0, DWRITE_TEXT_ALIGNMENT_LEADING, Menu::size(letters) / 0.18f, DWRITE_FONT_WEIGHT_BOLD).x;
+            Menu::Area chip{left + std::min(titleWidth, Menu::size(0.3f)) + Menu::size(0.018f), navy + (navigationBarHeight - Menu::size(0.027f)) / 2, 0, Menu::size(0.027f)};
+            if (isModulePage) {
+                if (Menu::chip("Back", chip, false, pageOpacity)) wanted = Menu::Page::Mods;
+            } else if (curr == "modules") {
+                constexpr std::array<std::pair<const char*, ModFilter>, 5> filters{{{"All", ModFilter::All}, {"HUD", ModFilter::Hud}, {"Gameplay", ModFilter::Gameplay}, {"Enabled", ModFilter::Enabled}, {"Favorites", ModFilter::Favorites}}};
+                for (const auto& [name, kind] : filters) {
+                    if (Menu::chip(name, chip, filter == kind, pageOpacity)) {
+                        filter = kind;
+                        accumilatedPos = 0;
+                    }
+                    chip.x += chip.width + Menu::size(0.007f);
+                }
+            } else if (curr == "scripting" && Menu::chip("Open the folder", chip, false, pageOpacity)) {
+                PlatformUtils::openFolder(std::filesystem::path(Utils::getClientPath()) / "Scripts");
             }
-        }
-
-
-        logoWidth = tabBaseWidth * 0.625f;
-
-        radioX += Constraints::SpacingConstraint(0.29f, logoWidth);
-        radioY += Constraints::SpacingConstraint(0.29f, logoWidth);
-
-        if (!Client::settings.getSettingByName<bool>("noicons")->value) {
-            if (curr == "modules")
-                FlarialGUI::image(
-                    IDR_FOLDER_WHITE_PNG, D2D1::RectF(radioX, radioY, radioX + logoWidth, radioY + logoWidth), "PNG",
-                    true,
-                    FlarialGUI::D2DColorToImColor(RadioButtonDisabled));
-            else
-                FlarialGUI::image(
-                    IDR_FOLDER_WHITE_PNG, D2D1::RectF(radioX, radioY, radioX + logoWidth, radioY + logoWidth), "PNG",
-                    true,
-                    FlarialGUI::D2DColorToImColor(RadioButtonEnabled));
-        }
-
-        // radiobutton of settings
-
-        radioX = navx - Constraints::SpacingConstraint(-0.36f, logoWidth);
-        radioY = (navy + navigationBarHeight / 2.0f - RadioButtonHeight / 2.0f);
-
-        if (curr != "settings")
-            tabBgCol2 = FlarialGUI::LerpColor(tabBgCol2, secondary8,
-                                              0.15f * FlarialGUI::frameFactor);
-        else tabBgCol2 = FlarialGUI::LerpColor(tabBgCol2, secondary6, 0.15f * FlarialGUI::frameFactor);
-
-
-        radioX += Constraints::SpacingConstraint(3.24f, logoWidth);
-        round = Constraints::RoundingConstraint(17.5f, 17.5f);
-
-        radioPushAmount1 = Constraints::SpacingConstraint(0.9f, logoWidth) + width1;
-        radioX += radioPushAmount1;
-
-        FlarialGUI::ShadowRect(Vec2{radioX, radioY + Constraints::SpacingConstraint(0.115f, logoWidth)},
-                               Vec2{width2, RadioButtonHeight + Constraints::SpacingConstraint(0.015f, logoWidth)},
-                               D2D1::ColorF(D2D1::ColorF::Black), round.x, 3);
-
-        if (!FlarialGUI::activeColorPickerWindows && FlarialGUI::RoundedRadioButton(0, radioX, radioY,
-                tabBgCol2,
-                modTextCol, L"Settings",
-                width2,
-                RadioButtonHeight, round.x,
-                round.x, "settings",
-                curr)) {
-            auto &_scrollData = scrollInfo[curr];
-            _scrollData.scrollpos = FlarialGUI::scrollpos;
-            _scrollData.barscrollpos = FlarialGUI::barscrollpos;
-
-            FlarialGUI::TextBoxes[0].isActive = false;
-            curr = "settings";
-
-            if (page.type != "normal") {
-                // From the settings of a module to the general ones
-                page.type = "normal";
-                FlarialGUI::ResetUIState();
-                _scrollData = {0, 0};
-            }
-
-            saved_acumilatedPos = accumilatedPos;
-            saved_acumilatedBarPos = accumilatedBarPos;
-
-            auto &scrollData = scrollInfo[curr];
-
-            FlarialGUI::scrollpos = scrollData.scrollpos;
-            FlarialGUI::barscrollpos = scrollData.barscrollpos;
-            accumilatedPos = scrollData.scrollpos;
-            accumilatedBarPos = scrollData.barscrollpos;
-        }
-
-        radioX += Constraints::SpacingConstraint(0.29f, logoWidth);
-        radioY += Constraints::SpacingConstraint(0.29f, logoWidth);
-
-        if (!Client::settings.getSettingByName<bool>("noicons")->value) {
-            if (curr == "settings")
-                FlarialGUI::image(
-                    IDR_SETTINGS_WHITE_PNG, D2D1::RectF(radioX, radioY, radioX + logoWidth, radioY + logoWidth), "PNG",
-                    true, FlarialGUI::D2DColorToImColor(RadioButtonDisabled));
-            else
-                FlarialGUI::image(
-                    IDR_SETTINGS_WHITE_PNG, D2D1::RectF(radioX, radioY, radioX + logoWidth, radioY + logoWidth), "PNG",
-                    true, FlarialGUI::D2DColorToImColor(RadioButtonEnabled));
         }
 
         const float h = Constraints::RelativeConstraint(0.42, "height");
-        const float searchBarY = (navy + navigationBarHeight / 2.0f - h / 2.0f);
-        ClickGUIElements::SearchBar(0, searchBarString, 12, Constraints::PercentageConstraint(0.022, "right"),
-                                    searchBarY);
+        ClickGUIElements::SearchBar(0, searchBarString, 12, Constraints::PercentageConstraint(0.022, "right"), navy + navigationBarHeight / 2.0f - h / 2.0f);
+        FlarialGUI::PopSize();
 
+        /* The page */
 
-        // radiobutton of scripting
-
-        radioX = navx - Constraints::SpacingConstraint(-0.36f, logoWidth);
-        radioY = (navy + navigationBarHeight / 2.0f - RadioButtonHeight / 2.0f);
-
-        radioPushAmount2 = Constraints::SpacingConstraint(0.9f * 5.69f, logoWidth) + width1 + width2;
-        radioX += radioPushAmount2;
-        round = Constraints::RoundingConstraint(17.5f, 17.5f);
-
-        if (curr != "scripting") {
-            tabBgCol4 = FlarialGUI::LerpColor(tabBgCol4, secondary8, 0.15f * FlarialGUI::frameFactor);
-        } else {
-            tabBgCol4 = FlarialGUI::LerpColor(tabBgCol4, secondary6, 0.15f * FlarialGUI::frameFactor);
-        }
-
-        FlarialGUI::ShadowRect(Vec2{radioX, radioY + Constraints::SpacingConstraint(0.115f, logoWidth)},
-                               Vec2{width3, RadioButtonHeight + Constraints::SpacingConstraint(0.015f, logoWidth)},
-                               D2D1::ColorF(D2D1::ColorF::Black), round.x, 3);
-        if (!FlarialGUI::activeColorPickerWindows && FlarialGUI::RoundedRadioButton(3, radioX, radioY,
-                tabBgCol4,
-                modTextCol, L"Scripts",
-                width3,
-                RadioButtonHeight, round.x,
-                round.x, "scripting",
-                curr)) {
-            auto &_scrollData = scrollInfo[curr];
-            _scrollData.scrollpos = FlarialGUI::scrollpos;
-            _scrollData.barscrollpos = FlarialGUI::barscrollpos;
-
-            curr = "scripting";
-            leaveModulePage();
-
-            // Save search string before ResetUIState clears TextBoxes
-            std::string savedSearch = searchBarString;
-            FlarialGUI::ResetUIState();
-            // Restore the search state so filtering continues to work
-            searchBarString = savedSearch;
-            FlarialGUI::TextBoxes[0].text = savedSearch;
-
-            auto &scrollData = scrollInfo[curr];
-
-            FlarialGUI::scrollpos = scrollData.scrollpos;
-            FlarialGUI::barscrollpos = scrollData.barscrollpos;
-            accumilatedPos = scrollData.scrollpos;
-            accumilatedBarPos = scrollData.barscrollpos;
-        }
-
-        radioX += Constraints::SpacingConstraint(0.29f, logoWidth);
-        radioY += Constraints::SpacingConstraint(0.29f, logoWidth);
-
-        if (!Client::settings.getSettingByName<bool>("noicons")->value) {
-            if (curr == "scripting")
-                FlarialGUI::image(
-                    IDR_SCRIPTING_WHITE_PNG, D2D1::RectF(radioX, radioY, radioX + logoWidth, radioY + logoWidth), "PNG",
-                    true, FlarialGUI::D2DColorToImColor(RadioButtonDisabled));
-            else
-                FlarialGUI::image(
-                    IDR_SCRIPTING_WHITE_PNG, D2D1::RectF(radioX, radioY, radioX + logoWidth, radioY + logoWidth), "PNG",
-                    true, FlarialGUI::D2DColorToImColor(RadioButtonEnabled));
-        }
-
-        // radiobutton of editmenu
-
-        radioX = navx - Constraints::SpacingConstraint(-0.36f, logoWidth);
-        radioY = (navy + navigationBarHeight / 2.0f - RadioButtonHeight / 2.0f);
-
-        radioPushAmount2 = Constraints::SpacingConstraint(0.9f * 6.45f, logoWidth) + width1 + width2 + width3;
-        radioX += radioPushAmount2;
-        round = Constraints::RoundingConstraint(17.5f, 17.5f);
-
-        if (curr != "editmenu") {
-            tabBgCol3 = FlarialGUI::LerpColor(tabBgCol3, secondary8, 0.15f * FlarialGUI::frameFactor);
-        } else {
-            tabBgCol3 = FlarialGUI::LerpColor(tabBgCol3, secondary6, 0.15f * FlarialGUI::frameFactor);
-        }
-
-        FlarialGUI::ShadowRect(Vec2{radioX, radioY + Constraints::SpacingConstraint(0.115f, logoWidth)},
-                               Vec2{tabBaseWidth, RadioButtonHeight + Constraints::SpacingConstraint(0.015f, logoWidth)},
-                               D2D1::ColorF(D2D1::ColorF::Black), round.x, 3);
-        if (!FlarialGUI::activeColorPickerWindows && FlarialGUI::RoundedRadioButton(2, radioX, radioY,
-                tabBgCol3,
-                modTextCol, L"",
-                tabBaseWidth,
-                RadioButtonHeight, round.x,
-                round.x, "editmenu",
-                curr)) {
-            WinrtUtils::setCursorTypeThreaded(winrt::Windows::UI::Core::CoreCursorType::Arrow);
-            this->active = false;
-            menuOpen = false;
-            Client::SaveSettings();
-            // FlarialGUI::Notify("Right click a module to directly go to their settings page.");
-            // FlarialGUI::Notify("To disable this menu press ESC or " + getOps<std::string>("editmenubind"));
-
-            editmenu = true;
-        }
-
-        radioX += Constraints::SpacingConstraint(0.29f, logoWidth);
-        radioY += Constraints::SpacingConstraint(0.29f, logoWidth);
-
-        if (!Client::settings.getSettingByName<bool>("noicons")->value) {
-            if (curr == "editmenu")
-                FlarialGUI::image(
-                    IDR_STYLUS_WHITE_PNG, D2D1::RectF(radioX, radioY, radioX + logoWidth, radioY + logoWidth), "PNG",
-                    true,
-                    FlarialGUI::D2DColorToImColor(RadioButtonDisabled));
-            else
-                FlarialGUI::image(
-                    IDR_STYLUS_WHITE_PNG, D2D1::RectF(radioX, radioY, radioX + logoWidth, radioY + logoWidth), "PNG",
-                    true,
-                    FlarialGUI::D2DColorToImColor(RadioButtonEnabled));
-        }
-
-        /* tab buttons end */
-
-        FlarialGUI::PopSize(); // Pops nav bar
-        /* Mod Card Start */
-
-        std::string e = curr;
-
-        if (page.type == "normal" && e == "modules") {
-            FlarialGUI::lerp(modcardOpacity, 1.0f, 0.1f * FlarialGUI::frameFactor);
-            FlarialGUI::lerp(modcardOffset, 0.0f, 0.245f * FlarialGUI::frameFactor);
-        } else {
-            FlarialGUI::lerp(modcardOpacity, 0.0f, 0.1f * FlarialGUI::frameFactor);
-            FlarialGUI::lerp(modcardOffset, -Constraints::RelativeConstraint(2.f, "height", true),
-                             0.08f * FlarialGUI::frameFactor);
-        }
-
-        if (page.type == "normal" && e == "scripting") {
-            FlarialGUI::lerp(scriptingOpacity, 1.0f, 0.1f * FlarialGUI::frameFactor);
-            FlarialGUI::lerp(scriptingOffset, 0.0f, 0.245f * FlarialGUI::frameFactor);
-        } else {
-            FlarialGUI::lerp(scriptingOpacity, 0.0f, 0.1f * FlarialGUI::frameFactor);
-            FlarialGUI::lerp(scriptingOffset, -Constraints::RelativeConstraint(4.f, "height", true),
-                             0.08f * FlarialGUI::frameFactor);
-        }
-
-
-        if (e == "settings" || page.type == "settings") {
+        const auto fade = [&](float& opacity, const bool isShown) { FlarialGUI::lerp(opacity, isShown ? 1.f : 0.f, (isShown ? 0.12f : 0.3f) * FlarialGUI::frameFactor); };
+        fade(modcardOpacity, !isModulePage && curr == "modules");
+        fade(scriptingOpacity, !isModulePage && curr == "scripting");
+        fade(cosmeticsOpacity, !isModulePage && curr == "cosmetics");
+        if (curr == "settings" || isModulePage) {
             FlarialGUI::lerp(settingsOpacity, 1.0f, 0.1f * FlarialGUI::frameFactor);
             FlarialGUI::lerp(settingsOffset, 0.0f, 0.245f * FlarialGUI::frameFactor);
         } else {
-            FlarialGUI::lerp(settingsOpacity, 0.0f, 0.1f * FlarialGUI::frameFactor);
-            FlarialGUI::lerp(settingsOffset, Constraints::RelativeConstraint(2.f, "height", true),
-                             0.08f * FlarialGUI::frameFactor);
+            FlarialGUI::lerp(settingsOpacity, 0.0f, 0.3f * FlarialGUI::frameFactor);
+            FlarialGUI::lerp(settingsOffset, Constraints::RelativeConstraint(2.f, "height", true), 0.08f * FlarialGUI::frameFactor);
         }
 
+        const float viewTop = navy + navigationBarHeight + Menu::size(0.002f);
+        const Menu::Area view{center.x, viewTop, baseWidth, std::max(0.f, center.y + baseHeight - viewTop - Menu::size(0.012f))};
+        const float margin = Menu::size(0.018f);
+
+        // Only one of them at a time: they share the position of the scroll
+        if (!isModulePage && curr == "modules" && pageOpacity > 0) {
+            std::vector<std::shared_ptr<Module>> shown;
+            for (const auto& module : ModuleManager::modulesVector) if (matchesSearch(*module, searchBarString) && passesFilter(*module)) shown.push_back(module);
+            drawModCards(shown, view, modcardOpacity * pageOpacity);
+        } else if (!isModulePage && curr == "scripting" && pageOpacity > 0) {
+            const auto scripts = ScriptManager::getLoadedModules();
+            drawModCards({scripts.begin(), scripts.end()}, view, scriptingOpacity * pageOpacity);
+        } else if (!isModulePage && curr == "cosmetics" && pageOpacity > 0) {
+            CosmeticsPage::draw({view.x + margin, view.y, view.width - 2 * margin, view.height}, cosmeticsOpacity * pageOpacity);
+        }
 
         if (page.type == "normal") {
-            /* MODCARD RENDER */
-
-            if (modcardOpacity > 0.05f) {
-                float modWidth = Constraints::RelativeConstraint(0.19f, "height", true);
-                float modHeight = Constraints::RelativeConstraint(0.1369f, "height", true);
-
-                Vec2<float> modcenter = Constraints::CenterConstraint(modWidth, modHeight, "both", -0.58,
-                                                                      -0.52);
-
-                FlarialGUI::PushSize(center.x, center.y, baseWidth,
-                                     Constraints::RelativeConstraint(baseHeightReal, "height", true));
-
-                float scrollWidth = Constraints::RelativeConstraint(1.12);
-                float scrollHeight = Constraints::RelativeConstraint(0.84);
-                Vec2<float> scrollcenter = Constraints::CenterConstraint(scrollWidth, scrollHeight, "y", 0.0,
-                                                                         1);
-
-                FlarialGUI::PopSize();
-
-                if (ModuleManager::cguiRefresh.exchange(false)) ModuleManager::updateModulesVector();
-                auto modules = ModuleManager::modulesVector;
-
-                // Count how many modules will actually be displayed (accounting for search filter)
-                int visibleModuleCount = 0;
-                if (!searchBarString.empty()) {
-                    std::string search = searchBarString;
-                    for (char &c: search) {
-                        c = (char) std::tolower(c);
-                    }
-                    for (const auto &pModule: modules) {
-                        std::string name = pModule->name;
-                        for (char &c: name) {
-                            c = (char) std::tolower(c);
-                        }
-                        bool showMod = name.starts_with(search) || name.find(search) != std::string::npos;
-                        if (!showMod && !pModule->aliases.empty()) {
-                            for (const std::string& alias : pModule->aliases) {
-                                if (String::toLower(alias).starts_with(search) ||
-                                    String::toLower(alias).find(search) != std::string::npos) {
-                                    showMod = true;
-                                    break;
-                                }
-                            }
-                        }
-                        if (showMod) visibleModuleCount++;
-                    }
-                } else {
-                    visibleModuleCount = static_cast<int>(modules.size());
-                }
-
-                // Calculate content height based on visible modules (3 per row)
-                int i3 = 0;
-                float i2 = 0;
-                for (int idx = 0; idx < visibleModuleCount; idx++) {
-                    if ((++i3 % 3) == 0) {
-                        i2 += Constraints::SpacingConstraint(0.8, modWidth);
-                    }
-                }
-
-                FlarialGUI::ScrollBar(120, scrollcenter.y, 10, modHeight + i2, 2);
-
-                FlarialGUI::SetScrollView(scrollcenter.x, scrollcenter.y, scrollWidth, scrollHeight);
-
-                float xModifier = 0.0f;
-                float yModifier = 0.0f;
-
-                int i = 0;
-
-                for (const auto &pModule: modules) {
-                    bool visible = (modcenter.y + yModifier + FlarialGUI::scrollpos + 55 > center.y) &&
-                                   (modcenter.y + yModifier + FlarialGUI::scrollpos - 300) <
-                                   center.y + Constraints::RelativeConstraint(baseHeightReal);
-
-                    if (!searchBarString.empty()) {
-                        std::string name = pModule->name;
-
-                        for (char &c: name) {
-                            c = (char) std::tolower(c);
-                        }
-
-                        std::string search = searchBarString;
-
-                        for (char &c: search) {
-                            c = (char) std::tolower(c);
-                        }
-
-                        bool showMod = false;
-
-                        if (
-                            name.starts_with(search) ||
-                            name.find(search) != std::string::npos
-                        ) showMod = true;
-
-                        if (!showMod && !pModule->aliases.empty()) {
-                            for (const std::string& alias : pModule->aliases) {
-                                if (
-                                    String::toLower(alias).starts_with(search) ||
-                                    String::toLower(alias).find(search) != std::string::npos
-                                ) showMod = true;
-                            }
-                        }
-
-                        if (showMod) {
-                            ClickGUIElements::ModCard(modcenter.x + xModifier + modcardOffset, modcenter.y + yModifier,
-                                                      pModule.get(),
-                                                      pModule->icon, i, visible);
-                            xModifier += Constraints::SpacingConstraint(1.02f, modWidth);
-                            if ((++i % 3) == 0) {
-                                yModifier += Constraints::SpacingConstraint(0.8, modWidth);
-                                xModifier = 0.0f;
-                            }
-                        }
-                    } else {
-                        ClickGUIElements::ModCard(modcenter.x + xModifier + modcardOffset, modcenter.y + yModifier,
-                                                  pModule.get(),
-                                                  pModule->icon, i, visible);
-
-                        xModifier += Constraints::SpacingConstraint(1.02f, modWidth);
-                        if ((++i % 3) == 0) {
-                            yModifier += Constraints::SpacingConstraint(0.8, modWidth);
-                            xModifier = 0.0f;
-                        }
-                    }
-                }
-
-                FlarialGUI::UnsetScrollView();
-
-                D2D1_COLOR_F shadowCol = D2D1::ColorF(D2D1::ColorF::Black);
-                shadowCol.a = modcardOpacity;
-                //FlarialGUI::RoundedRect(center.x, center.y + navigationBarHeight, D2D1::ColorF(D2D1::ColorF::White), baseWidth, navigationBarHeight);
-                FlarialGUI::PushImClipRect(D2D1::RectF(center.x, center.y + navigationBarHeight * 1.178f,
-                                                       center.x + baseWidth, center.y + navigationBarHeight * 2.15f));
-                FlarialGUI::ShadowRect(
-                    Vec2{center.x + Constraints::SpacingConstraint(0.15f, baseWidth), center.y + navigationBarHeight},
-                    Vec2{baseWidth * 0.74f, Constraints::SpacingConstraint(0.25f, baseHeightReal)}, shadowCol, 50, 100);
-                FlarialGUI::PopImClipRect();
-
-                //FlarialGUI::RoundedRect(center.x, center.y + Constraints::RelativeConstraint(baseHeightReal, "height", true) * 0.85f, D2D1::ColorF(D2D1::ColorF::White), baseWidth, Constraints::RelativeConstraint(baseHeightReal, "height", true) * 0.35f);
-                FlarialGUI::PushImClipRect(D2D1::RectF(
-                    center.x, center.y + Constraints::RelativeConstraint(baseHeightReal, "height", true) * 0.85f,
-                    center.x + baseWidth,
-                    center.y + (Constraints::RelativeConstraint(baseHeightReal, "height", true) * 0.651f) +
-                    Constraints::RelativeConstraint(baseHeightReal, "height", true) * 0.35f));
-                FlarialGUI::ShadowRect(
-                    Vec2{
-                        center.x + Constraints::SpacingConstraint(0.15f, baseWidth),
-                        center.y + Constraints::RelativeConstraint(baseHeightReal, "height", true)
-                    }, Vec2{baseWidth * 0.74f, Constraints::SpacingConstraint(0.25f, baseHeightReal)}, shadowCol, 50,
-                    100);
-                FlarialGUI::PopImClipRect();
-
-                //FlarialGUI::ShadowRect(Vec2{center.x, center.y}, Vec2{baseWidth, Constraints::RelativeConstraint(baseHeightReal, "height", true)}, FlarialGUI::HexToColorF("120e0f"), baseRound.x, 100);
-            }
-
-            /* MODCARD RENDER END */
-
             /* SETTINGS RENDER */
 
-            if (settingsOpacity > 0.05f) {
+            if (curr == "settings" && settingsOpacity > 0.05f) {
                 FlarialGUI::PushSize(center.x, center.y, baseWidth, baseHeight);
 
                 float rectXNoOff = Constraints::PercentageConstraint(0.015, "left");
@@ -913,135 +560,7 @@ void ClickGUI::onRender(RenderEvent &event) {
                 FlarialGUI::PopSize();
             }
 
-            if (scriptingOpacity > 0.05f) {
-                float modWidth = Constraints::RelativeConstraint(0.19f, "height", true);
-                float modHeight = Constraints::RelativeConstraint(0.1369f, "height", true);
-
-                Vec2<float> modcenter = Constraints::CenterConstraint(modWidth, modHeight, "both", -0.58,
-                                                                      -0.52);
-
-                FlarialGUI::PushSize(center.x, center.y, baseWidth,
-                                     Constraints::RelativeConstraint(baseHeightReal, "height", true));
-
-                float scrollWidth = Constraints::RelativeConstraint(1.12);
-                float scrollHeight = Constraints::RelativeConstraint(0.84);
-                Vec2<float> scrollcenter = Constraints::CenterConstraint(scrollWidth, scrollHeight, "y", 0.0,
-                                                                         1);
-
-                FlarialGUI::PopSize();
-
-                auto scriptModules = ScriptManager::getLoadedModules();
-
-                // Count how many script modules will actually be displayed (accounting for search filter)
-                int visibleScriptCount = 0;
-                if (!searchBarString.empty()) {
-                    std::string search = searchBarString;
-                    for (char &c: search) {
-                        c = (char) std::tolower(c);
-                    }
-                    for (const auto &pModule: scriptModules) {
-                        std::string name = pModule->name;
-                        for (char &c: name) {
-                            c = (char) std::tolower(c);
-                        }
-                        if (name.starts_with(search) || name.find(search) != std::string::npos) {
-                            visibleScriptCount++;
-                        }
-                    }
-                } else {
-                    visibleScriptCount = static_cast<int>(scriptModules.size());
-                }
-
-                // Calculate content height based on visible script modules (3 per row)
-                int i3 = 0;
-                float i2 = 0;
-                for (int idx = 0; idx < visibleScriptCount; idx++) {
-                    if ((++i3 % 3) == 0) {
-                        i2 += Constraints::SpacingConstraint(0.8, modWidth);
-                    }
-                }
-
-                FlarialGUI::ScrollBar(120, scrollcenter.y, 10, modHeight + i2, 2);
-
-                FlarialGUI::SetScrollView(scrollcenter.x, scrollcenter.y, scrollWidth, scrollHeight);
-
-                float xModifier = 0.0f;
-                float yModifier = 0.0f;
-
-                int i = 0;
-
-                for (const auto &pModule: scriptModules) {
-                    bool visible = (modcenter.y + yModifier + FlarialGUI::scrollpos + 55 > center.y) &&
-                                   (modcenter.y + yModifier + FlarialGUI::scrollpos - 300) <
-                                   center.y + Constraints::RelativeConstraint(baseHeightReal);
-
-                    if (!searchBarString.empty()) {
-                        std::string name = pModule->name;
-
-                        for (char &c: name) {
-                            c = (char) std::tolower(c);
-                        }
-
-                        std::string search = searchBarString;
-
-                        for (char &c: search) {
-                            c = (char) std::tolower(c);
-                        }
-
-                        if (name.starts_with(search) ||
-                            name.find(search) != std::string::npos) {
-                            ClickGUIElements::ModCard(modcenter.x + xModifier + scriptingOffset,
-                                                      modcenter.y + yModifier, pModule.get(),
-                                                      pModule->icon, i, visible, ClickGUI::scriptingOpacity);
-                            xModifier += Constraints::SpacingConstraint(1.02f, modWidth);
-                            if ((++i % 3) == 0) {
-                                yModifier += Constraints::SpacingConstraint(0.8, modWidth);
-                                xModifier = 0.0f;
-                            }
-                        }
-                    } else {
-                        ClickGUIElements::ModCard(modcenter.x + xModifier + scriptingOffset, modcenter.y + yModifier,
-                                                  pModule.get(),
-                                                  pModule->icon, i, visible, ClickGUI::scriptingOpacity);
-
-                        xModifier += Constraints::SpacingConstraint(1.02f, modWidth);
-                        if ((++i % 3) == 0) {
-                            yModifier += Constraints::SpacingConstraint(0.8, modWidth);
-                            xModifier = 0.0f;
-                        }
-                    }
-                }
-
-                FlarialGUI::UnsetScrollView();
-
-                D2D1_COLOR_F shadowCol = D2D1::ColorF(D2D1::ColorF::Black);
-                shadowCol.a = scriptingOpacity;
-                //FlarialGUI::RoundedRect(center.x, center.y + navigationBarHeight, D2D1::ColorF(D2D1::ColorF::White), baseWidth, navigationBarHeight);
-                FlarialGUI::PushImClipRect(D2D1::RectF(center.x, center.y + navigationBarHeight * 1.178f,
-                                                       center.x + baseWidth, center.y + navigationBarHeight * 2.15f));
-                FlarialGUI::ShadowRect(
-                    Vec2{center.x + Constraints::SpacingConstraint(0.15f, baseWidth), center.y + navigationBarHeight},
-                    Vec2{baseWidth * 0.74f, Constraints::SpacingConstraint(0.25f, baseHeightReal)}, shadowCol, 50, 100);
-                FlarialGUI::PopImClipRect();
-
-                //FlarialGUI::RoundedRect(center.x, center.y + Constraints::RelativeConstraint(baseHeightReal, "height", true) * 0.85f, D2D1::ColorF(D2D1::ColorF::White), baseWidth, Constraints::RelativeConstraint(baseHeightReal, "height", true) * 0.35f);
-                FlarialGUI::PushImClipRect(D2D1::RectF(
-                    center.x, center.y + Constraints::RelativeConstraint(baseHeightReal, "height", true) * 0.85f,
-                    center.x + baseWidth,
-                    center.y + (Constraints::RelativeConstraint(baseHeightReal, "height", true) * 0.651f) +
-                    Constraints::RelativeConstraint(baseHeightReal, "height", true) * 0.35f));
-                FlarialGUI::ShadowRect(
-                    Vec2{
-                        center.x + Constraints::SpacingConstraint(0.15f, baseWidth),
-                        center.y + Constraints::RelativeConstraint(baseHeightReal, "height", true)
-                    }, Vec2{baseWidth * 0.74f, Constraints::SpacingConstraint(0.25f, baseHeightReal)}, shadowCol, 50,
-                    100);
-                FlarialGUI::PopImClipRect();
-
-                //FlarialGUI::ShadowRect(Vec2{center.x, center.y}, Vec2{baseWidth, Constraints::RelativeConstraint(baseHeightReal, "height", true)}, FlarialGUI::HexToColorF("120e0f"), baseRound.x, 100);
-            }
             /* SETTINGS RENDER END */
-            /* Mod Card End */
         }
 
         std::shared_ptr<Module> settingMod = ModuleManager::getModule(page.module);
@@ -1143,7 +662,10 @@ void ClickGUI::onRender(RenderEvent &event) {
             }
         }
         FlarialGUI::PopSize(); // Pops base rect
+
+        follow(wanted); // At the end, because it changes what is drawn above
     }
+    Menu::finishFrame();
 
     if (realBlurAmount < 0.1f) setEnabled(false);
 
