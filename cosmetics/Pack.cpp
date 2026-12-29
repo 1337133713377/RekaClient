@@ -70,7 +70,8 @@ namespace Cosmetics {
             for (const Slot slot : wornSlots) {
                 const Item* item = selection.get(slot);
                 if (item == nullptr) continue;
-                const Model& model = cachedModel(*item);
+                Model model = cachedModel(*item);
+                model.addArms();
                 const std::string name = info(slot).id;
                 const std::string file = "rekaclient_" + name;
                 files[folder + "textures/rekaclient/" + name + ".png"] = model.texture.png();

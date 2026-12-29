@@ -435,6 +435,7 @@ namespace Cosmetics {
         model.glows = finish && finish->glows;
         for (const char* name : {"rekaclient", "rekaclient_x", "rekaclient_y", "rekaclient_z"})
             model.add(name, model.bones.empty() ? "" : model.bones.back().name, {0, 8, 0});
+        model.bones.front().binding = "q.item_slot_to_bone_name(c.item_slot)"; // In the hand, like the trident of the game
         const size_t knifeBone = model.bones.size();
         model.add("rekaclient_knife", "rekaclient_z", design.trick == Trick::Ring ? place(design.hinge) : Vec3{0, 8, 0});
         const size_t movingBone = model.bones.size();
