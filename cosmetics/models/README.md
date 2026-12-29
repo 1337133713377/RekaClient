@@ -15,7 +15,7 @@ Thank you to them! We found these files in [Objaverse](https://objaverse.allenai
 ## Add a knife
 
 1. Find a model that may be shared and modified, such as CC0 or CC BY. Many "CS:GO" models on the Internet were taken out of the game: whoever put them online cannot give the right to use them.
-2. Write how to place it in `convert.py`, run it, and add how it moves to `../KnifeMoves.cpp`.
+2. Write how to place it in `convert.py`, run it, and add it to the list in `../Knives.cpp`. How it moves is in `../KnifeMoves.cpp` when it is held like a sword, and in `../ArmMoves.cpp` with the arm of the player.
 3. Name the author here and in [THIRD_PARTY.md](../../THIRD_PARTY.md).
 
 ## If the knives become invisible after an update of Minecraft

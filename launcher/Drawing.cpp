@@ -373,6 +373,27 @@ void Drawing::option(const Canvas& canvas, const wchar_t* title, const wchar_t* 
     write(canvas, details, {margin, height / 2 - scaled(2), right, height - scaled(3)}, fonts.details, faintText, DT_WORDBREAK | DT_END_ELLIPSIS | DT_EDITCONTROL);
 }
 
+void Drawing::slider(const Canvas& canvas, const wchar_t* title, const wchar_t* value, const float position, const Fonts& fonts, const ButtonState& state, const int dpi) {
+    const auto scaled = [dpi](const float size) { return static_cast<LONG>(scaledBy(dpi, size)); };
+    const LONG margin = scaled(sliderMargin);
+    {
+        Painter graphics(canvas);
+        const RectF area = toRect(canvas.area);
+        fillRounded(graphics, area, scaledBy(dpi, 10), Gdiplus::SolidBrush(state.hovered || state.pressed ? cardHovered : cardColor));
+        const float thickness = scaledBy(dpi, 5), knob = scaledBy(dpi, 14);
+        const RectF line(static_cast<float>(margin), area.Height - scaledBy(dpi, 16), area.Width - 2 * static_cast<float>(margin), thickness);
+        const float middle = line.X + line.Width * position;
+        fillRounded(graphics, line, thickness / 2, Gdiplus::SolidBrush(off));
+        if (position > 0.02f) fillRounded(graphics, {line.X, line.Y, line.Width * position, thickness}, thickness / 2, Gdiplus::SolidBrush(accent));
+        const Gdiplus::SolidBrush brush(white);
+        graphics.FillEllipse(&brush, middle - knob / 2, line.Y + thickness / 2 - knob / 2, knob, knob);
+        if (state.focused) outline(graphics, area, scaledBy(dpi, 10), white, scaledBy(dpi, 2));
+    }
+    const RECT top{margin, scaled(7), canvas.area.right - margin, scaled(27)};
+    write(canvas, title, top, fonts.text, text, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+    write(canvas, value, top, fonts.text, faintText, DT_SINGLELINE | DT_VCENTER | DT_RIGHT);
+}
+
 void Drawing::scrollBar(const Canvas& canvas, const RECT& track, const RECT& thumb, const bool isHeld) {
     Painter graphics(canvas);
     const RectF place = toRect(track);

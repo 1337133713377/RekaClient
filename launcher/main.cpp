@@ -64,7 +64,7 @@ namespace {
     enum Control {
         PlayButton = 100, StatusLabel, NoticeLabel,
         NavigationHome, NavigationCosmetics, NavigationSettings,
-        PreviewBox, HintLabel, Grid, RandomButton, ClearButton, EveryoneBox, InspectBox,
+        PreviewBox, HintLabel, Grid, RandomButton, ClearButton, EveryoneBox, HoldBox, InspectBox, FovSlider,
         LightBox, TitleScreenBox, UpdatesBox, FolderLink, SourceLink, UpdateButton,
         FirstOutfit = 200,  ///< The four cards of the first page
         FirstCategory = 220,
@@ -85,7 +85,8 @@ namespace {
         Place{PreviewBox, Page::Cosmetics, 676, 24, 260, 390}, Place{HintLabel, Page::Cosmetics, 676, 418, 260, 34},
         Place{Grid, Page::Cosmetics, 268, 84, 392, 492}, Place{RandomButton, Page::Cosmetics, 96, 492, 156, 38},
         Place{ClearButton, Page::Cosmetics, 96, 538, 156, 38}, Place{EveryoneBox, Page::Cosmetics, 676, 456, 260, 56},
-        Place{InspectBox, Page::Cosmetics, 676, 520, 260, 56},
+        Place{InspectBox, Page::Cosmetics, 676, 520, 260, 56}, Place{HoldBox, Page::Cosmetics, 676, 456, 260, 56},
+        Place{FovSlider, Page::Cosmetics, 676, 360, 260, 54},
         Place{LightBox, Page::Settings, 100, 90, 560, 70}, Place{TitleScreenBox, Page::Settings, 100, 170, 560, 70},
         Place{UpdatesBox, Page::Settings, 100, 250, 560, 70}, Place{FolderLink, Page::Settings, 100, 330, 560, 70},
         Place{SourceLink, Page::Settings, 100, 410, 560, 70},
@@ -538,11 +539,23 @@ namespace {
 
     // ---- The window
 
+    /// The knives have settings of their own, in place of the ones for the other cosmetics.
+    void showSettingsOfCategory() {
+        const bool isKnife = category == Slot::Knife || category == Slot::Finish, isVisible = page == Page::Cosmetics;
+        const auto show = [&](const Control id, const bool isWanted) { ShowWindow(control(id), isVisible && isWanted ? SW_SHOWNA : SW_HIDE); };
+        show(EveryoneBox, !isKnife);
+        show(HoldBox, isKnife);
+        show(FovSlider, isKnife);
+        const auto place = std::ranges::find(places, PreviewBox, &Place::id);
+        SetWindowPos(control(PreviewBox), nullptr, 0, 0, scaled(place->width), scaled(isKnife ? 328 : place->height), SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE);
+    }
+
     void showPage(const Page wanted) {
         page = wanted;
         drawBackdrop();
         const auto show = [](const int id, const bool isVisible) { ShowWindow(control(id), isVisible ? SW_SHOWNA : SW_HIDE); };
         for (const Place& place : places) show(place.id, place.page == page && (place.id != SourceLink || *sourceUrl));
+        showSettingsOfCategory();
         showUpdate(); // Only when there is one
         for (size_t i = 0; i < outfitSlots.size(); i++) show(FirstOutfit + static_cast<int>(i), page == Page::Home);
         for (size_t i = 0; i < Cosmetics::slotCount; i++) show(FirstCategory + static_cast<int>(i), page == Page::Cosmetics);
@@ -558,6 +571,10 @@ namespace {
         previewYaw = slot == Slot::Wings || slot == Slot::Cape ? 155.f : -28.f;
         createCards();
         if (page != Page::Cosmetics) showPage(Page::Cosmetics);
+        else {
+            showSettingsOfCategory();
+            RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN); // What was behind the settings that are gone
+        }
         for (size_t i = 0; i < Cosmetics::slotCount; i++) redraw(FirstCategory + static_cast<int>(i));
         redraw(PreviewBox);
     }
@@ -582,6 +599,12 @@ namespace {
             case LightBox: return Drawing::option(canvas, text, lightMessage ? lightMessage : state.chosen ? texts.lightOn : texts.lightOff, fonts, true, state, dpi);
             case EveryoneBox: return Drawing::option(canvas, text, texts.everyoneDetails, fonts, true, state, dpi);
             case InspectBox: return Drawing::option(canvas, text, texts.inspectDetails, fonts, true, state, dpi);
+            case HoldBox: return Drawing::option(canvas, text, texts.holdDetails, fonts, true, state, dpi);
+            case FovSlider: {
+                constexpr float range = Cosmetics::Selection::largestHandFov - Cosmetics::Selection::smallestHandFov;
+                const std::wstring value = std::to_wstring(selection.handFov) + L"°";
+                return Drawing::slider(canvas, text, value.c_str(), static_cast<float>(selection.handFov - Cosmetics::Selection::smallestHandFov) / range, fonts, state, dpi);
+            }
             case TitleScreenBox: return Drawing::option(canvas, text, texts.titleScreenDetails, fonts, true, state, dpi);
             case UpdatesBox: return Drawing::option(canvas, text, texts.updatesDetails, fonts, true, state, dpi);
             case FolderLink: return Drawing::option(canvas, text, texts.folderDetails, fonts, false, state, dpi);
@@ -665,6 +688,43 @@ namespace {
         showPage(page);
     }
 
+    /// Follows the mouse wherever the player clicks: a slider of Windows only moves by steps outside of its handle.
+    LRESULT CALLBACK sliderProcedure(const HWND target, const UINT message, const WPARAM wParam, const LPARAM lParam, UINT_PTR, DWORD_PTR) {
+        const auto tell = [&](const int kind) { SendMessageW(window, WM_HSCROLL, MAKEWPARAM(kind, SendMessageW(target, TBM_GETPOS, 0, 0)), reinterpret_cast<LPARAM>(target)); };
+        switch (message) {
+            case WM_LBUTTONDOWN:
+                SetFocus(target);
+                SetCapture(target);
+                [[fallthrough]];
+            case WM_MOUSEMOVE:
+                if (GetCapture() == target) {
+                    RECT area;
+                    GetClientRect(target, &area);
+                    const int margin = scaled(Drawing::sliderMargin), low = Cosmetics::Selection::smallestHandFov, high = Cosmetics::Selection::largestHandFov;
+                    const float part = std::clamp(static_cast<float>(GET_X_LPARAM(lParam) - margin) / static_cast<float>(area.right - 2 * margin), 0.f, 1.f);
+                    SendMessageW(target, TBM_SETPOS, TRUE, low + std::lround(part * static_cast<float>(high - low)));
+                    tell(TB_THUMBTRACK);
+                }
+                return 0;
+            case WM_LBUTTONUP:
+                if (GetCapture() == target) {
+                    ReleaseCapture();
+                    tell(TB_ENDTRACK);
+                }
+                return 0;
+            case WM_LBUTTONDBLCLK: // Back to the one of the game
+                SendMessageW(target, TBM_SETPOS, TRUE, Cosmetics::Selection::usualHandFov);
+                tell(TB_ENDTRACK);
+                return 0;
+            case WM_NCDESTROY:
+                RemoveWindowSubclass(target, &sliderProcedure, 0);
+                break;
+            default:
+                break;
+        }
+        return DefSubclassProc(target, message, wParam, lParam);
+    }
+
     void createControls() {
         const auto create = [](const wchar_t* type, const wchar_t* text, const DWORD style, const int id) {
             return CreateWindowExW(type == gridClass ? WS_EX_CONTROLPARENT : 0, type, text, WS_CHILD | style, 0, 0, 0, 0, window,
@@ -688,7 +748,13 @@ namespace {
         create(L"STATIC", L"", label, PreviewBox);
         create(L"STATIC", texts.dragToTurn, label, HintLabel);
         create(L"BUTTON", texts.everyoneTitle, box, EveryoneBox);
+        create(L"BUTTON", texts.holdTitle, box, HoldBox);
         create(L"BUTTON", texts.inspectTitle, box, InspectBox);
+        const HWND slider = create(TRACKBAR_CLASSW, texts.handFov, WS_TABSTOP | TBS_NOTICKS | TBS_FIXEDLENGTH, FovSlider);
+        SendMessageW(slider, TBM_SETRANGE, FALSE, MAKELPARAM(Cosmetics::Selection::smallestHandFov, Cosmetics::Selection::largestHandFov));
+        SendMessageW(slider, TBM_SETPAGESIZE, 0, 5);
+        SendMessageW(slider, TBM_SETPOS, TRUE, selection.handFov);
+        SetWindowSubclass(slider, &sliderProcedure, 0, 0);
 
         create(L"BUTTON", texts.lightTitle, box, LightBox);
         create(L"BUTTON", texts.titleScreenTitle, box, TitleScreenBox);
@@ -700,6 +766,7 @@ namespace {
         check(LightBox, GameSettings::areLight());
         check(EveryoneBox, selection.onEveryone);
         check(InspectBox, selection.inspects);
+        check(HoldBox, selection.holdsLikeCs);
         check(TitleScreenBox, selection.titleScreen);
         check(UpdatesBox, Updater::isAllowed());
     }
@@ -719,6 +786,7 @@ namespace {
             case ClearButton: return removeAll();
             case EveryoneBox: return toggle(selection.onEveryone);
             case InspectBox: return toggle(selection.inspects);
+            case HoldBox: return toggle(selection.holdsLikeCs);
             case TitleScreenBox: return toggle(selection.titleScreen);
             case LightBox: return toggleLightSettings();
             case UpdatesBox: return toggleUpdates();
@@ -850,6 +918,14 @@ namespace {
                     return drawControl(*reinterpret_cast<const NMCUSTOMDRAW*>(lParam));
                 break;
 
+            case WM_HSCROLL:
+                if (reinterpret_cast<HWND>(lParam) != control(FovSlider)) break;
+                selection.handFov = static_cast<int>(SendMessageW(control(FovSlider), TBM_GETPOS, 0, 0));
+                redraw(FovSlider);
+                redraw(PreviewBox);
+                if (LOWORD(wParam) == TB_ENDTRACK) saveSelection(); // And not for each step
+                return 0;
+
             case WM_DRAWITEM:
                 drawLabel(*reinterpret_cast<const DRAWITEMSTRUCT*>(lParam));
                 return TRUE;
@@ -962,7 +1038,7 @@ namespace {
 int WINAPI wWinMain(const HINSTANCE instance, HINSTANCE, wchar_t*, const int show) {
     if (isAlreadyOpen()) return 0;
 
-    const INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_STANDARD_CLASSES};
+    const INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_STANDARD_CLASSES | ICC_BAR_CLASSES};
     InitCommonControlsEx(&controls);
     const Drawing::Library drawing;
     if (!createWindow(instance, show)) return 1;

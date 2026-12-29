@@ -5,6 +5,7 @@
 #include <iterator>
 #include <stdexcept>
 
+#include "ArmMoves.hpp"
 #include "Knives.hpp"
 #include "Preview.hpp"
 #include "Scenery.hpp"
@@ -44,11 +45,11 @@ namespace Cosmetics {
                 const std::string name = std::string(tier.sword).substr(std::string_view(tier.sword).find(':') + 1);
                 files[folder + "textures/rekaclient/knife/" + name + ".png"] = model.texture.png();
                 files[folder + "textures/items/" + tier.icon + ".png"] = knifeIcon(knife, finish, tier).png();
-                files[folder + "attachables/rekaclient_" + name + ".json"] = knifeAttachable(knife, tier, selection.inspects);
+                files[folder + "attachables/rekaclient_" + name + ".json"] = knifeAttachable(knife, tier, selection.inspects, selection.showsArm());
                 files[folder + "models/entity/rekaclient_knife.geo.json"] = model.geometry("geometry.rekaclient.knife"); // The same for all of them
                 glows = model.glows;
             }
-            files[folder + "animations/rekaclient_knife.animation.json"] = knifeAnimations(knife);
+            files[folder + "animations/rekaclient_knife.animation.json"] = knifeAnimations(knife, selection.showsArm());
             files[folder + "render_controllers/rekaclient_knife.render_controllers.json"] =
                 controller("controller.render.rekaclient.knife", "Geometry.default", "variable.is_enchanted ? Material.enchanted : Material.default", "\"Texture.default\", \"Texture.enchanted\"", false, glows);
         }
@@ -64,8 +65,9 @@ namespace Cosmetics {
             for (const auto& [name, content] : screen) files[folder + name] = content;
         }
 
-        void addWorn(Files& files, const std::string& folder, const Selection& selection) {
-            std::string materials, textures, geometry, animations, animate, controllers;
+        /// What needs the definition of the player: the things that they wear, their arms with the knife and the field of view of the hands.
+        void addPlayer(Files& files, const std::string& folder, const Selection& selection) {
+            std::string materials, textures, geometry, animations, animate, controllers, script, variables;
             const std::string who = selection.onEveryone ? "" : "query.is_local_player && ";
             for (const Slot slot : wornSlots) {
                 const Item* item = selection.get(slot);
@@ -93,11 +95,32 @@ namespace Cosmetics {
             }
             materials = ",\n\"reka\": \"entity_alphatest\"";
 
+            const auto play = [&](const std::string& name, const std::string& condition) {
+                animations += ",\n\"reka_" + name + "\": \"animation.rekaclient." + name + "\"";
+                animate += ",\n{\"reka_" + name + "\": \"" + condition + "\"}";
+            };
+            const bool changesFov = selection.handFov != Selection::usualHandFov;
+            const char* knife = selection.showsArm() ? selection.get(Slot::Knife)->id : "";
+            if (selection.showsArm()) {
+                files[folder + "render_controllers/rekaclient_arm.render_controllers.json"] = armRenderController();
+                script = ",\n" + armScript(knife, selection.inspects);
+                for (const char* variable : armVariables) variables += std::string(",\n\"variable.") + variable + "\": \"public\"";
+                play("arm.rest", "v.reka_cs");
+                play("arm.left", "v.reka_left");
+                play("arm.take_out", "v.reka_cs && v.reka_age < " + number(armMovesOf(knife, selection.handFov).takeOut.length));
+                play("arm.inspect", "v.reka_cs && v.reka_look < " + number(armMovesOf(knife, selection.handFov).inspect.length) + " ? v.reka_calm : 0");
+                play("arm.slash_1", "v.reka_cs && v.reka_hit > 0 && v.reka_side < 0.5");
+                play("arm.slash_2", "v.reka_cs && v.reka_hit > 0 && v.reka_side >= 0.5");
+            }
+            if (changesFov) play("hand_fov", "v.is_first_person && !v.is_paperdoll");
+            if (selection.showsArm() || changesFov) files[folder + "animations/rekaclient_arm.animation.json"] = armAnimations(knife, selection.handFov);
+
             std::string player = vanillaPlayer;
             replace(player, "$MATERIALS", materials);
             replace(player, "$TEXTURES", textures);
             replace(player, "$GEOMETRY", geometry);
-            replace(player, "$PRE_ANIMATION", ",\n\"v.reka_time = (v.reka_time ?? 0.0) + query.delta_time * (query.is_gliding ? 2.2 : (query.is_sprinting ? 1.6 : 1.0));\"");
+            replace(player, "$PRE_ANIMATION", ",\n\"v.reka_time = (v.reka_time ?? 0.0) + query.delta_time * (query.is_gliding ? 2.2 : (query.is_sprinting ? 1.6 : 1.0));\"" + script);
+            replace(player, "$VARIABLES", variables);
             replace(player, "$ANIMATE", animate);
             replace(player, "$ANIMATIONS", animations);
             replace(player, "$RENDER_CONTROLLERS", controllers);
@@ -110,7 +133,8 @@ namespace Cosmetics {
         }
 
         bool isNeeded(const size_t pack, const Selection& selection) {
-            return pack == 0 ? selection.get(Slot::Knife) != nullptr || selection.titleScreen : selection.wearsSomething();
+            return pack == 0 ? selection.get(Slot::Knife) != nullptr || selection.titleScreen
+                             : selection.wearsSomething() || selection.showsArm() || selection.handFov != Selection::usualHandFov;
         }
     }
 
@@ -134,7 +158,7 @@ namespace Cosmetics {
                 if (selection.get(Slot::Knife)) addKnives(files, folder, selection);
                 if (selection.titleScreen) addTitleScreen(files, folder);
             } else {
-                addWorn(files, folder, selection);
+                addPlayer(files, folder, selection);
             }
         }
         return files;

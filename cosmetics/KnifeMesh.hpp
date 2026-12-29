@@ -5,7 +5,7 @@
 
 #include "Model.hpp"
 
-/// The knives that come from a 3D model, in the models folder. Their colors are not there: Knives.cpp adds them.
+/// The shapes of the knives, from the models folder. Their colors are not there: Knives.cpp adds them.
 namespace Cosmetics {
     struct KnifeMesh {
         struct Part {
@@ -31,7 +31,6 @@ namespace Cosmetics {
         int size = 0; ///< Of the texture, in pixels
         std::vector<Texel> texels;
 
-        /// Null for the knives that are drawn by the code.
-        static const KnifeMesh* find(std::string_view knife);
+        static const KnifeMesh& get(std::string_view knife);
     };
 }

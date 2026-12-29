@@ -24,9 +24,11 @@ Dans le menu, « Move the HUD » (ou la touche **L**) sert à déplacer les modu
 
 <p align="center"><img src="docs/launcher.png" width="720" alt="La page Cosmétiques de Rekaclient"></p>
 
-Ouvre la page **Cosmétiques** de Rekaclient, choisis ce que tu veux, puis clique sur **Jouer**. Il y en a plus de 130 :
+Ouvre la page **Cosmétiques** de Rekaclient, choisis ce que tu veux, puis clique sur **Jouer**. Il y en a plus de 110 :
 
-- **Couteaux** à la place des épées, avec 19 skins. Le **karambit**, le **papillon** et la **baïonnette M9** sont de vrais modèles 3D, chacun avec ses animations : sortie, inspection et coups. Accroupis-toi pour inspecter le couteau. Une pièce de couleur montre toujours en quoi est faite l'épée.
+- **Couteaux** à la place des épées : le **karambit**, le **papillon** et la **baïonnette M9**, en vraie 3D, avec 19 skins et leurs animations (sortie, inspection et coups). Accroupis-toi pour inspecter le couteau. Une pièce de couleur montre toujours en quoi est faite l'épée.
+  - **Tenir comme dans CS2** : ton bras, avec ton skin, tient le couteau. Désactive-le pour le tenir comme une épée, sans le bras.
+  - **FOV des mains** : de 50° à 100°, pour tout ce que tu as en main. Celui du jeu est de 70°. Un double-clic sur le curseur y revient.
 - **Ailes** qui battent plus vite quand tu cours ou que tu planes, **objets qui tournent autour de la tête**, **chapeaux**, **capes**, **auras** et **compagnons**.
 - Un **écran titre** avec notre nom et un paysage de nuit. Il est activé au départ : tu peux le couper dans les réglages de Rekaclient.
 
@@ -34,7 +36,7 @@ Ce qu'il faut savoir :
 
 - **Seul toi les vois.** Les autres joueurs voient ton skin et ton épée normale.
 - Le jeu lit les cosmétiques en démarrant : après un changement, ferme Minecraft et relance-le depuis Rekaclient. La page « Cosmetics » du menu en jeu enregistre aussi tes choix pour la fois suivante.
-- Les couteaux marchent depuis la version 1.20 du jeu, le reste depuis la 1.26.70.
+- Les couteaux marchent depuis la version 1.20 du jeu. Le reste, avec la tenue de CS2 et le FOV des mains, demande la 1.26.70 : avant, le couteau est tenu comme une épée.
 - Ce sont des packs de ressources, que Rekaclient fabrique et active pour toi. S'ils n'apparaissent pas, active « Rekaclient » et « Rekaclient - Cosmetics » dans **Paramètres → Ressources globales**. Un autre pack qui change le joueur ou les épées, ou celui d'un serveur, peut prendre leur place.
 - Ils sont encore très peu essayés dans le jeu. Si quelque chose est mal placé, signale-le avec une capture.
 

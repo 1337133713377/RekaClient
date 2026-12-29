@@ -24,9 +24,11 @@ In the menu, "Move the HUD" (or the **L** key) lets you move the modules with th
 
 <p align="center"><img src="docs/launcher.png" width="720" alt="The Cosmetics page of Rekaclient"></p>
 
-Open the **Cosmetics** page of Rekaclient, choose what you like, then click **Play**. There are more than 130 of them:
+Open the **Cosmetics** page of Rekaclient, choose what you like, then click **Play**. There are more than 110 of them:
 
-- **Knives** instead of the swords, with 19 skins. The **karambit**, the **butterfly** and the **M9 bayonet** are real 3D models, each with its animations: taking it out, looking at it and striking. Sneak to inspect the knife. A colored part always shows what the sword is made of.
+- **Knives** instead of the swords: the **karambit**, the **butterfly** and the **M9 bayonet**, in real 3D, with 19 skins and their animations (taking it out, looking at it and striking). Sneak to inspect the knife. A colored part always shows what the sword is made of.
+  - **Hold it like in CS2**: your arm, with your skin, holds the knife. Turn it off to hold it like a sword, without the arm.
+  - **FOV of the hands**: from 50° to 100°, for everything that you hold. The one of the game is 70°. A double click on the slider goes back to it.
 - **Wings** that beat faster when you run or glide, **objects that turn around your head**, **hats**, **capes**, **auras** and **companions**.
 - A **title screen** with our name and a night landscape. It is on by default: you can turn it off in the settings of Rekaclient.
 
@@ -34,7 +36,7 @@ What to know:
 
 - **Only you can see them.** The other players see your skin and your normal sword.
 - The game reads the cosmetics when it starts: after a change, close Minecraft and start it again from Rekaclient. The "Cosmetics" page of the menu in the game also saves your choices for the next time.
-- The knives work from version 1.20 of the game, the rest from 1.26.70.
+- The knives work from version 1.20 of the game. The rest, with the CS2 hold and the FOV of the hands, needs 1.26.70: before that, the knife is held like a sword.
 - They are resource packs, which Rekaclient makes and turns on for you. If they do not show up, activate "Rekaclient" and "Rekaclient - Cosmetics" in **Settings → Global Resources**. Another pack that changes the player or the swords, or the one of a server, may take their place.
 - They have hardly been tried in the game yet. If something is in the wrong place, report it with a screenshot.
 

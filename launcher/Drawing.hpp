@@ -68,5 +68,8 @@ namespace Drawing {
     void category(const Canvas& canvas, const wchar_t* label, bool isUsed, HFONT font, const ButtonState& state, int dpi);
     void card(const Canvas& canvas, const Cosmetics::Image* image, const wchar_t* label, const wchar_t* above, const Fonts& fonts, const ButtonState& state, int dpi);
     void option(const Canvas& canvas, const wchar_t* title, const wchar_t* details, const Fonts& fonts, bool hasSwitch, const ButtonState& state, int dpi);
+    /// The position goes from 0 to 1.
+    void slider(const Canvas& canvas, const wchar_t* title, const wchar_t* value, float position, const Fonts& fonts, const ButtonState& state, int dpi);
+    constexpr int sliderMargin = 14; ///< On both sides of the line
     void scrollBar(const Canvas& canvas, const RECT& track, const RECT& thumb, bool isHeld);
 }

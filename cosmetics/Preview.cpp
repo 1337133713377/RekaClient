@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <map>
 
+#include "ArmMoves.hpp"
 #include "Knives.hpp"
 #include "Mannequin.hpp"
 #include "Worn.hpp"
@@ -260,14 +261,23 @@ namespace Cosmetics {
         Preview preview(width, height);
         const Item* knife = selection.get(Slot::Knife);
         if (knife == nullptr) return preview.picture();
-        // The game shows the hand with an angle of 70° from the top to the bottom, and one block is 16 units
+        const auto model = cachedKnife(*knife, selection.get(Slot::Finish));
         preview.perspective = 1;
-        preview.zoom = static_cast<float>(preview.height) / 2 / std::tan(35 * 3.14159265f / 180);
-        const Pose pose = demonstration(movesOf(knife->id), time);
-        preview.camera = knifeOnScreen(*knife, pose.screen());
-        // The camera is at the origin and looks towards -z: its distance is counted from there
-        preview.camera = Matrix::move({0, 0, 1}) * preview.camera;
-        preview.draw(*cachedKnife(*knife, selection.get(Slot::Finish)), time, {}, &pose);
+        preview.zoom = static_cast<float>(preview.height) / 2 / std::tan(static_cast<float>(selection.handFov) / 2 * 3.14159265f / 180);
+        const Matrix eyes = Matrix::move({0, 0, 1}); // The distance of the camera is counted from there
+        if (selection.holdsLikeCs) {
+            const ArmMoves& moves = armMovesOf(knife->id, selection.handFov);
+            const ArmPose pose = armDemonstration(moves, time);
+            const Matrix right = armOnScreen(true, pose.right);
+            preview.camera = eyes;
+            preview.draw(mannequinArm(true), 0, right);
+            preview.draw(mannequinArm(false), 0, armOnScreen(false, pose.left));
+            preview.draw(*model, 0, right * knifeInFist(moves.grip), &pose.knife);
+        } else {
+            const Pose pose = demonstration(movesOf(knife->id), time);
+            preview.camera = eyes * knifeOnScreen(*knife, pose.screen());
+            preview.draw(*model, 0, {}, &pose);
+        }
         return preview.picture();
     }
 }
