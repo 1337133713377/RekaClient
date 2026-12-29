@@ -371,10 +371,8 @@ namespace Cosmetics {
 "v.reka_seen = q.life_time;",
 "v.reka_frames = (v.reka_frames ?? 0) + 1;",
 "v.reka_age = v.reka_frames > 1 ? q.life_time - v.reka_since : 99;",
-"v.reka_before = v.reka_hit ?? 0;",
-"v.reka_hit = c.owning_entity -> v.attack_time;",
-"v.reka_hit = v.reka_hit ?? 0;",
-)" + movesScript(isInFist ? arm.takeOut.length : moves.takeOut.length, isInFist ? arm.inspect.length : moves.inspect.length, inspects ? "q.is_sneaking && c.is_first_person" : "0")
+"v.reka_strike = c.owning_entity -> v.attack_time;",
+)" + movesScript(isInFist ? arm.takeOut.length : moves.takeOut.length, isInFist ? arm.inspect.length : moves.inspect.length, "v.reka_strike ?? 0", inspects ? "q.is_sneaking" : "0", "c.is_first_person")
                  + ",\n\"v.reka_look = v.reka_frames > 1 ? v.reka_look : 99;\"";
         return std::string(R"({"format_version": "1.10.0", "minecraft:attachable": {"description": {
 "identifier": ")") + sword + R"(",

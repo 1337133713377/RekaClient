@@ -382,15 +382,20 @@ namespace Cosmetics {
         return json + "\n}}\n";
     }
 
-    std::string movesScript(const float takeOutLength, const float inspectLength, const std::string& wants) {
+    std::string movesScript(const float takeOutLength, const float inspectLength, const std::string& hit, const std::string& wants, const std::string& isFirstPerson) {
+        std::string script;
+        const auto remember = [&](const std::string& name, const std::string& value, const std::string& start) {
+            script += (script.empty() ? "" : ",\n") + std::string("\"v.reka_") + name + " = " + isFirstPerson + " ? (" + value + ") : (v.reka_" + name + " ?? " + start + ");\"";
+        };
+        remember("before", "v.reka_hit ?? 0", "0");
+        remember("hit", hit, "0");
+        remember("side", "(v.reka_hit > 0 && (v.reka_before <= 0 || v.reka_hit < v.reka_before)) ? 1 - (v.reka_side ?? 1) : (v.reka_side ?? 1)", "1");
+        remember("calm", "math.clamp((v.reka_calm ?? 1) + (v.reka_hit > 0 ? -12 : 4) * q.delta_time, 0, 1)", "1");
         // Sneaking starts the inspection, which goes on until its end or the next strike
-        return R"("v.reka_side = (v.reka_hit > 0 && (v.reka_before <= 0 || v.reka_hit < v.reka_before)) ? 1 - (v.reka_side ?? 1) : (v.reka_side ?? 1);",
-"v.reka_calm = math.clamp((v.reka_calm ?? 1) + (v.reka_hit > 0 ? -12 : 4) * q.delta_time, 0, 1);",
-"v.reka_wants = )" + wants + R"(;",
-"v.reka_from = v.reka_wants && !(v.reka_wanted ?? 0) && v.reka_age > )" + number(takeOutLength) + " && q.life_time - (v.reka_from ?? -99) > " + number(inspectLength)
-               + R"( ? q.life_time : (v.reka_calm <= 0 ? -99 : (v.reka_from ?? -99));",
-"v.reka_wanted = v.reka_wants;",
-"v.reka_look = q.life_time - v.reka_from;")";
+        remember("from", wants + " && !(v.reka_wanted ?? 0) && v.reka_age > " + number(takeOutLength) + " && q.life_time - (v.reka_from ?? -99) > " + number(inspectLength)
+                             + " ? q.life_time : (v.reka_calm <= 0 ? -99 : (v.reka_from ?? -99))", "-99");
+        remember("wanted", wants, "0");
+        return script + ",\n\"v.reka_look = q.life_time - v.reka_from;\"";
     }
 
     std::string armScript(const std::string_view knife, const bool inspects) {
@@ -401,15 +406,14 @@ namespace Cosmetics {
         }
         const ArmMoves& moves = armMovesOf(knife, Selection::usualHandFov); // Only for the lengths
         // The arm goes down and up again when the player takes something else: that is when the knife comes out
+        const std::string isFirstPerson = playerInFirstPerson;
         return "\"v.reka_sword = " + swords + R"(;",
-"v.reka_cs = v.reka_sword && v.is_first_person && !v.is_paperdoll && !v.is_using_vr;",
+"v.reka_cs = v.reka_sword && !v.is_using_vr;",
 "v.reka_left = v.reka_cs && q.get_equipped_item_name('off_hand') == '';",
-"v.reka_since = v.reka_sword && (!(v.reka_had ?? 0) || (v.player_arm_height ?? 1) < 0.15) ? q.life_time : (v.reka_since ?? 0);",
-"v.reka_had = v.reka_sword;",
+"v.reka_since = )" + isFirstPerson + R"( && v.reka_sword && (!(v.reka_had ?? 0) || (v.player_arm_height ?? 1) < 0.15) ? q.life_time : (v.reka_since ?? 0);",
+"v.reka_had = )" + isFirstPerson + R"( ? v.reka_sword : (v.reka_had ?? 0);",
 "v.reka_age = q.life_time - v.reka_since;",
-"v.reka_before = v.reka_hit ?? 0;",
-"v.reka_hit = v.attack_time;",
-)" + movesScript(moves.takeOut.length, moves.inspect.length, inspects ? "v.reka_sword && q.is_sneaking" : "0");
+)" + movesScript(moves.takeOut.length, moves.inspect.length, "v.attack_time", inspects ? "(v.reka_sword && q.is_sneaking)" : "0", isFirstPerson);
     }
 
     std::string armRenderController() {
