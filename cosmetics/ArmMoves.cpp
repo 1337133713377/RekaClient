@@ -178,22 +178,23 @@ namespace Cosmetics {
                       .left = left, .length = 1}}};
         }
 
-        Style karambit() { // The finger is in the ring, and the blade comes out under the fist
-            constexpr Vec3 elbow{0.42f, -0.62f, 0.66f}, tip{-0.66f, -0.44f, -0.3f}, lifted{0.5f, -0.75f, 0.4f}, shown{-0.72f, -0.55f, 0.2f};
-            constexpr float beside = -3.1f, nearer = -2.8f; // It turns next to the arm, and not through it. The ring comes on the finger
-            return {.grip = {{0, -0.25f, 1}, {0, -1, -0.25f}, {0, 0.2f, -0.6f}, 0.78f}, .rest = {0, {9.2f, -6.8f, -17.5f}, elbow, tip}, .leftRest = leftHand,
-                    .takeOut = {.right = {{0, {11, -19, -14}, elbow, tip}, {0.4f, {7.2f, -5, -18.5f}, lifted, {-0.6f, -0.55f, -0.3f}}, {0.8f, {8, -5.6f, -18}, lifted, tip}},
+        Style karambit() {
+            // The finger is in the ring, on the left of the fist, and the blade comes out on the right. The palm looks down.
+            // To look at the knife, the hand turns over: the palm looks at the eyes, the ring is above and the blade goes to the left
+            constexpr Vec3 elbow{0.48f, -0.58f, 0.66f}, tip{0.95f, 0.2f, 0.25f}, lifted{0.42f, -0.8f, 0.42f}, turning{0.1f, -0.75f, -0.65f}, shown{-0.85f, -0.45f, 0};
+            constexpr float above = 3.2f, beside = -3.2f, along = -2.4f, across = 2.2f; // It turns next to the arm, and not through it. The ring comes on the finger
+            return {.grip = {{0, 0.5f, 1}, {0, -1, 0.5f}, {0, -1.2f, 1.6f}, 0.72f}, .rest = {0, {6.6f, -7.4f, -17.5f}, elbow, tip}, .leftRest = leftHand,
+                    .takeOut = {.right = {{0, {10, -19, -14}, elbow, tip}, {0.4f, {5.6f, -6, -18.5f}, elbow, tip}, {0.8f, {6, -6.8f, -18}, elbow, tip}},
                                 .left = {leftAway(0), leftAway(0.45f)},
-                                .knife = {{Knife, TurnZ, {{0, 0.55f, 380}, {0.3f, 0.95f, 340}}}, {Knife, MoveZ, {{0.75f, 1.1f, -beside}}}, {Knife, MoveX, {{0.75f, 1.1f, -nearer}}}}, .length = 1.15f},
-                    .inspect = {.right = {{0.6f, {5.6f, -4.4f, -18.5f}, lifted, shown}, {1.3f, {5.2f, -4, -18.5f}, {0.42f, -0.8f, 0.42f}, {-0.8f, -0.42f, 0.1f}},
-                                          {2, {6, -3, -20}, {0.45f, -0.78f, 0.45f}, {-0.7f, -0.55f, 0}}, {3, {6, -3, -20}, {0.45f, -0.78f, 0.45f}, {-0.7f, -0.55f, 0}},
-                                          {3.7f, {5, -4.2f, -18}, {0.55f, -0.75f, 0.35f}, {-0.75f, -0.5f, 0.35f}}, {4.6f, {5.4f, -4.2f, -18}, {0.42f, -0.8f, 0.4f}, {-0.8f, -0.4f, 0.1f}}},
+                                .knife = {{Knife, TurnZ, {{0, 0.55f, 380}, {0.3f, 0.95f, 340}}}, {Knife, MoveZ, {{0.75f, 1.1f, -above}}}, {Knife, MoveX, {{0.75f, 1.1f, -along}}}, {Knife, MoveY, {{0.75f, 1.1f, -across}}}}, .length = 1.15f},
+                    .inspect = {.right = {{0.35f, {6.2f, -6.2f, -18}, {0.45f, -0.7f, 0.55f}, turning}, {0.8f, {5.6f, -4.4f, -18.5f}, lifted, shown}, {1.3f, {5.4f, -4, -18.5f}, lifted, shown},
+                                          {2, {6, -3, -20}, lifted, shown}, {3, {6, -3, -20}, lifted, shown},
+                                          {3.7f, {5, -4.2f, -18}, {0.52f, -0.76f, 0.38f}, {-0.8f, -0.4f, 0.3f}}, {4.5f, {5.4f, -4.4f, -18}, lifted, shown}, {5.05f, {6.2f, -6.2f, -18}, {0.45f, -0.7f, 0.55f}, turning}},
                                 .left = {leftAway(0.6f), leftAway(4.8f)},
-                                .knife = {{Knife, MoveZ, {{1.2f, 1.6f, beside}, {3, 3.4f, -beside}}}, {Knife, MoveX, {{1.2f, 1.6f, nearer}, {3, 3.4f, -nearer}}},
-                                          {Knife, TurnZ, {{1.45f, 2.2f, 360}, {1.95f, 2.6f, 360}, {2.3f, 3.2f, 360}}},
-                                          {Grip, TurnX, {{3.4f, 4, 180}, {4.6f, 5.2f, 180}}}},
+                                .knife = {{Knife, MoveZ, {{0.45f, 0.95f, beside}, {4.4f, 5, -beside}}}, {Knife, MoveX, {{0.45f, 0.95f, along}, {4.4f, 5, -along}}}, {Knife, MoveY, {{0.45f, 0.95f, across}, {4.4f, 5, -across}}},
+                                          {Knife, TurnZ, {{1.45f, 2.2f, 360}, {1.95f, 2.6f, 360}, {2.3f, 3.2f, 360}}}},
                                 .length = 5.5f},
-                    .slashes = slashes({-0.5f, -0.45f, -0.6f}, {-0.75f, -0.6f, 0.1f}, {-0.6f, -0.6f, 0.2f}, {-0.5f, -0.35f, -0.75f})};
+                    .slashes = slashes({0.95f, 0.25f, 0.1f}, {0.7f, 0.5f, 0.5f}, {0.75f, 0.45f, 0.5f}, {0.95f, 0, 0.1f})};
         }
 
         Style m9() {
