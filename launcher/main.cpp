@@ -452,7 +452,7 @@ namespace {
         if (page == Page::Cosmetics) SetTimer(window, previewTimer, 40, nullptr);
         else KillTimer(window, previewTimer);
         // The keyboard must not stay on something that has disappeared
-        if (const HWND focus = GetFocus(); IsWindowVisible(window) && !IsWindowVisible(focus)) SetFocus(control(NavigationHome + static_cast<int>(page)));
+        if (const HWND focus = GetFocus(); IsWindowVisible(window) && (focus == window || !IsWindowVisible(focus))) SetFocus(control(NavigationHome + static_cast<int>(page)));
         RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
     }
 
