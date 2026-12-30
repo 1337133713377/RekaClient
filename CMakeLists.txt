@@ -121,6 +121,7 @@ target_link_libraries(Rekaclient PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/lib/freetype/libs/freetype.lib" # Contains zlib, which curl needs too
         "${CMAKE_CURRENT_SOURCE_DIR}/lib/minhook/minhook.lib"
         crypt32 normaliz wldap32 ws2_32         # curl
+        iphlpapi                                # The network plugin
         d2d1 d3d11 d3d12 dwrite dxgi windowscodecs
         runtimeobject setupapi version
 )
@@ -133,8 +134,12 @@ if (NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
     set_target_properties(Rekaclient PROPERTIES UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE 16)
 endif ()
 
-# The headers of Windows for the music do not mix with the ones of the other files
-set_source_files_properties(src/Client/Module/Modules/Plugins/NowPlaying.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+# The headers of Windows for the music and for the network do not mix with the ones of the other files
+set_source_files_properties(
+        src/Client/Module/Modules/Plugins/NowPlaying.cpp
+        src/Client/Module/Modules/Plugins/PcPlugins.cpp
+        PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON
+)
 
 # Only one file knows these values, or every commit would compile the whole client again
 execute_process(

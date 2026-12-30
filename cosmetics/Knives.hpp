@@ -29,9 +29,9 @@ namespace Cosmetics {
     Image knifeIcon(const Item& knife, const Item* finish, const Tier& tier);
 
     /// The definitions of the game for all the swords: where the knife is in the hand, and how it moves.
-    std::string knifeAnimations(const Item& knife, bool isInFist);
+    std::string knifeAnimations(const Item& knife, bool isInFist, int size);
     std::string knifeAttachable(const Item& knife, const Tier& tier, bool inspects, bool isInFist); ///< In the fist: with the arm of the player, see ArmMoves.hpp
 
-    Matrix knifeInHand(const Item& knife); ///< In the hand of the player of the preview
-    Matrix knifeOnScreen(const Item& knife, const Matrix& screen); ///< In front of the camera, with what the hand does
+    Matrix knifeInHand(const Item& knife, int size); ///< In the hand of the player of the preview
+    Matrix knifeOnScreen(const Item& knife, const Matrix& screen, int size); ///< In front of the camera, with what the hand does
 }

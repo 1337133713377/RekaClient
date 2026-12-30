@@ -57,6 +57,7 @@ namespace {
         .holdTitle = L"Hold it like in CS2",
         .holdDetails = L"Otherwise, like a sword.",
         .handFov = L"FOV of the hands",
+        .knifeSize = L"Size of the knife",
         .titleScreenTitle = L"Title screen of Rekaclient",
         .titleScreenDetails = L"Our name and a night landscape in the main menu of the game.",
 
@@ -137,6 +138,7 @@ namespace {
         .holdTitle = L"Tenir comme dans CS2",
         .holdDetails = L"Sinon, comme une épée.",
         .handFov = L"FOV des mains",
+        .knifeSize = L"Taille du couteau",
         .titleScreenTitle = L"Écran titre de Rekaclient",
         .titleScreenDetails = L"Notre nom et un paysage de nuit dans le menu principal du jeu.",
 

@@ -50,10 +50,12 @@ namespace Cosmetics {
         bool inspects = true;     ///< Sneaking shows the knife
         bool holdsLikeCs = true;  ///< The arm of the player holds the knife like in CS2. Otherwise the knife is held like a sword
         int handFov = usualHandFov; ///< In degrees, from the top to the bottom, for everything that is in the hands
+        int knifeSize = usualKnifeSize; ///< In percent, for the player and for the ones who see them
         bool titleScreen = true;  ///< Our own title screen in the game
         bool fewerParticles = false; ///< See QuietParticles.hpp
 
         static constexpr int usualHandFov = 70, smallestHandFov = 50, largestHandFov = 100;
+        static constexpr int usualKnifeSize = 100, smallestKnifeSize = 60, largestKnifeSize = 200;
 
         /// Something of each kind, but only one thing on the back.
         void chooseRandomly(std::mt19937& generator);
