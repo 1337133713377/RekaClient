@@ -24,11 +24,11 @@ Dans le menu, « Placer les mods » (ou la touche **L**) sert à déplacer les m
 
 ## Cosmétiques
 
-<p align="center"><img src="docs/launcher.png" width="720" alt="La page Tenues de Rekaclient"></p>
+<p align="center"><img src="docs/launcher.png" width="720" alt="L'accueil de Rekaclient"></p>
 
 Ouvre la page **Cosmétiques** de Rekaclient, choisis ce que tu veux, puis clique sur **Jouer**. Il y en a plus de 370, et une recherche pour les trouver :
 
-- **Couteaux** à la place des épées : le **karambit**, le **papillon** et la **baïonnette M9**, en vraie 3D, avec 49 skins et leurs animations (sortie, inspection et coups). Accroupis-toi pour inspecter le couteau. Une pièce de couleur montre toujours en quoi est faite l'épée.
+- **Couteaux** à la place des épées : le **karambit**, le **papillon** et la **baïonnette M9**, en vraie 3D, avec 49 skins et leurs animations (sortie, inspection et coups). Accroupis-toi pour inspecter le couteau, ou choisis une touche (à partir de Minecraft 1.26.70). Une pièce de couleur montre toujours en quoi est faite l'épée.
   - **Tenir comme dans CS2** : ton bras, avec ton skin, tient le couteau. Désactive-le pour le tenir comme une épée, sans le bras.
   - **Taille du couteau** : de 60 % à 200 %. Il grandit autour du poing, donc le manche reste dans ta main.
   - **FOV des mains** : de 50° à 100°, pour tout ce que tu as en main. Celui du jeu est de 70°. Un double-clic sur le curseur y revient.
@@ -73,7 +73,7 @@ Ouvre la page **Performances** de Rekaclient (l'éclair). **Méga FPS** active d
   - **Pour t'entraîner :** Click Test, Reaction Test, Counter (tes victoires, avec deux touches).
   - **Pour filmer :** Hide Box (cache tes coordonnées), Custom Picture (ton logo), Cinema Bars, Screen Grid.
   - **Pour ton PC et toi :** Music Keys (change de musique depuis le jeu), Stutter Counter, Network Speed, Video Memory, Internet Ping, World Clock, Analog Clock, Days Until, Key Counter, Break Reminder.
-- **En plus sur 1.26.7x :** FOV Changer, Zoom, Fullbright, Toggle Sprint, Toggle Sneak, Coordinates, DirectionHUD, Speed Display, Pitch Display, Time Changer, Fog Color, SnapLook, Auto Perspective, Java Dynamic FOV, Mouse Strokes, CPS Limiter, Null Movement, Modern Handling, Sens Multiplier, Disable Mouse Wheel, Upside Down.
+- **En plus sur 1.26.7x :** FreeLook (regarde autour de toi sans tourner, avec la touche de ton choix ; certains serveurs l'interdisent), FOV Changer, Zoom, Fullbright, Toggle Sprint, Toggle Sneak, Coordinates, DirectionHUD, Speed Display, Pitch Display, Time Changer, Fog Color, SnapLook, Auto Perspective, Java Dynamic FOV, Mouse Strokes, CPS Limiter, Null Movement, Modern Handling, Sens Multiplier, Disable Mouse Wheel, Upside Down.
 
 Si une mise à jour du jeu change trop de choses, Rekaclient le voit et ne garde que les modules de base.
 

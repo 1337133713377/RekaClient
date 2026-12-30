@@ -61,7 +61,7 @@ namespace Cosmetics {
     // same variables. So the knife does not ask the player where it is, and only the first person changes what these scripts remember.
 
     std::string armAnimations(std::string_view knife, int handFov); ///< Without the ones of the arms when there is no knife
-    std::string armScript(std::string_view knife, bool inspects);  ///< Runs before each picture
+    std::string armScript(std::string_view knife, const std::string& inspection);  ///< Runs before each picture
     std::string armRenderController();                             ///< Shows the arms with the knife
 
     /// When a knife moves: since when the player looks at it or strikes. "isFirstPerson" is how to know which of the two is drawn.

@@ -44,7 +44,7 @@ namespace Cosmetics {
                 const std::string name = std::string(tier.sword).substr(std::string_view(tier.sword).find(':') + 1);
                 files[folder + "textures/rekaclient/knife/" + name + ".png"] = model.texture.png();
                 files[folder + "textures/items/" + tier.icon + ".png"] = knifeIcon(knife, finish, tier).png();
-                files[folder + "attachables/rekaclient_" + name + ".json"] = knifeAttachable(knife, tier, selection.inspects, selection.showsArm());
+                files[folder + "attachables/rekaclient_" + name + ".json"] = knifeAttachable(knife, tier, selection.inspection(), selection.showsArm());
                 files[folder + "models/entity/rekaclient_knife.geo.json"] = model.geometry("geometry.rekaclient.knife"); // The same for all of them
                 glows = model.glows;
             }
@@ -102,7 +102,7 @@ namespace Cosmetics {
             const char* knife = selection.showsArm() ? selection.get(Slot::Knife)->id : "";
             if (selection.showsArm()) {
                 files[folder + "render_controllers/rekaclient_arm.render_controllers.json"] = armRenderController();
-                script = ",\n" + armScript(knife, selection.inspects);
+                script = ",\n" + armScript(knife, selection.inspection());
                 const std::string isShown = playerInFirstPerson + std::string(" && v.reka_cs");
                 play("arm.rest", isShown);
                 play("arm.left", isShown + " && v.reka_left");

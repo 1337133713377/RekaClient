@@ -48,6 +48,7 @@
 #include "Modules/Nick/NickModule.hpp"
 #include "Modules/SpeedDisplay/SpeedDisplay.hpp"
 #include "Modules/Misc/CentreCursor/CentreCursorListener.hpp"
+#include "Modules/Misc/KnifeInspection/KnifeInspectionListener.hpp"
 #include "Modules/Misc/Uninject/UninjectListener.hpp"
 #include "Modules/CPSLimiter/CPSLimiter.hpp"
 #include "Modules/BlockBreakIndicator/BlockBreakIndicator.hpp"
@@ -249,7 +250,7 @@ void ModuleManager::initialize() {
 	addModule<WeatherChanger>();
 	addModule<NickModule>();
 
-	addModule<FreeLook>();
+	addModule<FreeLook>(Verified);
 
 	addModule<AutoPerspective>(Verified);
 
@@ -414,6 +415,7 @@ void ModuleManager::initialize() {
 	addService<UninjectListener>(Basic);
 	addService<SaveConfigListener>(Basic);
 	addService<CentreCursorListener>(Verified);
+	addService<KnifeInspectionListener>(Verified);
 	addService<rgbListener>(Basic);
 	addService<HiveModeCatcherListener>();
 	addService<ImGUIMouseListener>(Basic);

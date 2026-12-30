@@ -26,6 +26,11 @@ namespace {
     const Color green(47, 191, 113);
     const Color greenDark(28, 143, 82);
 
+    Color lit(const Color& from, const Color& to, const float glow) {
+        const auto mix = [glow](const BYTE a, const BYTE b) { return static_cast<BYTE>(static_cast<float>(a) + (static_cast<float>(b) - static_cast<float>(a)) * glow); };
+        return {mix(from.GetA(), to.GetA()), mix(from.GetR(), to.GetR()), mix(from.GetG(), to.GetG()), mix(from.GetB(), to.GetB())};
+    }
+
     class Painter : public Gdiplus::Graphics {
     public:
         explicit Painter(const Drawing::Canvas& canvas) : Graphics(canvas.dc) {
@@ -264,19 +269,38 @@ void Drawing::logo(const Canvas& canvas, const float x, const float y, const flo
     logoPart(graphics, leg, accent, {x, y}, scale);
 }
 
-void Drawing::navigation(const Canvas& canvas, const Icon icon, const ButtonState& state, const int dpi) {
-    Painter graphics(canvas);
-    const RectF area = toRect(canvas.area);
-    const float radius = scaledBy(dpi, 12);
-    if (state.chosen) {
-        const Gdiplus::LinearGradientBrush brush(PointF(0, 0), PointF(area.Width, area.Height), light, dark);
-        fillRounded(graphics, area, radius, brush);
-    } else if (state.hovered) {
-        fillRounded(graphics, area, radius, Gdiplus::SolidBrush(cardHovered));
+void Drawing::navigation(const Canvas& canvas, const Icon icon, const wchar_t* label, const HFONT font, const ButtonState& state, const int dpi) {
+    {
+        Painter graphics(canvas);
+        const RectF area = toRect(canvas.area);
+        const float radius = scaledBy(dpi, 10);
+        if (state.chosen) {
+            const Gdiplus::LinearGradientBrush brush(PointF(-1, 0), PointF(area.Width + 1, area.Height), accent, dark);
+            fillRounded(graphics, area, radius, brush);
+        } else if (state.glow > 0) fillRounded(graphics, area, radius, Gdiplus::SolidBrush(Color(static_cast<BYTE>(255 * state.glow), cardHovered.GetR(), cardHovered.GetG(), cardHovered.GetB())));
+        const float size = scaledBy(dpi, 20);
+        drawIcon(graphics, icon, {scaledBy(dpi, 13), (area.Height - size) / 2}, size, state.chosen ? white : lit(Color(150, 142, 166), white, state.glow));
+        if (state.focused) outline(graphics, area, radius, white, scaledBy(dpi, 2));
     }
-    const float size = scaledBy(dpi, 24);
-    drawIcon(graphics, icon, {(area.Width - size) / 2, (area.Height - size) / 2}, size, state.chosen || state.hovered ? white : Color(150, 142, 166));
-    if (state.focused) outline(graphics, area, radius, white, scaledBy(dpi, 2));
+    RECT place = canvas.area;
+    place.left += static_cast<LONG>(scaledBy(dpi, 46));
+    write(canvas, label, place, font, state.chosen || state.hovered ? text : faintText, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+}
+
+void Drawing::key(const Canvas& canvas, const wchar_t* label, const bool isWaiting, const HFONT font, const ButtonState& state, const int dpi) {
+    {
+        Painter graphics(canvas);
+        RectF area = toRect(canvas.area);
+        const float radius = scaledBy(dpi, 9), edge = scaledBy(dpi, 4);
+        fillRounded(graphics, area, radius, Gdiplus::SolidBrush(isWaiting ? dark : Color(16, 15, 20)));
+        area.Height -= edge;
+        fillRounded(graphics, area, radius, Gdiplus::SolidBrush(isWaiting ? accent : lit(Color(44, 40, 56), Color(58, 52, 76), state.glow)));
+        if (state.focused) outline(graphics, toRect(canvas.area), radius, white, scaledBy(dpi, 2));
+    }
+    RECT place = canvas.area;
+    place.bottom -= static_cast<LONG>(scaledBy(dpi, 4));
+    InflateRect(&place, -static_cast<LONG>(scaledBy(dpi, 5)), 0);
+    write(canvas, label, place, font, text, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
 }
 
 void Drawing::playButton(const Canvas& canvas, const wchar_t* label, const HFONT font, const ButtonState& state, const int dpi) {
@@ -292,8 +316,8 @@ void Drawing::playButton(const Canvas& canvas, const wchar_t* label, const HFONT
             RectF face = area;
             face.Height -= edge;
             if (state.pressed) face.Y += edge / 2;
-            const Color top = state.hovered ? Color(86, 226, 150) : Color(64, 210, 130);
-            const Gdiplus::LinearGradientBrush brush(PointF(0, face.Y - 1), PointF(0, face.GetBottom() + 1), top, state.hovered ? Color(56, 201, 123) : green);
+            const Color top = lit(Color(64, 210, 130), Color(96, 236, 160), state.glow);
+            const Gdiplus::LinearGradientBrush brush(PointF(0, face.Y - 1), PointF(0, face.GetBottom() + 1), top, lit(green, Color(60, 208, 130), state.glow));
             fillRounded(graphics, face, radius, brush);
         }
         if (state.focused) outline(graphics, area, radius, white, scaledBy(dpi, 2));
@@ -308,7 +332,7 @@ void Drawing::button(const Canvas& canvas, const Icon icon, const wchar_t* label
         Painter graphics(canvas);
         const RectF area = toRect(canvas.area);
         const float radius = scaledBy(dpi, 8);
-        fillRounded(graphics, area, radius, Gdiplus::SolidBrush(state.pressed ? cardChosen : state.hovered ? cardHovered : cardColor));
+        fillRounded(graphics, area, radius, Gdiplus::SolidBrush(state.pressed ? cardChosen : lit(cardColor, cardHovered, state.glow)));
         const float size = scaledBy(dpi, 16);
         drawIcon(graphics, icon, {scaledBy(dpi, 12), (area.Height - size) / 2}, size, light);
         if (state.focused) outline(graphics, area, radius, white, scaledBy(dpi, 2));
@@ -325,7 +349,7 @@ void Drawing::updateButton(const Canvas& canvas, const wchar_t* label, const flo
         Painter graphics(canvas);
         const RectF area = toRect(canvas.area);
         const float radius = area.Height / 2;
-        fillRounded(graphics, area, radius, Gdiplus::SolidBrush(state.disabled ? cardHovered : state.pressed ? dark : state.hovered ? light : accent));
+        fillRounded(graphics, area, radius, Gdiplus::SolidBrush(state.disabled ? cardHovered : state.pressed ? dark : lit(accent, light, state.glow)));
         if (progress > 0) { // Drawn through its own shape, so that the end stays round
             Gdiplus::GraphicsPath path;
             roundedRectangle(path, area, radius);
@@ -351,7 +375,7 @@ void Drawing::category(const Canvas& canvas, const wchar_t* label, const bool is
         Painter graphics(canvas);
         const RectF area = toRect(canvas.area);
         const float radius = scaledBy(dpi, 8);
-        if (state.chosen || state.hovered) fillRounded(graphics, area, radius, Gdiplus::SolidBrush(state.chosen ? cardChosen : cardHovered));
+        if (state.chosen || state.glow > 0) fillRounded(graphics, area, radius, Gdiplus::SolidBrush(state.chosen ? cardChosen : Color(static_cast<BYTE>(255 * state.glow), cardHovered.GetR(), cardHovered.GetG(), cardHovered.GetB())));
         if (state.chosen) fillRounded(graphics, {0, area.Height / 4, scaledBy(dpi, 3), area.Height / 2}, scaledBy(dpi, 2), Gdiplus::SolidBrush(light));
         if (isUsed) {
             const float size = scaledBy(dpi, 7);
@@ -373,7 +397,7 @@ void Drawing::card(const Canvas& canvas, const Cosmetics::Image* image, const wc
         Painter graphics(canvas);
         const RectF place = toRect(area);
         const float radius = scaledBy(dpi, 10);
-        const Color color = state.chosen ? cardChosen : state.hovered ? cardHovered : cardColor;
+        const Color color = state.chosen ? cardChosen : lit(cardColor, cardHovered, state.glow);
         fillRounded(graphics, place, radius, Gdiplus::SolidBrush(Color(238, color.GetR(), color.GetG(), color.GetB())));
         if (state.chosen) outline(graphics, place, radius, light, scaledBy(dpi, 2));
         if (state.focused) outline(graphics, place, radius, white, scaledBy(dpi, 2));
@@ -395,7 +419,7 @@ void Drawing::outfit(const Canvas& canvas, const Cosmetics::Image* image, const 
         Painter graphics(canvas);
         const RectF place = toRect(canvas.area);
         const float radius = scaledBy(dpi, 10);
-        fillRounded(graphics, place, radius, Gdiplus::SolidBrush(state.chosen ? cardChosen : state.hovered ? cardHovered : cardColor));
+        fillRounded(graphics, place, radius, Gdiplus::SolidBrush(state.chosen ? cardChosen : lit(cardColor, cardHovered, state.glow)));
         if (state.chosen) outline(graphics, place, radius, light, scaledBy(dpi, 2));
         if (state.focused) outline(graphics, place, radius, white, scaledBy(dpi, 2));
         const float size = scaledBy(dpi, 24);
@@ -414,7 +438,7 @@ void Drawing::option(const Canvas& canvas, const wchar_t* title, const wchar_t* 
         Painter graphics(canvas);
         const RectF area = toRect(canvas.area);
         const float radius = scaledBy(dpi, 10);
-        fillRounded(graphics, area, radius, Gdiplus::SolidBrush(state.hovered ? cardHovered : cardColor));
+        fillRounded(graphics, area, radius, Gdiplus::SolidBrush(lit(cardColor, cardHovered, state.glow)));
         if (hasSwitch) {
             const RectF track(area.Width - scaledBy(dpi, 38) - static_cast<float>(margin), (area.Height - scaledBy(dpi, 21)) / 2, scaledBy(dpi, 38), scaledBy(dpi, 21));
             fillRounded(graphics, track, track.Height / 2, Gdiplus::SolidBrush(state.chosen ? green : off));
@@ -437,7 +461,7 @@ void Drawing::slider(const Canvas& canvas, const wchar_t* title, const wchar_t* 
     {
         Painter graphics(canvas);
         const RectF area = toRect(canvas.area);
-        fillRounded(graphics, area, scaledBy(dpi, 10), Gdiplus::SolidBrush(state.hovered || state.pressed ? cardHovered : cardColor));
+        fillRounded(graphics, area, scaledBy(dpi, 10), Gdiplus::SolidBrush(lit(cardColor, cardHovered, state.pressed ? 1 : state.glow)));
         const float thickness = scaledBy(dpi, 5), knob = scaledBy(dpi, 14);
         const RectF line(static_cast<float>(margin), area.Height - scaledBy(dpi, 16), area.Width - 2 * static_cast<float>(margin), thickness);
         const float middle = line.X + line.Width * position;

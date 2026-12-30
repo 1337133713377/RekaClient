@@ -59,16 +59,19 @@ namespace {
     constexpr const wchar_t* sourceUrl = L"" CLIENT_SOURCE_URL; // From CMakeLists.txt
 
     // In pixels at 100 %, like every size below
-    constexpr int windowWidth = 960;
+    constexpr int windowWidth = 1072;
     constexpr int windowHeight = 600;
-    constexpr int sideWidth = 76;
+    constexpr int sideWidth = 188;
+    constexpr int contentLeft = sideWidth - 76; ///< The places of the pages are counted from there
+    constexpr UINT_PTR glowTimer = 3;
 
     enum class Page { Home, Cosmetics, Outfits, Performance, Settings }; ///< In the order of the bar on the side
 
     enum Control {
         PlayButton = 100, StatusLabel, NoticeLabel,
         NavigationHome, NavigationCosmetics, NavigationOutfits, NavigationPerformance, NavigationSettings,
-        PreviewBox, HintLabel, Grid, RandomButton, ClearButton, EveryoneBox, HoldBox, InspectBox, SizeSlider, FovSlider,
+        PreviewBox, HintLabel, Grid, RandomButton, ClearButton, EveryoneBox, HoldBox, InspectBox, InspectKey, SizeSlider, FovSlider,
+        HomePreview, HomeRandom, HomeOutfits,
         MegaBox, LightBox, DistanceSlider, ParticlesBox, CardLink, MeasureLabel, TitleScreenBox, UpdatesBox, SearchLink, FolderLink, SourceLink, UpdateButton,
         ThemeLink, SearchEdit, CopyButton, PasteButton, ForgetButton, OutfitLabel,
         FirstOutfit = 200,  ///< The four cards of the first page
@@ -87,22 +90,24 @@ namespace {
         int x, y, width, height;
     };
     constexpr std::array places{
-        Place{StatusLabel, Page::Home, 96, 226, 844, 26}, Place{PlayButton, Page::Home, 368, 262, 300, 64},
-        Place{UpdateButton, Page::Home, 368, 364, 300, 34}, Place{NoticeLabel, Page::Home, 96, 572, 844, 20},
+        Place{StatusLabel, Page::Home, 100, 196, 452, 26}, Place{PlayButton, Page::Home, 100, 230, 452, 70},
+        Place{HomeRandom, Page::Home, 100, 312, 221, 40}, Place{HomeOutfits, Page::Home, 331, 312, 221, 40},
+        Place{UpdateButton, Page::Home, 100, 362, 452, 36}, Place{NoticeLabel, Page::Home, 96, 572, 844, 20},
+        Place{HomePreview, Page::Home, 576, 20, 360, 380},
         Place{PreviewBox, Page::Cosmetics, 676, 24, 260, 390}, Place{HintLabel, Page::Cosmetics, 676, 418, 260, 34},
         Place{Grid, Page::Cosmetics, 268, 84, 392, 492}, Place{RandomButton, Page::Cosmetics, 96, 492, 156, 38},
         Place{ClearButton, Page::Cosmetics, 96, 538, 156, 38}, Place{EveryoneBox, Page::Cosmetics, 676, 456, 260, 56},
-        Place{InspectBox, Page::Cosmetics, 676, 520, 260, 56}, Place{HoldBox, Page::Cosmetics, 676, 456, 260, 56},
+        Place{InspectBox, Page::Cosmetics, 676, 520, 172, 56}, Place{InspectKey, Page::Cosmetics, 856, 524, 80, 48}, Place{HoldBox, Page::Cosmetics, 676, 456, 260, 56},
         Place{SizeSlider, Page::Cosmetics, 676, 298, 260, 54}, Place{FovSlider, Page::Cosmetics, 676, 360, 260, 54},
         Place{SearchEdit, Page::Cosmetics, 480, 37, 168, 20},
         Place{CopyButton, Page::Outfits, 100, 370, 170, 38}, Place{PasteButton, Page::Outfits, 280, 370, 170, 38},
         Place{ForgetButton, Page::Outfits, 460, 370, 130, 38}, Place{OutfitLabel, Page::Outfits, 604, 370, 332, 38},
-        Place{MegaBox, Page::Performance, 100, 90, 560, 70}, Place{LightBox, Page::Performance, 100, 178, 560, 70},
-        Place{DistanceSlider, Page::Performance, 100, 256, 560, 58}, Place{ParticlesBox, Page::Performance, 100, 322, 560, 70},
-        Place{CardLink, Page::Performance, 100, 400, 560, 70}, Place{MeasureLabel, Page::Performance, 100, 482, 560, 44},
-        Place{TitleScreenBox, Page::Settings, 100, 90, 560, 70}, Place{UpdatesBox, Page::Settings, 100, 170, 560, 70},
-        Place{SearchLink, Page::Settings, 100, 250, 560, 70}, Place{FolderLink, Page::Settings, 100, 330, 560, 70},
-        Place{SourceLink, Page::Settings, 100, 490, 560, 70}, Place{ThemeLink, Page::Settings, 100, 410, 560, 70},
+        Place{MegaBox, Page::Performance, 100, 90, 836, 70}, Place{LightBox, Page::Performance, 100, 178, 836, 70},
+        Place{DistanceSlider, Page::Performance, 100, 256, 836, 58}, Place{ParticlesBox, Page::Performance, 100, 322, 836, 70},
+        Place{CardLink, Page::Performance, 100, 400, 836, 70}, Place{MeasureLabel, Page::Performance, 100, 482, 836, 44},
+        Place{TitleScreenBox, Page::Settings, 100, 90, 836, 70}, Place{UpdatesBox, Page::Settings, 100, 170, 836, 70},
+        Place{SearchLink, Page::Settings, 100, 250, 836, 70}, Place{FolderLink, Page::Settings, 100, 330, 836, 70},
+        Place{SourceLink, Page::Settings, 100, 490, 836, 70}, Place{ThemeLink, Page::Settings, 100, 410, 836, 70},
     };
 
     struct ReadyOutfit {
@@ -141,6 +146,8 @@ namespace {
     std::optional<size_t> keptChosen;     ///< The last one that was clicked
     float previewYaw = -28;
     std::optional<POINT> previewGrab;     ///< The preview is being turned
+    bool isChoosingKey = false;           ///< The next key is the one that shows the knife
+    std::map<HWND, float> glows;          ///< How lit each control is: see Drawing::ButtonState
     std::wstring hint;                    ///< Shown under the preview for a few seconds
     Clock::time_point hintEnd;
 
@@ -173,6 +180,8 @@ namespace {
     constexpr int megaChunks = 8, noLimit = GameSettings::largestDistance + 1; ///< The last place of the slider
 
     int scaled(const int size) { return MulDiv(size, dpi, USER_DEFAULT_SCREEN_DPI); }
+    /// In the page: the bar on the side is not counted.
+    RECT pageRect(const int x, const int y, const int width, const int height) { return {scaled(contentLeft + x), scaled(y), scaled(contentLeft + x + width), scaled(y + height)}; }
     RECT scaledRect(const int x, const int y, const int width, const int height) { return {scaled(x), scaled(y), scaled(x + width), scaled(y + height)}; }
     HWND control(const int id) { return GetDlgItem(window, id); }
     void redraw(const int id) { InvalidateRect(control(id), nullptr, FALSE); }
@@ -358,6 +367,8 @@ namespace {
         }).detach();
     }
 
+    void drawBackdrop();
+
     void showUpdate() {
         const bool isVisible = page == Page::Home && newVersion.has_value();
         if (newVersion) {
@@ -374,6 +385,8 @@ namespace {
         redraw(SearchLink);
         if (updateProgress || result == Search::Failed) return;
         newVersion = found ? std::optional(*found) : std::nullopt; // Nothing any more when a version was withdrawn
+        drawBackdrop(); // It says so on the side
+        InvalidateRect(window, nullptr, FALSE);
         showUpdate();
     }
 
@@ -545,17 +558,23 @@ namespace {
             Drawing::fade(canvas, area, Drawing::background, 40, 225);
 
             static const Image name = Cosmetics::title();
-            Drawing::picture(canvas, scaledRect(258, 118, 520, 92), name);
-            Drawing::write(canvas, L"Minecraft Bedrock  •  Rekaclient " CLIENT_VERSION, scaledRect(sideWidth, 334, windowWidth - sideWidth, 22), fonts.details, Drawing::faintText, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+            Drawing::picture(canvas, pageRect(100, 84, 452, 84), name);
         } else {
-            if (page == Page::Cosmetics) Drawing::fill(canvas, scaledRect(468, 29, 192, 36), RGB(28, 26, 36), 255, static_cast<float>(scaled(9)));
-            if (page == Page::Outfits) Drawing::write(canvas, texts.readyOutfits, scaledRect(100, 420, 500, 26), fonts.heading, Drawing::text, DT_SINGLELINE | DT_VCENTER);
+            if (page == Page::Cosmetics) Drawing::fill(canvas, pageRect(468, 29, 192, 36), RGB(28, 26, 36), 255, static_cast<float>(scaled(9)));
+            if (page == Page::Outfits) Drawing::write(canvas, texts.readyOutfits, pageRect(100, 420, 500, 26), fonts.heading, Drawing::text, DT_SINGLELINE | DT_VCENTER);
             const wchar_t* title = page == Page::Cosmetics ? texts.cosmetics : page == Page::Outfits ? texts.outfits : page == Page::Performance ? texts.performance : texts.settings;
-            Drawing::write(canvas, title, scaledRect(100, 24, 500, 44), fonts.title, Drawing::text, DT_SINGLELINE | DT_VCENTER);
+            Drawing::write(canvas, title, pageRect(100, 24, 500, 44), fonts.title, Drawing::text, DT_SINGLELINE | DT_VCENTER);
         }
 
         Drawing::fill(canvas, scaledRect(0, 0, sideWidth, windowHeight), RGB(18, 16, 23));
-        Drawing::logo(canvas, static_cast<float>(scaled(16)), static_cast<float>(scaled(18)), static_cast<float>(scaled(44)));
+        Drawing::logo(canvas, static_cast<float>(scaled(16)), static_cast<float>(scaled(20)), static_cast<float>(scaled(40)));
+        Drawing::write(canvas, L"Rekaclient", scaledRect(62, 20, sideWidth - 66, 40), fonts.heading, Drawing::text, DT_SINGLELINE | DT_VCENTER);
+        Drawing::write(canvas, L"Version " CLIENT_VERSION, scaledRect(24, 548, sideWidth - 30, 18), fonts.details, Drawing::faintText, DT_SINGLELINE | DT_VCENTER);
+        const bool isLate = newVersion.has_value();
+        if (isLate || search == Search::Done) {
+            Drawing::fill(canvas, scaledRect(24, 572, 8, 8), isLate ? RGB(255, 180, 60) : RGB(47, 191, 113), 255, static_cast<float>(scaled(4)));
+            Drawing::write(canvas, isLate ? (texts.update + toWide(newVersion->version)).c_str() : texts.upToDate, scaledRect(38, 566, sideWidth - 42, 20), fonts.details, Drawing::faintText, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+        }
     }
 
     // ---- The cards of the cosmetics
@@ -823,7 +842,7 @@ namespace {
         for (size_t i = 0; i < kept.size(); i++) show(FirstKept + static_cast<int>(i), page == Page::Outfits);
         for (size_t i = 0; i < readyOutfits.size(); i++) show(FirstReady + static_cast<int>(i), page == Page::Outfits);
         if (page == Page::Outfits) setText(control(OutfitLabel), texts.outfitHelp);
-        if (page == Page::Cosmetics) SetTimer(window, previewTimer, 40, nullptr);
+        if (page == Page::Cosmetics || page == Page::Home) SetTimer(window, previewTimer, 40, nullptr);
         else KillTimer(window, previewTimer);
         // The keyboard must not stay on something that has disappeared
         if (const HWND focus = GetFocus(); IsWindowVisible(window) && (focus == window || !IsWindowVisible(focus))) SetFocus(control(NavigationHome + static_cast<int>(page)));
@@ -852,16 +871,30 @@ namespace {
         BitBlt(canvas.dc, 0, 0, canvas.area.right, canvas.area.bottom, backdrop->dc, corner.x, corner.y, SRCCOPY);
     }
 
+    /// What is written on the key that shows the knife.
+    std::wstring keyLabel() {
+        if (isChoosingKey) return texts.inspectWait;
+        if (selection.inspectKey == 0) return texts.inspectSneak;
+        wchar_t name[32]{};
+        const UINT code = MapVirtualKeyW(static_cast<UINT>(selection.inspectKey), MAPVK_VK_TO_VSC_EX);
+        const LONG extended = (code & 0xFF00) != 0 ? 1 << 24 : 0;
+        if (GetKeyNameTextW(static_cast<LONG>((code & 0xFF) << 16) | extended, name, static_cast<int>(std::size(name))) > 0) return name;
+        return L"N° " + std::to_wstring(selection.inspectKey);
+    }
+
     void drawButton(const Drawing::Canvas& canvas, const int id, const wchar_t* text, Drawing::ButtonState state) {
         using Drawing::Icon;
         switch (id) {
             case PlayButton: return Drawing::playButton(canvas, text, fonts.button, state, dpi);
             case UpdateButton: return Drawing::updateButton(canvas, text, static_cast<float>(updateProgress.value_or(0)) / 100, fonts.text, state, dpi);
-            case NavigationHome: state.chosen = page == Page::Home; return Drawing::navigation(canvas, Icon::Home, state, dpi);
-            case NavigationCosmetics: state.chosen = page == Page::Cosmetics; return Drawing::navigation(canvas, Icon::Hanger, state, dpi);
-            case NavigationOutfits: state.chosen = page == Page::Outfits; return Drawing::navigation(canvas, Icon::Shirt, state, dpi);
-            case NavigationPerformance: state.chosen = page == Page::Performance; return Drawing::navigation(canvas, Icon::Bolt, state, dpi);
-            case NavigationSettings: state.chosen = page == Page::Settings; return Drawing::navigation(canvas, Icon::Gear, state, dpi);
+            case NavigationHome: state.chosen = page == Page::Home; return Drawing::navigation(canvas, Icon::Home, text, fonts.text, state, dpi);
+            case NavigationCosmetics: state.chosen = page == Page::Cosmetics; return Drawing::navigation(canvas, Icon::Hanger, text, fonts.text, state, dpi);
+            case NavigationOutfits: state.chosen = page == Page::Outfits; return Drawing::navigation(canvas, Icon::Shirt, text, fonts.text, state, dpi);
+            case NavigationPerformance: state.chosen = page == Page::Performance; return Drawing::navigation(canvas, Icon::Bolt, text, fonts.text, state, dpi);
+            case NavigationSettings: state.chosen = page == Page::Settings; return Drawing::navigation(canvas, Icon::Gear, text, fonts.text, state, dpi);
+            case HomeRandom: return Drawing::button(canvas, Icon::Dice, text, fonts.text, state, dpi);
+            case HomeOutfits: return Drawing::button(canvas, Icon::Shirt, text, fonts.text, state, dpi);
+            case InspectKey: return Drawing::key(canvas, keyLabel().c_str(), isChoosingKey, fonts.text, state, dpi);
             case RandomButton: return Drawing::button(canvas, Icon::Dice, text, fonts.text, state, dpi);
             case ClearButton: return Drawing::button(canvas, Icon::Cross, text, fonts.text, state, dpi);
             case CopyButton: return Drawing::button(canvas, Icon::Hanger, text, fonts.text, state, dpi);
@@ -920,17 +953,46 @@ namespace {
         }
     }
 
+    /// One step of the lights. The timer stops when all of them are where they must be.
+    void moveGlows() {
+        bool isMoving = false;
+        for (auto light = glows.begin(); light != glows.end();) {
+            auto& [target, glow] = *light;
+            if (!IsWindow(target)) {
+                light = glows.erase(light);
+                continue;
+            }
+            POINT cursor{};
+            GetCursorPos(&cursor);
+            const float wanted = WindowFromPoint(cursor) == target && IsWindowEnabled(target) ? 1.f : 0.f;
+            if (glow != wanted) {
+                glow = wanted > glow ? std::min(wanted, glow + 0.17f) : std::max(wanted, glow - 0.1f);
+                InvalidateRect(target, nullptr, FALSE);
+                isMoving = isMoving || glow != wanted;
+            }
+            ++light;
+        }
+        if (!isMoving) KillTimer(window, glowTimer);
+    }
+
     /// Everything is a control of Windows with our own look: the keyboard and the screen readers work with them.
     LRESULT drawControl(const NMCUSTOMDRAW& draw) {
         if (draw.dwDrawStage != CDDS_PREPAINT) return CDRF_DODEFAULT;
 
         const HWND target = draw.hdr.hwndFrom;
+        // The light comes and goes softly
+        const bool isHovered = (draw.uItemState & CDIS_HOT) != 0;
+        float& glow = glows[target];
+        const float wanted = isHovered ? 1.f : 0.f;
+        if (glow != wanted) SetTimer(window, glowTimer, 15, nullptr);
+
         const Drawing::ButtonState state{
-            .hovered = (draw.uItemState & CDIS_HOT) != 0,
+            .hovered = isHovered,
             .pressed = (draw.uItemState & CDIS_SELECTED) != 0,
             .disabled = (draw.uItemState & CDIS_DISABLED) != 0 || !IsWindowEnabled(target),
             .focused = GetFocus() == target && (SendMessageW(target, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS) == 0,
             .chosen = SendMessageW(target, BM_GETCHECK, 0, 0) == BST_CHECKED,
+            .glow = glow,
         };
 
         wchar_t text[128]{};
@@ -950,6 +1012,8 @@ namespace {
         startFromBackdrop(canvas, draw.hwndItem);
         if (draw.CtlID == PreviewBox) {
             drawPreview(canvas);
+        } else if (draw.CtlID == HomePreview) { // In front of the scenery
+            Drawing::picture(canvas, canvas.area, Preview::player(selection, canvas.area.right, canvas.area.bottom, previewYaw, animationTime()));
         } else {
             wchar_t text[256]{};
             GetWindowTextW(draw.hwndItem, text, static_cast<int>(std::size(text)));
@@ -974,15 +1038,37 @@ namespace {
         const auto place = [](const int id, const int x, const int y, const int width, const int height) {
             SetWindowPos(control(id), nullptr, scaled(x), scaled(y), scaled(width), scaled(height), SWP_NOZORDER | SWP_NOACTIVATE);
         };
-        for (const Place& item : places) place(item.id, item.x, item.y, item.width, item.height);
-        for (int i = 0; i < 5; i++) place(NavigationHome + i, 12, 92 + 62 * i, 52, 52);
-        for (int i = 0; i < static_cast<int>(kept.size()); i++) place(FirstKept + i, 100 + 141 * (i % 6), 84 + 140 * (i / 6), 131, 132);
-        for (int i = 0; i < static_cast<int>(readyOutfits.size()); i++) place(FirstReady + i, 100 + 141 * i, 450, 131, 132);
+        for (const Place& item : places) place(item.id, contentLeft + item.x, item.y, item.width, item.height);
+        for (int i = 0; i < 5; i++) place(NavigationHome + i, 12, 92 + 52 * i, sideWidth - 24, 44);
+        for (int i = 0; i < static_cast<int>(kept.size()); i++) place(FirstKept + i, contentLeft + 100 + 141 * (i % 6), 84 + 140 * (i / 6), 131, 132);
+        for (int i = 0; i < static_cast<int>(readyOutfits.size()); i++) place(FirstReady + i, contentLeft + 100 + 141 * i, 450, 131, 132);
         SendMessageW(control(SearchEdit), WM_SETFONT, reinterpret_cast<WPARAM>(fonts.text), TRUE);
-        for (int i = 0; i < static_cast<int>(outfitSlots.size()); i++) place(FirstOutfit + i, 100 + 213 * i, 412, 197, 148);
-        for (int i = 0; i < static_cast<int>(Cosmetics::slotCount); i++) place(FirstCategory + i, 96, 84 + 40 * i, 156, 36);
+        for (int i = 0; i < static_cast<int>(outfitSlots.size()); i++) place(FirstOutfit + i, contentLeft + 100 + 213 * i, 412, 197, 148);
+        for (int i = 0; i < static_cast<int>(Cosmetics::slotCount); i++) place(FirstCategory + i, contentLeft + 96, 84 + 40 * i, 156, 36);
         createCards();
         showPage(page);
+    }
+
+    /// The key that shows the knife: once it is clicked, the next press on the keyboard is the answer.
+    LRESULT CALLBACK keyProcedure(const HWND target, const UINT message, const WPARAM wParam, const LPARAM lParam, UINT_PTR, DWORD_PTR) {
+        if (message == WM_NCDESTROY) RemoveWindowSubclass(target, &keyProcedure, 0);
+        if (isChoosingKey) {
+            if (message == WM_GETDLGCODE) return DLGC_WANTALLKEYS | DLGC_WANTARROWS | DLGC_WANTTAB;
+            if (message == WM_KILLFOCUS) isChoosingKey = false;
+            if (message == WM_KEYUP || message == WM_CHAR || message == WM_SYSKEYUP) return 0;
+            if (message == WM_KEYDOWN || message == WM_SYSKEYDOWN) {
+                isChoosingKey = false;
+                selection.inspectKey = wParam == VK_ESCAPE ? 0 : static_cast<int>(wParam);
+                if (!selection.inspects) {
+                    selection.inspects = true;
+                    SendMessageW(control(InspectBox), BM_SETCHECK, BST_CHECKED, 0);
+                }
+                saveSelection();
+                if (selection.inspectKey != 0 && gameState == Game::State::Closed) showHint(texts.inspectChosen);
+                return 0;
+            }
+        }
+        return DefSubclassProc(target, message, wParam, lParam);
     }
 
     /// Follows the mouse wherever the player clicks: a slider of Windows only moves by steps outside of its handle.
@@ -1045,6 +1131,9 @@ namespace {
         create(L"BUTTON", texts.removeAll, button, ClearButton);
         grid = create(gridClass, L"", WS_CLIPCHILDREN, Grid);
         create(L"STATIC", L"", label, PreviewBox);
+        create(L"STATIC", L"", label, HomePreview);
+        create(L"BUTTON", texts.random, button, HomeRandom);
+        create(L"BUTTON", texts.outfits, button, HomeOutfits);
         create(L"STATIC", texts.dragToTurn, label, HintLabel);
         SendMessageW(create(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, SearchEdit), EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(texts.search));
         SendMessageW(control(SearchEdit), EM_LIMITTEXT, 40, 0);
@@ -1057,6 +1146,7 @@ namespace {
         create(L"BUTTON", texts.everyoneTitle, box, EveryoneBox);
         create(L"BUTTON", texts.holdTitle, box, HoldBox);
         create(L"BUTTON", texts.inspectTitle, box, InspectBox);
+        SetWindowSubclass(create(L"BUTTON", texts.inspectSneak, button, InspectKey), &keyProcedure, 0, 0);
         const auto createSlider = [&](const Control id, const wchar_t* text, const int low, const int high, const int usual, const int step) {
             const HWND slider = create(TRACKBAR_CLASSW, text, WS_TABSTOP | TBS_NOTICKS | TBS_FIXEDLENGTH, id);
             SendMessageW(slider, TBM_SETRANGE, FALSE, MAKELPARAM(low, high));
@@ -1111,7 +1201,13 @@ namespace {
             case ForgetButton: return forgetKept();
             case NavigationPerformance: return showPage(Page::Performance);
             case NavigationSettings: return showPage(Page::Settings);
+            case HomeRandom:
             case RandomButton: return chooseRandomly();
+            case HomeOutfits: return showPage(Page::Outfits);
+            case InspectKey:
+                isChoosingKey = !isChoosingKey;
+                if (isChoosingKey) showHint(texts.inspectHelp);
+                return redraw(InspectKey);
             case ClearButton: return removeAll();
             case EveryoneBox: return toggle(selection.onEveryone);
             case InspectBox: return toggle(selection.inspects);
@@ -1240,7 +1336,8 @@ namespace {
 
             case WM_TIMER:
                 if (wParam == refreshTimer) refresh();
-                else if (!IsIconic(window)) redraw(PreviewBox);
+                else if (wParam == glowTimer) moveGlows();
+                else if (!IsIconic(window)) redraw(page == Page::Home ? HomePreview : PreviewBox);
                 return 0;
 
             case messageLoaded:
@@ -1319,9 +1416,9 @@ namespace {
             case WM_LBUTTONDOWN: {
                 const POINT place{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
                 RECT area;
-                GetWindowRect(control(PreviewBox), &area);
+                GetWindowRect(control(page == Page::Home ? HomePreview : PreviewBox), &area);
                 MapWindowPoints(nullptr, window, reinterpret_cast<POINT*>(&area), 2);
-                if (page == Page::Cosmetics && PtInRect(&area, place)) {
+                if ((page == Page::Cosmetics || page == Page::Home) && PtInRect(&area, place)) {
                     previewGrab = place;
                     SetCapture(window);
                 }
@@ -1332,7 +1429,7 @@ namespace {
                     const int x = GET_X_LPARAM(lParam);
                     previewYaw = std::fmod(previewYaw + static_cast<float>(x - previewGrab->x) * 0.8f * USER_DEFAULT_SCREEN_DPI / static_cast<float>(dpi), 360.f);
                     previewGrab->x = x;
-                    redraw(PreviewBox);
+                    redraw(page == Page::Home ? HomePreview : PreviewBox);
                 }
                 return 0;
             case WM_LBUTTONUP:

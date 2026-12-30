@@ -399,7 +399,7 @@ namespace Cosmetics {
         return script + ",\n\"v.reka_look = q.life_time - v.reka_from;\"";
     }
 
-    std::string armScript(const std::string_view knife, const bool inspects) {
+    std::string armScript(const std::string_view knife, const std::string& inspection) {
         std::string swords;
         for (const Tier& tier : tiers()) {
             const std::string_view name = tier.sword;
@@ -414,7 +414,7 @@ namespace Cosmetics {
 "v.reka_since = )" + isFirstPerson + R"( && v.reka_sword && (!(v.reka_had ?? 0) || (v.player_arm_height ?? 1) < 0.15) ? q.life_time : (v.reka_since ?? 0);",
 "v.reka_had = )" + isFirstPerson + R"( ? v.reka_sword : (v.reka_had ?? 0);",
 "v.reka_age = q.life_time - v.reka_since;",
-)" + movesScript(moves.takeOut.length, moves.inspect.length, "v.attack_time", inspects ? "(v.reka_sword && q.is_sneaking)" : "0", isFirstPerson);
+)" + movesScript(moves.takeOut.length, moves.inspect.length, "v.attack_time", "(v.reka_sword && " + inspection + ")", isFirstPerson);
     }
 
     std::string armRenderController() {
