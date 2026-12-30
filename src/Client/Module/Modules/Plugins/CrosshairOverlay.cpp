@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <vector>
 
 #include "Client.hpp"
@@ -31,7 +32,7 @@ void CrosshairOverlay::defaultConfig() {
 void CrosshairOverlay::settingsRender(float settingsOffset) {
     initSettingsPage();
     addHeader("Shape");
-    addDropdown("Style", "", {"Cross", "T", "X", "Circle", "Arrow", "Dot"}, "style", true);
+    addDropdown("Style", "", {"Cross", "T", "X", "Circle", "Arrow", "Dot", "Square", "Triangle", "Corners"}, "style", true);
     addSlider("Length", "Or the size of the circle and of the dot.", "length", 30.f, 1.f);
     addSlider("Gap", "The empty space in the middle.", "gap", 20.f, 0.f, false);
     addSlider("Thickness", "", "thickness", 8.f, 1.f);
@@ -70,6 +71,16 @@ void CrosshairOverlay::onRender(RenderEvent& event) {
     } else if (style == "Arrow") {
         for (const float x : {-0.6f, 0.6f}) lines.push_back({middle, ImVec2(middle.x + x * length * 1.4f, middle.y + length * 1.4f)});
     }
+
+    const float reach = gap + length;
+    const auto join = [&](const std::initializer_list<ImVec2> points, const bool isClosed) {
+        for (const ImVec2* point = points.begin(); point + 1 < points.end(); point++) lines.push_back({point[0], point[1]});
+        if (isClosed) lines.push_back({*(points.end() - 1), *points.begin()});
+    };
+    const auto at = [&](const float x, const float y) { return ImVec2(middle.x + x * reach, middle.y + y * reach); };
+    if (style == "Square") join({at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)}, true);
+    else if (style == "Triangle") join({at(0, -1.1f), at(1, 0.7f), at(-1, 0.7f)}, true);
+    else if (style == "Corners") for (const float x : {-1.f, 1.f}) for (const float y : {-1.f, 1.f}) join({at(x * 0.4f, y), at(x, y), at(x, y * 0.4f)}, false);
 
     auto* list = ImGui::GetBackgroundDrawList();
     const D2D1_COLOR_F color = getColor("crosshair");

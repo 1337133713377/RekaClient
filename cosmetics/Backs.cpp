@@ -310,6 +310,71 @@ namespace Cosmetics {
             }
             return done(std::move(model));
         }
+        Model greatsword() {
+            Model model = Model::worn();
+            const size_t bone = addTied(model, "reka_greatsword", 35, 0.6f);
+            const float z = behind + 0.6f;
+            model.addBox(bone, {-1.8f, 1, z}, {3.6f, 22, 0.9f}, [](const Face face, const int x, const int y, int, int) { return face == South || face == North ? (x == 0 || x == 3 ? hex(0xeef2fa) : (x + y / 6) % 3 == 1 ? hex(0x7f8aa0) : hex(0xa8b2c6)) : hex(0xc8d0e0); });
+            model.addBox(bone, {-3.6f, 23, z - 0.4f}, {7.2f, 1.4f, 1.7f}, hex(0xe0b03a));
+            model.addBox(bone, {-0.7f, 24.4f, z}, {1.4f, 5.6f, 1}, grain(hex(0x5a2a3a)));
+            model.addBox(bone, {-1, 30, z - 0.3f}, {2, 1.6f, 1.6f}, hex(0xe03a5a));
+            return done(std::move(model));
+        }
+        Model umbrella() {
+            Model model = Model::worn();
+            const size_t bone = addTied(model, "reka_umbrella", -34);
+            model.addBox(bone, {-1.3f, 9, behind}, {2.6f, 14, 2.6f}, [](Face, const int x, const int y, int, int) { return (x + y / 7) % 2 ? hex(0xe03a4a) : hex(0xfbf4f4); });
+            model.addBox(bone, {-0.4f, 5, behind + 0.9f}, {0.8f, 4, 0.8f}, hex(0xc8ccd6));
+            model.addBox(bone, {-0.5f, 23, behind + 0.8f}, {1, 5, 1}, grain(hex(0x7a4a26)));
+            model.addBox(bone, {-0.5f, 28, behind + 0.8f}, {3, 1, 1}, grain(hex(0x7a4a26)));
+            return done(std::move(model));
+        }
+        Model skateboard() {
+            Model model = Model::worn();
+            const size_t bone = addTied(model, "reka_skateboard", 20);
+            model.addBox(bone, {-2.6f, 8, behind + 0.4f}, {5.2f, 20, 0.8f}, [](const Face face, const int x, const int y, int, int) {
+                if (face != South) return hex(0x2a2833);
+                return (y + x) % 7 < 2 ? hex(0x5affb0) : (y + x) % 7 < 4 ? hex(0xff5ad0) : hex(0x3a2a7a);
+            });
+            for (const float y : {10.5f, 24.f}) for (const float x : {-2.8f, 1.4f}) model.addBox(bone, {x, y, behind + 1.2f}, {1.4f, 1.4f, 1.2f}, hex(0xffe08a));
+            return done(std::move(model));
+        }
+        Model bow() {
+            Model model = Model::worn();
+            const size_t bone = addTied(model, "reka_bow", 40, 0.2f);
+            const Image picture = Image::fromText({"....www", "..wwb.s", ".wb...s", ".w....s", "wb....s", "wb....s", "kb....s", "kb....s", "wb....s", "wb....s", ".w....s", ".wb...s", "..wwb.s", "....www"}, {{'w', hex(0x9a6434)}, {'b', hex(0x6a4020)}, {'k', hex(0x8a4bff)}, {'s', hex(0xe8e4f0)}});
+            model.addPicture(bone, picture, {-3.5f, 27, behind + 0.4f}, 1.25f, 1);
+            return done(std::move(model));
+        }
+        Model fishingRod() {
+            Model model = Model::worn();
+            const size_t bone = addTied(model, "reka_rod", -30);
+            model.addBox(bone, {-0.5f, 4, behind}, {1, 8, 1}, grain(hex(0x7a4a26)));
+            model.addBox(bone, {-0.3f, 12, behind + 0.2f}, {0.6f, 22, 0.6f}, hex(0xb98a5a));
+            model.addBox(bone, {-1.4f, 11, behind - 0.2f}, {2.8f, 2, 1.8f}, hex(0x5a6070));
+            Bone& line = model.add("reka_line", "reka_rod", {0, 34, behind + 0.5f}, {0, 0, 30});
+            line.turn[2] = {.amplitude = 6, .speed = 90};
+            model.addBox(model.bones.size() - 1, {-0.1f, 26, behind + 0.4f}, {0.2f, 8, 0.2f}, hex(0xe8e8f0));
+            const Image fish = Image::fromText({"....oo..", "o.oooooo", "ooowoowk", "o.oooooo", "....oo.."}, {{'o', hex(0xff8a2e)}, {'w', hex(0xffffff)}, {'k', hex(0x23222c)}});
+            model.addPicture(model.bones.size() - 1, fish, {-2.4f, 26, behind}, 0.6f, 1);
+            return done(std::move(model));
+        }
+        Model clock() {
+            Model model = Model::worn();
+            Image face(14, 14);
+            face.ellipse({7, 7}, 7, 7, hex(0xe0b03a));
+            face.ellipse({7, 7}, 5.8f, 5.8f, hex(0xfbf6e8));
+            for (int i = 0; i < 12; i += 3) face.set(static_cast<int>(6.6f + 4.8f * std::sin(static_cast<float>(i) * 0.5236f)), static_cast<int>(6.6f - 4.8f * std::cos(static_cast<float>(i) * 0.5236f)), hex(0x23222c));
+            model.addPicture(body, face, {-5.6f, 23.6f, behind}, 0.8f, 1.4f);
+            const auto hand = [&](const char* name, const float length, const float rate, const Rgba color) {
+                Bone& bone = model.add(name, "body", {0, 18, behind + 1.6f});
+                bone.turn[2] = {.rate = rate, .period = 360 / rate};
+                model.addBox(model.bones.size() - 1, {-0.3f, 18, behind + 1.5f}, {0.6f, length, 0.3f}, color);
+            };
+            hand("reka_hour", 2.6f, 15, hex(0x23222c));
+            hand("reka_minute", 4, 180, hex(0xe03a4a));
+            return done(std::move(model));
+        }
     }
 
     std::span<const Item> backs() {
@@ -336,6 +401,12 @@ namespace Cosmetics {
             {"cat_tail", {"Cat Tail", "Queue de chat"}, catTail},
             {"dragon_tail", {"Dragon Tail", "Queue de dragon"}, dragonTail},
             {"demon_tail", {"Demon Tail", "Queue de démon"}, demonTail},
+            {"greatsword", {"Greatsword", "Espadon"}, greatsword},
+            {"umbrella", {"Umbrella", "Parapluie"}, umbrella},
+            {"skateboard", {"Skateboard", "Skateboard"}, skateboard},
+            {"bow", {"Bow", "Arc"}, bow},
+            {"fishing_rod", {"Fishing Rod", "Canne à pêche"}, fishingRod},
+            {"clock", {"Clock", "Horloge"}, clock},
         };
         return list;
     }

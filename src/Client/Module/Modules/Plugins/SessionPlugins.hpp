@@ -7,6 +7,7 @@
 #include <string>
 
 #include "../HUDModule.hpp"
+#include "Client/Language/Language.hpp"
 #include "Events/Input/MouseEvent.hpp"
 #include "Modules/Misc/Input/GUIMouseListener.hpp"
 
@@ -14,6 +15,7 @@
 class SessionInfo : public HUDModule {
     const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     std::atomic<int> clicks = 0; ///< Counted by the thread of the window
+    std::chrono::steady_clock::time_point counted = start; ///< Until when the total time is right
 
     void onMouse(MouseEvent& event) {
         const auto button = event.getButton();
@@ -25,17 +27,26 @@ public:
 
 protected:
     std::string getDisplayValue() override {
-        const auto minutes = std::chrono::duration_cast<std::chrono::minutes>(std::chrono::steady_clock::now() - start).count();
-        const std::string time = minutes >= 60 ? std::format("{} h {:02}", minutes / 60, minutes % 60) : std::format("{} min", minutes);
-        return getOps<bool>("clicks") ? time + ", " + std::to_string(clicks.load()) + " clicks" : time;
+        const auto now = std::chrono::steady_clock::now();
+        float& total = getOps<float>("totalMinutes"); // Saved with the other settings when the game closes
+        for (; now - counted >= std::chrono::minutes(1); counted += std::chrono::minutes(1)) total += 1;
+
+        const auto written = [](const long long minutes) { return minutes >= 60 ? std::format("{} h {:02}", minutes / 60, minutes % 60) : std::format("{} min", minutes); };
+        std::string text = written(std::chrono::duration_cast<std::chrono::minutes>(now - start).count());
+        if (getOps<bool>("clicks")) text += ", " + std::to_string(clicks.load()) + Language::pick(" clicks", " clics");
+        if (getOps<bool>("total")) text += Language::pick("\nIn all: ", "\nEn tout : ") + written(static_cast<long long>(total));
+        return text;
     }
     void customConfig() override {
         setDef("text", std::string("Playing for {value}"));
         setDef("clicks", true);
+        setDef("total", true);
+        setDef("totalMinutes", 0.f);
     }
     void customSettings() override {
         addHeader("Main");
         addToggle("Count the Clicks", "", "clicks");
+        addToggle("Total Time", "Shows how long you have played with Rekaclient.", "total");
     }
     void customInit() override { Listen(this, MouseEvent, &SessionInfo::onMouse) }
     void customCleanup() override { Deafen(this, MouseEvent, &SessionInfo::onMouse) }

@@ -4,6 +4,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -12,7 +13,9 @@
 #include <random>
 
 #include <cosmetics/Preview.hpp>
+#include <imgui/stb.h>
 
+#include <Client/Language/Language.hpp>
 #include <Client/Module/Modules/ClickGUI/ClickGUI.hpp>
 #include <Utils/BackgroundTasks.hpp>
 #include <Utils/Logger/Logger.hpp>
@@ -35,6 +38,18 @@ namespace {
 
     void load() {
         isLoaded = true;
+        // The cape that the player made in the launcher
+        std::ifstream cape(std::filesystem::path(Utils::getClientPath()) / "cape.png", std::ios::binary);
+        const std::vector<char> bytes{std::istreambuf_iterator<char>(cape), std::istreambuf_iterator<char>()};
+        int width = 0, height = 0, channels = 0;
+        if (!bytes.empty()) {
+            const std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> pixels(stbi_load_from_memory(reinterpret_cast<const stbi_uc*>(bytes.data()), static_cast<int>(bytes.size()), &width, &height, &channels, 4), &stbi_image_free);
+            if (pixels) {
+                Cosmetics::Image picture(width, height);
+                std::memcpy(picture.pixels.data(), pixels.get(), picture.pixels.size() * sizeof(Cosmetics::Rgba));
+                Cosmetics::setCustomCape(picture);
+            }
+        }
         std::ifstream file(savedChoice(), std::ios::binary);
         selection = Cosmetics::Selection::parse(std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()));
     }
@@ -160,6 +175,17 @@ namespace {
         drawMosaic(player, rest, opacity);
     }
 
+    /// The ones that the player keeps in the launcher, one after the other.
+    void wearNextOutfit() {
+        std::ifstream file(std::filesystem::path(Utils::getClientPath()) / "outfits.txt", std::ios::binary);
+        std::vector<std::string> codes;
+        for (std::string line; std::getline(file, line);) if (Cosmetics::Selection outfit; outfit.wear(line)) codes.push_back(outfit.toCode());
+        if (codes.empty()) return FlarialGUI::Notify(Language::pick("Keep some outfits in the launcher first.", "Garde d'abord des tenues dans le lanceur."));
+        const auto current = std::ranges::find(codes, selection.toCode());
+        selection.wear(current == codes.end() || current + 1 == codes.end() ? codes.front() : *(current + 1));
+        save();
+    }
+
     void chooseRandomly() {
         static std::mt19937 generator(std::random_device{}());
         selection.chooseRandomly(generator);
@@ -178,7 +204,7 @@ void CosmeticsPage::draw(const Area& area, const float opacity) {
     Area chip{area.x, area.y, 0, Menu::size(0.026f)};
     for (size_t slot = 0; slot < Cosmetics::slotCount; slot++) {
         const auto& kind = Cosmetics::allSlots()[slot];
-        const std::string name = (selection.get(static_cast<Slot>(slot)) ? "• " : "") + std::string(kind.name.english);
+        const std::string name = (selection.get(static_cast<Slot>(slot)) ? "• " : "") + std::string(kind.name.in(Language::isFrench()));
         const float width = FlarialGUI::getFlarialTextSize(FlarialGUI::to_wide(name).c_str(), 0, 0, DWRITE_TEXT_ALIGNMENT_CENTER, Menu::size(0.0135f) / 0.18f, DWRITE_FONT_WEIGHT_NORMAL).x + Menu::size(0.02f);
         if (chip.x + width > area.x + area.width) chip.x = area.x, chip.y += chip.height + gap;
         if (Menu::chip(name, chip, category == static_cast<Slot>(slot), opacity)) {
@@ -202,14 +228,14 @@ void CosmeticsPage::draw(const Area& area, const float opacity) {
     drawPreview(preview, opacity);
     float line = preview.y + preview.height + gap;
     const float half = (previewWidth - gap) / 2;
-    if (Menu::button("Surprise me", {previewLeft, line, half, buttonHeight}, Menu::color("primary1"), opacity, 0.0135f)) chooseRandomly();
-    if (Menu::button("Take all off", {previewLeft + half + gap, line, half, buttonHeight}, Menu::color("secondary1"), opacity, 0.0135f)) {
+    if (Menu::button(Language::of("Surprise me"), {previewLeft, line, half, buttonHeight}, Menu::color("primary1"), opacity, 0.0135f)) chooseRandomly();
+    if (Menu::button(Language::of("Take all off"), {previewLeft + half + gap, line, half, buttonHeight}, Menu::color("secondary1"), opacity, 0.0135f)) {
         for (size_t slot = 0; slot < Cosmetics::slotCount; slot++) selection.set(static_cast<Slot>(slot), nullptr);
         save();
     }
     line += buttonHeight + gap;
     if (isKnife) {
-        if (Menu::button(selection.holdsLikeCs ? "Held like in CS2" : "Held like a sword", {previewLeft, line, previewWidth, buttonHeight}, Menu::color(selection.holdsLikeCs ? "modCardEnabled" : "secondary1"), opacity, 0.0125f)) {
+        if (Menu::button(Language::of(selection.holdsLikeCs ? "Held like in CS2" : "Held like a sword"), {previewLeft, line, previewWidth, buttonHeight}, Menu::color(selection.holdsLikeCs ? "modCardEnabled" : "secondary1"), opacity, 0.0125f)) {
             selection.holdsLikeCs = !selection.holdsLikeCs;
             save();
         }
@@ -225,14 +251,17 @@ void CosmeticsPage::draw(const Area& area, const float opacity) {
             }
             Menu::write(text + std::to_string(value), {left + step, line, half - 2 * step, buttonHeight}, 0.0115f, Menu::color("globalText", opacity));
         };
-        number("Size ", selection.knifeSize, Cosmetics::Selection::smallestKnifeSize, Cosmetics::Selection::largestKnifeSize, previewLeft);
-        number("Hand FOV ", selection.handFov, Cosmetics::Selection::smallestHandFov, Cosmetics::Selection::largestHandFov, previewLeft + half + gap);
-    } else if (Menu::button(selection.onEveryone ? "On everyone: yes" : "On everyone: no", {previewLeft, line, previewWidth, buttonHeight}, Menu::color(selection.onEveryone ? "modCardEnabled" : "secondary1"), opacity, 0.0135f)) {
-        selection.onEveryone = !selection.onEveryone;
-        save();
+        number(Language::pick("Size ", "Taille "), selection.knifeSize, Cosmetics::Selection::smallestKnifeSize, Cosmetics::Selection::largestKnifeSize, previewLeft);
+        number(Language::pick("Hand FOV ", "FOV "), selection.handFov, Cosmetics::Selection::smallestHandFov, Cosmetics::Selection::largestHandFov, previewLeft + half + gap);
+    } else {
+        if (Menu::button(Language::of(selection.onEveryone ? "On everyone: yes" : "On everyone: no"), {previewLeft, line, half, buttonHeight}, Menu::color(selection.onEveryone ? "modCardEnabled" : "secondary1"), opacity, 0.0125f)) {
+            selection.onEveryone = !selection.onEveryone;
+            save();
+        }
+        if (Menu::button(Language::of("Next outfit"), {previewLeft + half + gap, line, half, buttonHeight}, Menu::color("secondary1"), opacity, 0.0125f)) wearNextOutfit();
     }
     line += buttonHeight + gap * 0.5f;
-    Menu::write(hasChanged ? "Restart from the launcher to see it" : "Made for the next start of the game", {previewLeft, line, previewWidth, Menu::size(0.022f)}, 0.0122f,
+    Menu::write(Language::of(hasChanged ? "Restart from the launcher to see it" : "Made for the next start of the game"), {previewLeft, line, previewWidth, Menu::size(0.022f)}, 0.0122f,
                 Menu::color(hasChanged ? "logo" : "settingsSubtext", opacity));
 
     // The cards
@@ -267,7 +296,7 @@ void CosmeticsPage::draw(const Area& area, const float opacity) {
             ImGui::GetBackgroundDrawList()->AddLine(ImVec2(x - reach, y - reach), ImVec2(x + reach, y + reach), paint, Menu::size(0.0022f));
             ImGui::GetBackgroundDrawList()->AddLine(ImVec2(x + reach, y - reach), ImVec2(x - reach, y + reach), paint, Menu::size(0.0022f));
         }
-        const char* name = item ? item->name.english : category == Slot::Finish ? "Like the sword" : "None";
+        const char* name = item ? item->name.in(Language::isFrench()) : category == Slot::Finish ? Language::pick("Like the sword", "Comme l'épée") : Language::pick("None", "Aucun");
         Menu::write(name, {card.x + margin, card.y + height - label, width - 2 * margin, label * 0.9f}, 0.0132f, Menu::color("globalText", opacity * (isChosen ? 1 : 0.85f)));
 
         if (Menu::isClicked(card) && !isChosen) {

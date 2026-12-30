@@ -265,8 +265,8 @@ float FlarialGUI::Slider(int index, float x, float y, float& startingPoint, cons
 
 	if (settingName == "uiscale") {
 		auto module = ModuleManager::getModule(moduleName);
-		if (module && module->prevAlignments.size() != 100)
-			module->prevAlignments.resize(100, DWRITE_TEXT_ALIGNMENT_JUSTIFIED);
+		if (module && module->prevAlignments.size() != 200)
+			module->prevAlignments.resize(200, DWRITE_TEXT_ALIGNMENT_JUSTIFIED);
 	}
 
 	return percentage;

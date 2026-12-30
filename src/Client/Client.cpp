@@ -77,6 +77,7 @@ namespace {
         addSetting("pageScrollMultiplier", 5.0f);
         addSetting("snappinglines", true);
         addSetting("resettableSettings", true);
+        addSetting("language", std::string("Automatic"));
         addSetting("clearTextBoxWhenClicked", true);
         addSetting("autosearch", false);
 

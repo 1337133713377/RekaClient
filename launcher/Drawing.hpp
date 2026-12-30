@@ -46,11 +46,17 @@ namespace Drawing {
         bool chosen;
     };
 
-    enum class Icon { None, Home, Hanger, Bolt, Gear, Folder, Code, Dice, Cross, Play, Download };
+    enum class Icon { None, Home, Hanger, Shirt, Bolt, Gear, Folder, Code, Dice, Cross, Play, Download, Plus };
 
     struct Fonts {
         HFONT title, heading, button, text, details;
     };
+
+    constexpr int themeCount = 6; ///< Purple, blue, red, green, pink and orange
+    void useTheme(int theme);
+
+    /// Any picture that Windows can open. Empty when it cannot.
+    Cosmetics::Image load(const wchar_t* file);
 
     /// Everything below draws on the whole area of the canvas, unless a place is given. The sizes are the ones of a screen at 100 %.
     void fill(const Canvas& canvas, const RECT& area, COLORREF color, int opacity = 255, float radius = 0);
@@ -67,6 +73,8 @@ namespace Drawing {
     void updateButton(const Canvas& canvas, const wchar_t* label, float progress, HFONT font, const ButtonState& state, int dpi);
     void category(const Canvas& canvas, const wchar_t* label, bool isUsed, HFONT font, const ButtonState& state, int dpi);
     void card(const Canvas& canvas, const Cosmetics::Image* image, const wchar_t* label, const wchar_t* above, const Fonts& fonts, const ButtonState& state, int dpi);
+    /// A place for an outfit. Without a picture, a cross says that something can be put there.
+    void outfit(const Canvas& canvas, const Cosmetics::Image* image, const wchar_t* label, const Fonts& fonts, const ButtonState& state, int dpi);
     void option(const Canvas& canvas, const wchar_t* title, const wchar_t* details, const Fonts& fonts, bool hasSwitch, const ButtonState& state, int dpi);
     /// The position goes from 0 to 1.
     void slider(const Canvas& canvas, const wchar_t* title, const wchar_t* value, float position, const Fonts& fonts, const ButtonState& state, int dpi);

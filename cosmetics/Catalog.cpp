@@ -29,9 +29,9 @@ namespace Cosmetics {
 
     const Model& cachedModel(const Item& item) {
         static std::mutex mutex; // The previews may be drawn beside the window
-        static std::map<const Item*, Model> known;
+        static std::map<std::pair<const Item*, int>, Model> known; // The old ones stay: someone may be drawing them
         const std::lock_guard lock(mutex);
-        const auto [place, isNew] = known.try_emplace(&item);
+        const auto [place, isNew] = known.try_emplace({&item, isCustomCape(item) ? customCapeVersion() : 0});
         if (isNew) place->second = item.build();
         return place->second;
     }
@@ -43,6 +43,7 @@ namespace Cosmetics {
         for (size_t slot = 0; slot < slotCount; slot++) {
             const auto items = allSlots()[slot].items;
             chosen[slot] = isBehind(static_cast<Slot>(slot)) && static_cast<Slot>(slot) != onBack ? nullptr : &items[below(items.size())];
+            if (chosen[slot] && isCustomCape(*chosen[slot]) && !hasCustomCape()) chosen[slot] = &items.front();
         }
     }
 
@@ -95,5 +96,29 @@ namespace Cosmetics {
         flag("fewer_particles", fewerParticles);
         text += std::string("hold:") + (holdsLikeCs ? "cs2" : "sword") + "\nhand_fov:" + std::to_string(handFov) + "\nknife_size:" + std::to_string(knifeSize) + "\n";
         return text;
+    }
+
+    namespace {
+        constexpr std::string_view codeStart = "REKA|";
+    }
+
+    std::string Selection::toCode() const {
+        std::string code(codeStart);
+        for (size_t slot = 0; slot < slotCount; slot++)
+            if (chosen[slot]) code += std::string(allSlots()[slot].id) + ":" + chosen[slot]->id + "|";
+        if (get(Slot::Knife)) code += std::string("hold:") + (holdsLikeCs ? "cs2" : "sword") + "|knife_size:" + std::to_string(knifeSize) + "|";
+        return code + "end";
+    }
+
+    bool Selection::wear(const std::string_view code) {
+        // It may come with the rest of a message
+        const size_t start = code.find(codeStart), end = code.find("|end", start == std::string_view::npos ? 0 : start);
+        if (start == std::string_view::npos || end == std::string_view::npos || end - start > 1000) return false;
+        std::string text(code.substr(start + codeStart.size() - 1, end - start - codeStart.size() + 1));
+        std::ranges::replace(text, '|', '\n');
+        const Selection other = parse(text);
+        chosen = other.chosen;
+        if (get(Slot::Knife)) holdsLikeCs = other.holdsLikeCs, knifeSize = other.knifeSize;
+        return true;
     }
 }

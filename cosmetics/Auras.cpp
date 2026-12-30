@@ -282,6 +282,31 @@ namespace Cosmetics {
             }
             return done(std::move(model));
         }
+        Model clovers() {
+            const Image clover = Image::fromText({".a.a.", "aabaa", ".bbb.", "aabaa", ".aba.", "..b.."}, {{'a', hex(0x3cc05a)}, {'b', hex(0x1f7a36)}});
+            return rain({clover}, 16, -8, 13, 0.7f, false);
+        }
+        Model lightningStorm() {
+            const Image bolt = Image::fromText({"..aa", ".aa.", "aaaa", "..aa", ".aa.", "aa.."}, {{'a', hex(0xfff08a)}});
+            return rain({bolt, Image::fromText({".a", "aa", "a."}, {{'a', hex(0xffffff)}})}, 16, -24, 13, 0.8f, true);
+        }
+        Model diamonds() {
+            const auto gem = [](const Rgba a, const Rgba b) { return Image::fromText({".aab.", "aaabb", "aaabb", ".abb.", "..b.."}, {{'a', a}, {'b', b}}); };
+            return rain({gem(hex(0xb8fff8), hex(0x3fd0d8)), gem(hex(0xd0ffd8), hex(0x2fc060)), gem(hex(0xffd0dc), hex(0xe0304f))}, 16, -9, 13, 0.65f, true);
+        }
+        Model souls() {
+            const Image soul = Image::fromText({".aaa.", "abbba", "kbkba", "abbba", "abbba", "a.a.a"}, {{'a', hex(0x5fe8f0)}, {'b', hex(0xd8ffff)}, {'k', hex(0x0a4a5a)}});
+            return rain({soul}, 14, 12, 13, 0.8f, true);
+        }
+        Model confetti() {
+            std::vector<Image> pieces;
+            for (const uint32_t color : {0xff4a5a, 0xffd23c, 0x4fd86a, 0x4f9bff, 0xff6ad5}) pieces.push_back(Image::fromText({"aa", "aa", "aa"}, {{'a', hex(color)}}));
+            return rain(pieces, 26, -14, 13, 0.6f, false);
+        }
+        Model smoke() {
+            const Image puff = Image::fromText({"..aaa.", ".aabba", "aabbba", "aabbaa", ".aaaa.", "..aa.."}, {{'a', hex(0x4a4558)}, {'b', hex(0x6a657a)}});
+            return rain({puff, Image::fromText({".a.", "aaa", ".a."}, {{'a', hex(0x35313f)}})}, 20, 11, 11, 0.9f, false);
+        }
     }
 
     std::span<const Item> auras() {
@@ -308,6 +333,12 @@ namespace Cosmetics {
             {"shields", {"Energy Shields", "Boucliers d'énergie"}, shields},
             {"saturn", {"Saturn's Rings", "Anneaux de Saturne"}, saturn},
             {"rainbow_rings", {"Rainbow Rings", "Anneaux arc-en-ciel"}, rainbowRings},
+            {"clovers", {"Clovers", "Trèfles"}, clovers},
+            {"lightning", {"Lightning Storm", "Pluie d'éclairs"}, lightningStorm},
+            {"diamonds", {"Gem Rain", "Pluie de gemmes"}, diamonds},
+            {"souls", {"Souls", "Âmes"}, souls},
+            {"confetti", {"Confetti", "Confettis"}, confetti},
+            {"smoke", {"Dark Smoke", "Fumée noire"}, smoke},
         };
         return list;
     }

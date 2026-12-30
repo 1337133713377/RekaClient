@@ -137,6 +137,7 @@
 #include "Modules/PitchDisplay/PitchDisplay.hpp"
 #include "Modules/ExperienceInfo/ExperienceInfo.hpp"
 #include "Modules/DurabilityWarning/DurabilityWarning.hpp"
+#include "Modules/Plugins/AdventurePlugins.hpp"
 #include "Modules/Plugins/BackgroundSaver.hpp"
 #include "Modules/Plugins/BreakReminder.hpp"
 #include "Modules/Plugins/ClickEffects.hpp"
@@ -149,6 +150,7 @@
 #include "Modules/Plugins/MusicKeys.hpp"
 #include "Modules/Plugins/MusicVisualizer.hpp"
 #include "Modules/Plugins/NowPlaying.hpp"
+#include "Modules/Plugins/PartyPlugins.hpp"
 #include "Modules/Plugins/PcPlugins.hpp"
 #include "Modules/Plugins/PhotoPlugins.hpp"
 #include "Modules/Plugins/RgbBorder.hpp"
@@ -385,6 +387,16 @@ void ModuleManager::initialize() {
 	addModule<VideoMemory>(Basic);
 	addModule<WorldClock>(Basic);
 	addModule<BreakReminder>(Basic);
+	addModule<OreGuide>(Basic);
+	addModule<PortalCalculator>(Basic);
+	addModule<Challenges>(Basic);
+	addModule<SpeedrunTimer>(Basic);
+	addModule<Checklist>(Basic);
+	addModule<KeyCounter>(Basic);
+	addModule<InternetPing>(Basic);
+	addModule<Fireworks>(Basic);
+	addModule<AnalogClock>(Basic);
+	addModule<DaysUntil>(Basic);
 
 #ifdef __DEBUG__
 	// addModule<FemaleGenderMod>();
@@ -429,7 +441,7 @@ void ModuleManager::restart() {
 			if (mod == nullptr) continue;
 			if (mod->isEnabled()) mod->onDisable();
 			mod->settings.reset();
-			mod->prevAlignments = std::vector<DWRITE_TEXT_ALIGNMENT>(100, DWRITE_TEXT_ALIGNMENT_JUSTIFIED);
+			mod->prevAlignments = std::vector<DWRITE_TEXT_ALIGNMENT>(200, DWRITE_TEXT_ALIGNMENT_JUSTIFIED);
 			mod->loadSettings();
 		}
 	}

@@ -226,6 +226,48 @@ namespace Cosmetics {
             addToFace(model, Image::fromText({"b.................b", ".bb.....ppp.....bb.", "...b....ppp....b...", "bbb......p......bbb", "...b...b.b.b...b...", ".bb.....b.b.....bb."}, {{'b', black}, {'p', hex(0xff8fb8)}}), 27, 0.46f, 0.3f);
             return done(std::move(model));
         }
+        /// A mask that covers the front of the head.
+        Model mask(const std::vector<std::string>& rows, const std::vector<std::pair<char, Rgba>>& palette, const bool glows = false) {
+            Model model = Model::worn();
+            model.glows = glows;
+            addToFace(model, Image::fromText(rows, palette), 32.2f, 0.93f, 0.8f);
+            return done(std::move(model));
+        }
+        Model clownMask() {
+            return mask({".wwwwwww.", "wwwwwwwww", "wwbwwwbww", "wbkbwbkbw", "wwbwrwbww", "wwwrrrwww", "wrwwwwwrw", "wwrrrrrww", ".wwwwwww."}, {{'w', white}, {'b', hex(0x4f9bff)}, {'k', black}, {'r', hex(0xe03a4a)}});
+        }
+        Model foxMask() {
+            return mask({"o.......o", "oo.....oo", "ooooooooo", "ookoookoo", "ooooooooo", "wwoooooww", ".wwwowww.", "..wwkww..", "...www..."}, {{'o', hex(0xf07a2a)}, {'w', white}, {'k', black}});
+        }
+        Model pumpkinMask() {
+            return mask({"....g....", ".oooooooo", "oooooooooo", "oyyoooyyo", "oyyoooyyo", "ooooyoooo", "oyoyoyoyo", "ooyyyyyoo", ".ooooooo."}, {{'o', hex(0xf0821f)}, {'g', hex(0x4a7a2a)}, {'y', hex(0xffe85a)}}, true);
+        }
+        Model robotMask() {
+            return mask({"sssssssss", "sddddddds", "sdccdccds", "sdccdccds", "sddddddds", "sdkkkkkds", "sdkwkwkds", "sddddddds", "sssssssss"}, {{'s', hex(0xa8b0c0)}, {'d', hex(0x6a7284)}, {'c', hex(0x4fe8ff)}, {'k', black}, {'w', white}}, true);
+        }
+        Model pandaMask() {
+            return mask({"kk.....kk", "kwwwwwwwk", "wwwwwwwww", "wkkwwwkkw", "wkakwkakw", "wkkwwwkkw", "wwwwkwwww", "wwwkwkwww", ".wwwwwww."}, {{'k', black}, {'w', white}, {'a', hex(0x8f8a9a)}});
+        }
+        Model bandit() {
+            Model model = Model::worn();
+            addBand(model, 23.6f, 3.2f, [](const Face face, const int x, const int y, const int w, int) {
+                if (face == North && y == 2 && (x < 2 || x > w - 3)) return Rgba{};
+                return (x + y * 2) % 4 == 0 ? hex(0xffffff) : hex(0xc42a35);
+            }, 0.7f);
+            return done(std::move(model));
+        }
+        Model swimmingGoggles() {
+            return glasses(Image::fromText({".bbbbbb..bbbbbb.", "bccccccbbccccccb", "bcwwcccbbcwwcccb", "bccccccbbccccccb", ".bbbbbb..bbbbbb."}, {{'b', hex(0x1f5ad8)}, {'c', hex(0x7fe0ff)}, {'w', white}}), hex(0x1f5ad8), 29.2f, 0.55f);
+        }
+        Model tears() {
+            Model model = Model::worn();
+            for (const float side : {1.f, -1.f}) {
+                Bone& bone = model.add(side > 0 ? "reka_left_tear" : "reka_right_tear", "head", {side * 2, 26, -4.4f});
+                bone.move[1] = {.base = -0.6f, .amplitude = 0.7f, .speed = 220, .phase = side * 90};
+                model.addBox(model.bones.size() - 1, {side * 2 - 0.6f, 24.6f, -4.6f}, {1.2f, 2.4f, 0.6f}, [](Face, int, const int y, int, int) { return y == 0 ? hex(0xd8f6ff) : hex(0x4fb8ff); });
+            }
+            return done(std::move(model));
+        }
     }
 
     std::span<const Item> faces() {
@@ -252,6 +294,14 @@ namespace Cosmetics {
             {"moustache", {"Moustache", "Moustache"}, moustache},
             {"beard", {"Long Beard", "Longue barbe"}, beard},
             {"whiskers", {"Whiskers", "Moustaches de chat"}, whiskers},
+            {"clown", {"Clown", "Clown"}, clownMask},
+            {"fox_mask", {"Fox Mask", "Masque de renard"}, foxMask},
+            {"pumpkin", {"Pumpkin", "Citrouille"}, pumpkinMask},
+            {"robot", {"Robot", "Robot"}, robotMask},
+            {"panda_mask", {"Panda Mask", "Masque de panda"}, pandaMask},
+            {"bandit", {"Bandit", "Bandit"}, bandit},
+            {"goggles", {"Swimming Goggles", "Lunettes de piscine"}, swimmingGoggles},
+            {"tears", {"Tears", "Larmes"}, tears},
         };
         return list;
     }

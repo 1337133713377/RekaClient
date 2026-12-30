@@ -7,6 +7,7 @@
 #include <numeric>
 
 #include "Client.hpp"
+#include "Client/Language/Language.hpp"
 
 using namespace std::chrono_literals;
 
@@ -44,7 +45,7 @@ std::string FpsTest::getDisplayValue() {
         last = Clock::now();
         start = last + 1s; // The hand leaves the keyboard
     }
-    if (!start) return result.empty() ? "FPS Test: press " + getOps<std::string>("keybind-1") + " to start" : result;
+    if (!start) return result.empty() ? Language::pick("FPS Test: press ", "Test de FPS : appuie sur ") + getOps<std::string>("keybind-1") : result;
 
     // Called for each picture. A long pause means that a menu was open or that the window was hidden
     const auto now = Clock::now();
@@ -53,13 +54,13 @@ std::string FpsTest::getDisplayValue() {
     last = now;
     if (SDK::getCurrentScreen() != "hud_screen" || frame > 1000) {
         start.reset();
-        return result = "FPS Test stopped: stay in the world until the end";
+        return result = Language::pick("FPS Test stopped: stay in the world until the end", "Test arrêté : reste dans le monde jusqu'à la fin");
     }
-    if (passed < 0) return "FPS Test: get ready";
+    if (passed < 0) return Language::pick("FPS Test: get ready", "Test de FPS : prépare-toi");
 
     frames.push_back(frame);
     const float duration = std::max(5.f, getOps<float>("duration"));
-    if (passed < duration) return std::format("FPS Test: {} s", static_cast<int>(std::ceil(duration - passed)));
+    if (passed < duration) return std::format("{}{} s", Language::pick("FPS Test: ", "Test de FPS : "), static_cast<int>(std::ceil(duration - passed)));
     finish();
     return result;
 }
@@ -77,8 +78,8 @@ void FpsTest::finish() {
 
     float& lastAverage = getOps<float>("lastAverage");
     float& lastLow = getOps<float>("lastLow");
-    result = std::format("Average {:.0f} FPS, slowest 1%: {:.0f}", average, low);
-    if (lastAverage > 0) result += std::format("\nLast test {:.0f} and {:.0f}: {:+.0f}% on average", lastAverage, lastLow, 100 * (average / lastAverage - 1));
+    result = std::format("{} {:.0f} FPS, {} {:.0f}", Language::pick("Average", "Moyenne"), average, Language::pick("slowest 1%:", "1 % les plus lents :"), low);
+    if (lastAverage > 0) result += std::format("\n{} {:.0f} {} {:.0f} : {:+.0f} % {}", Language::pick("Last test", "Dernier test"), lastAverage, Language::pick("and", "et"), lastLow, 100 * (average / lastAverage - 1), Language::pick("on average", "en moyenne"));
     lastAverage = average;
     lastLow = low;
     Client::SaveSettings();

@@ -2,6 +2,7 @@
 #include <ws2ipdef.h>
 #include <iphlpapi.h>
 #include <netioapi.h>
+#include <icmpapi.h>
 
 #include "PcPlugins.hpp"
 
@@ -56,6 +57,33 @@ std::string NetworkSpeed::getDisplayValue() {
     }
     const auto readable = [](const float bytes) { return bytes >= 1e6f ? std::format("{:.1f} MB/s", bytes / 1e6f) : std::format("{:.0f} KB/s", bytes / 1e3f); };
     return readable(down) + ", up " + readable(up);
+}
+
+// ---- Internet Ping
+
+std::string InternetPing::getDisplayValue() {
+    const auto now = std::chrono::steady_clock::now();
+    if (now > nextQuestion && !answer->isAsking.exchange(true)) {
+        nextQuestion = now + 3s;
+        BackgroundTasks::run([answer = answer] {
+            int time = -1;
+            if (const HANDLE echo = IcmpCreateFile(); echo != INVALID_HANDLE_VALUE) {
+                char question[] = "ping";
+                std::array<std::byte, sizeof(ICMP_ECHO_REPLY) + sizeof(question) + 8> reply{};
+                constexpr IPAddr server = 0x01010101; // 1.1.1.1, which answers from everywhere
+                if (IcmpSendEcho(echo, server, question, sizeof(question), nullptr, reply.data(), static_cast<DWORD>(reply.size()), 1000) > 0) {
+                    const auto* received = reinterpret_cast<const ICMP_ECHO_REPLY*>(reply.data());
+                    if (received->Status == IP_SUCCESS) time = static_cast<int>(received->RoundTripTime);
+                }
+                IcmpCloseHandle(echo);
+            }
+            answer->time = time;
+            answer->isAsking = false;
+        });
+    }
+    const int time = answer->time;
+    if (time < 0) return "?";
+    return std::format("{}{} ms", time > 100 ? "{red}" : time > 50 ? "{yellow}" : "{green}", time);
 }
 
 // ---- Video Memory

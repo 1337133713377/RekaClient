@@ -39,6 +39,7 @@ namespace {
 
         .home = L"Home",
         .cosmetics = L"Cosmetics",
+        .outfits = L"Outfits",
         .performance = L"Performance",
         .settings = L"Settings",
 
@@ -49,6 +50,25 @@ namespace {
         .dragToTurn = L"Drag to turn",
         .restartGame = L"Close Minecraft, then play from here to see your changes.",
         .cosmeticsFailed = L"The cosmetics could not be put in the game.",
+
+        .search = L"Search",
+        .nothingFound = L"Nothing has this name.",
+        .readyOutfits = L"Ready to wear",
+        .outfit = L"Outfit ",
+        .keepOutfit = L"Keep here",
+        .copyCode = L"Copy the code",
+        .pasteCode = L"Paste a code",
+        .forgetOutfit = L"Remove",
+        .outfitHelp = L"Click a + to keep what you wear, or an outfit to put it on.",
+        .outfitKept = L"Your outfit is kept.",
+        .outfitWorn = L"You are wearing it.",
+        .outfitEmpty = L"You are not wearing anything yet: choose some cosmetics first.",
+        .outfitForgotten = L"The outfit was removed.",
+        .outfitNotChosen = L"First click the outfit that you want to remove.",
+        .codeCopied = L"The code of your outfit is copied: paste it in a message to a friend.",
+        .codeWorn = L"You are wearing the outfit of the code.",
+        .codeWrong = L"There is no outfit code to paste. It starts with REKA.",
+        .outfitFailed = L"Your outfits could not be saved.",
 
         .everyoneTitle = L"On everyone",
         .everyoneDetails = L"Only on your screen.",
@@ -74,6 +94,12 @@ namespace {
         .searchFound = L"Click to install version ",
         .searching = L"Asking GitHub…",
         .searchFailed = L"GitHub does not answer. Check your connection, then try again.",
+
+        .themeTitle = L"Color of the launcher",
+        .themes = {L"Purple", L"Blue", L"Red", L"Green", L"Pink", L"Orange"},
+        .chooseCape = L"Choose the picture of your cape",
+        .capeFailed = L"This picture cannot be opened.",
+        .capeAgain = L"Click your cape again to change its picture.",
 
         .folder = L"Open the folder",
         .folderDetails = L"Settings, scripts and logs of the client.",
@@ -120,6 +146,7 @@ namespace {
 
         .home = L"Accueil",
         .cosmetics = L"Cosmétiques",
+        .outfits = L"Tenues",
         .performance = L"Performances",
         .settings = L"Réglages",
 
@@ -130,6 +157,25 @@ namespace {
         .dragToTurn = L"Glisse pour tourner",
         .restartGame = L"Ferme Minecraft, puis joue depuis ici pour voir tes changements.",
         .cosmeticsFailed = L"Les cosmétiques n'ont pas pu être mis dans le jeu.",
+
+        .search = L"Rechercher",
+        .nothingFound = L"Rien ne porte ce nom.",
+        .readyOutfits = L"Toutes prêtes",
+        .outfit = L"Tenue ",
+        .keepOutfit = L"Garder ici",
+        .copyCode = L"Copier le code",
+        .pasteCode = L"Coller un code",
+        .forgetOutfit = L"Enlever",
+        .outfitHelp = L"Clique sur un + pour garder ce que tu portes, ou sur une tenue pour la mettre.",
+        .outfitKept = L"Ta tenue est gardée.",
+        .outfitWorn = L"Tu portes cette tenue.",
+        .outfitEmpty = L"Tu ne portes rien : choisis d'abord des cosmétiques.",
+        .outfitForgotten = L"La tenue est enlevée.",
+        .outfitNotChosen = L"Clique d'abord sur la tenue à enlever.",
+        .codeCopied = L"Le code de ta tenue est copié : colle-le dans un message à un ami.",
+        .codeWorn = L"Tu portes la tenue du code.",
+        .codeWrong = L"Il n'y a pas de code de tenue à coller. Il commence par REKA.",
+        .outfitFailed = L"Tes tenues n'ont pas pu être enregistrées.",
 
         .everyoneTitle = L"Sur tout le monde",
         .everyoneDetails = L"Seulement sur ton écran.",
@@ -155,6 +201,12 @@ namespace {
         .searchFound = L"Clique pour installer la ",
         .searching = L"Je demande à GitHub…",
         .searchFailed = L"GitHub ne répond pas. Vérifie ta connexion, puis réessaie.",
+
+        .themeTitle = L"Couleur du lanceur",
+        .themes = {L"Violet", L"Bleu", L"Rouge", L"Vert", L"Rose", L"Orange"},
+        .chooseCape = L"Choisis l'image de ta cape",
+        .capeFailed = L"Cette image ne peut pas être ouverte.",
+        .capeAgain = L"Clique encore sur ta cape pour changer son image.",
 
         .folder = L"Ouvrir le dossier",
         .folderDetails = L"Réglages, scripts et journaux du client.",

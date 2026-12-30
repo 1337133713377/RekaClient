@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24.0)
-project(Rekaclient VERSION 1.7.0 LANGUAGES C CXX RC)
+project(Rekaclient VERSION 1.8.0 LANGUAGES C CXX RC)
 
 # Where the players find the source code of this version, as the license requires
 set(CLIENT_SOURCE_URL "https://github.com/1337133713377/RekaClient")
@@ -183,4 +183,4 @@ target_compile_definitions(launcher PRIVATE
         CLIENT_VERSION_NUMBERS=${PROJECT_VERSION_MAJOR},${PROJECT_VERSION_MINOR},${PROJECT_VERSION_PATCH},0
         CLIENT_SOURCE_URL="${CLIENT_SOURCE_URL}"
 )
-target_link_libraries(launcher PRIVATE Cosmetics advapi32 bcrypt comctl32 dwmapi gdi32 gdiplus ole32 shell32 user32 winhttp)
+target_link_libraries(launcher PRIVATE Cosmetics advapi32 bcrypt comctl32 comdlg32 dwmapi gdi32 gdiplus ole32 shell32 user32 winhttp)

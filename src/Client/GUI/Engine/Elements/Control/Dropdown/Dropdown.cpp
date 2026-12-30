@@ -1,4 +1,5 @@
 #include "../../../Engine.hpp"
+#include "Client/Language/Language.hpp"
 #include "../../../Constraints.hpp"
 #include "../../../../../Module/Manager.hpp"
 #include "../../../../../../Assets/Assets.hpp"
@@ -229,7 +230,7 @@ std::string FlarialGUI::Dropdown(int index, float x, float y, const std::vector<
 
 
 		FlarialGUI::FlarialTextWithFont(x + offset + Constraints::SpacingConstraint(0.1, curTextWidth),
-			counter == options.size() - 1 ? curY - 2.5f : curY - 4.0f, to_wide(op).c_str(),
+			counter == options.size() - 1 ? curY - 2.5f : curY - 4.0f, to_wide(Language::of(op)).c_str(),
 			Constraints::SpacingConstraint(1.85, curTextWidth), percHeight,
 			DWRITE_TEXT_ALIGNMENT_LEADING,
 			Constraints::SpacingConstraint(1.0, curTextWidth),
@@ -246,12 +247,12 @@ std::string FlarialGUI::Dropdown(int index, float x, float y, const std::vector<
 		Constraints::SpacingConstraint(1.85, textWidth), percHeight, round.x, round.x);
 
 	FlarialGUI::FlarialTextWithFont(x + Constraints::SpacingConstraint(0.1, textWidth), y,
-		FlarialGUI::to_wide(value).c_str(),
+		FlarialGUI::to_wide(Language::of(value)).c_str(),
 		Constraints::SpacingConstraint(1.85, textWidth), percHeight,
 		DWRITE_TEXT_ALIGNMENT_LEADING, Constraints::SpacingConstraint(1.0, textWidth),
 		DWRITE_FONT_WEIGHT_NORMAL);
 	FlarialGUI::FlarialTextWithFont(x + Constraints::SpacingConstraint(1.70, textWidth), y,
-		FlarialGUI::to_wide(label).c_str(),
+		FlarialGUI::to_wide(Language::of(label)).c_str(),
 		Constraints::SpacingConstraint(3, textWidth), percHeight,
 		DWRITE_TEXT_ALIGNMENT_LEADING, Constraints::SpacingConstraint(1.00, textWidth),
 		DWRITE_FONT_WEIGHT_NORMAL);

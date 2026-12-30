@@ -356,6 +356,122 @@ namespace Cosmetics {
             for (const float side : {1.f, -1.f}) pet.box({side * 1 - 0.6f, -4.2f, -1}, {1.2f, 0.9f, 1.8f}, hex(0xe8d4a8));
             return pet.done();
         }
+        /// Round animals that only change by their colors and by their face.
+        Pet animal(const Rgba color, const std::vector<std::string>& face, const std::vector<std::pair<char, Rgba>>& palette, const Rgba feet) {
+            Pet pet(1, 105);
+            pet.box({-2.3f, -3.2f, -1.6f}, {4.6f, 3.8f, 5.2f}, faced(color, {"."}, {}));
+            for (const float side : {1.f, -1.f}) for (const float z : {-1.2f, 1.8f}) pet.box({side * 1.4f - 0.7f, -4.6f, z}, {1.4f, 1.6f, 1.4f}, feet);
+            pet.box({-2.7f, -0.4f, -4.4f}, {5.4f, 4.8f, 4.6f}, faced(color, face, palette));
+            return pet;
+        }
+        Model pig() {
+            Pet pet = animal(hex(0xf5a3b0), {".....", "kw.wk", "..n..", ".nnn.", "....."}, {{'k', black}, {'w', white}, {'n', hex(0xe07a90)}}, hex(0xe07a90));
+            pet.box({-1.3f, 0.6f, -5.2f}, {2.6f, 1.8f, 0.9f}, faced(hex(0xe88a9c), {"k.k"}, {{'k', hex(0x8f3a4c)}}));
+            return pet.done();
+        }
+        Model cow() {
+            Pet pet = animal(hex(0x4a3428), {"..w..", "kwwwk", "..w..", "ppppp", "pnpnp"}, {{'k', black}, {'w', white}, {'p', hex(0xf0c0b0)}, {'n', hex(0x9a5a4c)}}, hex(0x35241b));
+            for (const float side : {1.f, -1.f}) pet.box({side * 2.6f - 0.5f, 3.6f, -2.6f}, {1, 1.8f, 1}, hex(0xe8e0d0));
+            return pet.done();
+        }
+        Model chick() {
+            Pet pet(1.4f, 160);
+            const Rgba yellow = hex(0xffdc4a);
+            pet.box({-2.4f, -2.6f, -2.2f}, {4.8f, 5, 4.8f}, faced(yellow, {".....", "k...k", ".....", ".....", "....."}, {{'k', black}}));
+            pet.box({-0.8f, -0.6f, -3.4f}, {1.6f, 1, 1.4f}, hex(0xff9a2e));
+            for (const float side : {1.f, -1.f}) {
+                Bone& wing = pet.part(side > 0 ? "left_wing" : "right_wing", {side * 2.4f, 0.4f, 0});
+                wing.turn[2] = {.base = side * 14, .amplitude = side * 14, .speed = 420};
+                pet.box({side > 0 ? 2.4f : -3.2f, -1.6f, -1.2f}, {0.8f, 2.2f, 2.4f}, shade(yellow, 0.88f));
+                pet.box({side * 1.1f - 0.4f, -3.6f, -0.6f}, {0.8f, 1, 0.8f}, hex(0xff9a2e));
+            }
+            return pet.done();
+        }
+        Model bunny() {
+            Pet pet = animal(hex(0xf4f0ee), {".....", "k...k", "..p..", ".....", "....."}, {{'k', hex(0xc03a5a)}, {'p', hex(0xff9ab8)}}, hex(0xe4dcd8));
+            for (const float side : {1.f, -1.f}) {
+                Bone& ear = pet.part(side > 0 ? "left_ear" : "right_ear", {side * 1.3f, 4.4f, -2});
+                ear.turn[2] = {.base = -side * 6, .amplitude = 6, .speed = 120, .phase = side * 40};
+                pet.box({side * 1.3f - 0.7f, 4.2f, -2.4f}, {1.4f, 4.4f, 0.9f}, [](const Face face, const int x, const int y, int, int) { return face == North && y > 0 && x == 0 ? hex(0xffb8cc) : hex(0xf4f0ee); });
+            }
+            return pet.done();
+        }
+        Model bear() {
+            Pet pet = animal(hex(0x7a4e2c), {".....", "k...k", ".ccc.", ".ckc.", ".ccc."}, {{'k', black}, {'c', hex(0xd8b088)}}, hex(0x5f3b20));
+            addEars(pet, {1.9f, 4.2f, -2.6f}, {1.7f, 1.5f, 1}, hex(0x5f3b20));
+            return pet.done();
+        }
+        Model pumpkin() {
+            Pet pet(1.4f, 90);
+            pet.model.glows = true;
+            pet.box({-3.4f, -3, -3.4f}, {6.8f, 5.8f, 6.8f}, [face = Image::fromText({".......", ".y...y.", ".yy.yy.", ".......", "y.y.y.y", ".yyyyy.", "......."}, {{'y', hex(0xffe85a)}})](const Face side, const int x, const int y, int, int) {
+                const Rgba light = side == North ? face.get(x, y) : Rgba{};
+                return light.a > 0 ? light : x % 2 ? hex(0xe8781a) : hex(0xff9430);
+            });
+            pet.box({-0.6f, 2.8f, -0.6f}, {1.2f, 1.6f, 1.2f}, hex(0x4a7a2a));
+            return pet.done();
+        }
+        Model cactus() {
+            Pet pet(0.9f, 85);
+            const auto skin = [](const Face face, const int x, const int y, int, int) { return (x * 3 + y * 5) % 7 == 0 ? hex(0xe8f0c0) : shade(hex(0x4aa04a), face == Up ? 1.15f : x % 2 ? 0.9f : 1.f); };
+            pet.box({-1.8f, -2, -1.8f}, {3.6f, 7, 3.6f}, [&, face = Image::fromText({"....", "....", "k..k", "....", ".kk."}, {{'k', black}})](const Face side, const int x, const int y, const int w, const int h) {
+                const Rgba drawn = side == North ? face.get(x, y) : Rgba{};
+                return drawn.a > 0 ? drawn : skin(side, x, y, w, h);
+            });
+            pet.box({1.8f, 0.4f, -0.7f}, {2, 1.4f, 1.4f}, skin);
+            pet.box({2.6f, 1.6f, -0.7f}, {1.3f, 2, 1.4f}, skin);
+            pet.box({-3.8f, -0.4f, -0.7f}, {2, 1.4f, 1.4f}, skin);
+            pet.box({-3.8f, 0.8f, -0.7f}, {1.3f, 2, 1.4f}, skin);
+            pet.box({-0.8f, 5, -0.8f}, {1.6f, 1, 1.6f}, hex(0xff6aa0));
+            pet.box({-2.4f, -4.4f, -2.4f}, {4.8f, 2.6f, 4.8f}, hex(0xb8643a));
+            return pet.done();
+        }
+        Model television() {
+            Pet pet(1.1f, 95);
+            pet.model.glows = true;
+            pet.box({-3.6f, -2.8f, -2.2f}, {7.2f, 5.6f, 4.6f}, faced(hex(0x4a4658), {".......", ".bbbbb.", ".bkbkb.", ".bbbbb.", ".bkkkb."}, {{'b', hex(0x7fe8ff)}, {'k', hex(0x12405a)}}));
+            for (const float side : {1.f, -1.f}) pet.box({side * 1.2f - 0.2f, 2.8f, 0}, {0.4f, 2.8f, 0.4f}, hex(0xc8ccd6));
+            pet.box({-2.6f, -3.8f, -1.2f}, {1, 1, 2.4f}, hex(0x35323f));
+            pet.box({1.6f, -3.8f, -1.2f}, {1, 1, 2.4f}, hex(0x35323f));
+            return pet.done();
+        }
+        Model sheep() {
+            Pet pet = animal(hex(0xf6f4f2), {".....", ".sss.", ".ksk.", ".sss.", "....."}, {{'k', black}, {'s', hex(0xe8c0a8)}}, hex(0x4a4244));
+            pet.box({-2.9f, -3, -1.9f}, {5.8f, 4.6f, 5.8f}, [](const Face, const int x, const int y, int, int) { return shade(hex(0xf6f4f2), 0.9f + 0.14f * noise(x, y, 14)); });
+            return pet.done();
+        }
+        Model tiger() {
+            Pet pet = animal(hex(0xf0903a), {"k.k.k", "k...k", ".www.", "kwpwk", ".www."}, {{'k', black}, {'w', white}, {'p', hex(0xff8aa0)}}, hex(0xd87a28));
+            addEars(pet, {1.9f, 4.2f, -2.6f}, {1.6f, 1.4f, 1}, hex(0xd87a28));
+            Bone& tail = pet.part("tail", {0, 0, 3.4f});
+            tail.turn[1] = {.amplitude = 22, .speed = 150};
+            pet.box({-0.5f, -0.6f, 3.4f}, {1, 1, 4}, [](Face, const int x, const int y, int, int) { return (x + y) % 2 ? black : hex(0xf0903a); });
+            return pet.done();
+        }
+        Model frogPet() {
+            Pet pet(1.8f, 140);
+            const Rgba green = hex(0x5ac04a);
+            pet.box({-3, -2.6f, -2.6f}, {6, 3.8f, 5.2f}, faced(green, {"......", ".kkkk.", "bbbbbb", "bbbbbb"}, {{'k', hex(0x2a5a22)}, {'b', hex(0xd8f0a8)}}));
+            for (const float side : {1.f, -1.f}) {
+                pet.box({side * 1.9f - 0.9f, 1.2f, -2.4f}, {1.8f, 1.8f, 1.8f}, faced(green, {"ww", "wk"}, {{'k', black}, {'w', white}}));
+                pet.box({side * 2.6f - 0.8f, -3.4f, -1.4f}, {1.6f, 1, 3.4f}, shade(green, 0.82f));
+            }
+            return pet.done();
+        }
+        Model star() {
+            Pet pet(1.6f, 100);
+            pet.model.glows = true;
+            const Image picture = Image::fromText({".....a.....", "....aaa....", "....aaa....", "aaaaaaaaaaa", ".aaakakaaa.", "..aakakaa..", "..aappaaa..", ".aaaaaaaaa.", ".aaa...aaa.", "aa.......aa"}, {{'a', hex(0xffe04a)}, {'k', black}, {'p', hex(0xff8aa0)}});
+            pet.model.addPicture(pet.model.bones.size() - 1, picture, place + Vec3{-3.85f, 3.5f, -0.8f}, 0.7f, 1.6f);
+            return pet.done();
+        }
+        Model heart() {
+            Pet pet(1.4f, 150);
+            pet.model.glows = true;
+            const Image picture = Image::fromText({".aaa.aaa.", "awwaaaaaa", "awaaaaaaa", "aakaaakaa", "aakaaakaa", ".aaakaaa.", "..aaaaa..", "...aaa...", "....a...."}, {{'a', hex(0xff4a6a)}, {'w', hex(0xffd0dc)}, {'k', black}});
+            pet.model.addPicture(pet.model.bones.size() - 1, picture, place + Vec3{-3.4f, 3.4f, -0.9f}, 0.75f, 1.8f);
+            return pet.done();
+        }
     }
 
     std::span<const Item> companions() {
@@ -383,6 +499,19 @@ namespace Cosmetics {
             {"sprout", {"Little Mushroom", "Petit champignon"}, sprout},
             {"spellbook", {"Spellbook", "Grimoire"}, spellbook},
             {"lantern", {"Lantern", "Lanterne"}, lantern},
+            {"pig", {"Pig", "Cochon"}, pig},
+            {"cow", {"Cow", "Vache"}, cow},
+            {"chick", {"Chick", "Poussin"}, chick},
+            {"bunny", {"Bunny", "Lapin"}, bunny},
+            {"bear", {"Bear", "Ours"}, bear},
+            {"pumpkin", {"Pumpkin", "Citrouille"}, pumpkin},
+            {"cactus", {"Cactus", "Cactus"}, cactus},
+            {"television", {"Little TV", "Petite télé"}, television},
+            {"sheep", {"Sheep", "Mouton"}, sheep},
+            {"tiger", {"Tiger", "Tigre"}, tiger},
+            {"frog", {"Frog", "Grenouille"}, frogPet},
+            {"star", {"Little Star", "Petite étoile"}, star},
+            {"heart", {"Little Heart", "Petit cœur"}, heart},
         };
         return list;
     }

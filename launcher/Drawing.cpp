@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <memory>
 #include <vector>
 
 #include <objidl.h> // gdiplus.h needs it
@@ -14,12 +15,13 @@ namespace {
     using Gdiplus::RectF;
 
     const Color white(255, 255, 255);
-    const Color light(168, 116, 255);
-    const Color accent(124, 77, 255);
-    const Color dark(84, 44, 184);
+    // The ones of the theme: see Drawing::useTheme()
+    Color light(168, 116, 255);
+    Color accent(124, 77, 255);
+    Color dark(84, 44, 184);
     const Color cardColor(27, 25, 34);
     const Color cardHovered(38, 34, 50);
-    const Color cardChosen(44, 32, 78);
+    Color cardChosen(44, 32, 78);
     const Color off(74, 68, 88);
     const Color green(47, 191, 113);
     const Color greenDark(28, 143, 82);
@@ -99,6 +101,8 @@ namespace {
                 lines({at(12.6f, 8.4f), at(12, 11), at(21, 17), at(20, 19.5f), at(4, 19.5f), at(3, 17), at(12, 11)});
                 break;
             }
+            case Shirt: lines({at(8, 3.5f), at(2.5f, 7), at(5, 12), at(7, 11), at(7, 20.5f), at(17, 20.5f), at(17, 11), at(19, 12), at(21.5f, 7), at(16, 3.5f), at(12, 6.5f)}, true); break;
+            case Plus: lines({at(12, 4), at(12, 20)}); lines({at(4, 12), at(20, 12)}); break;
             case Bolt: lines({at(13.5f, 2.5f), at(4.5f, 13.5f), at(11, 13.5f), at(9.5f, 21.5f), at(19, 10), at(12.5f, 10)}, true); break;
             case Gear: {
                 std::vector<PointF> points;
@@ -149,6 +153,42 @@ namespace {
     }
 
     float scaledBy(const int dpi, const float size) { return size * static_cast<float>(dpi) / USER_DEFAULT_SCREEN_DPI; }
+}
+
+void Drawing::useTheme(const int theme) {
+    struct Colors {
+        COLORREF light, accent, dark, chosen;
+    };
+    static constexpr std::array<Colors, themeCount> themes{{
+        {RGB(168, 116, 255), RGB(124, 77, 255), RGB(84, 44, 184), RGB(44, 32, 78)},  // Purple
+        {RGB(96, 178, 255), RGB(38, 132, 255), RGB(18, 78, 178), RGB(22, 42, 78)},   // Blue
+        {RGB(255, 118, 128), RGB(236, 58, 76), RGB(158, 26, 44), RGB(74, 26, 36)},   // Red
+        {RGB(104, 226, 150), RGB(34, 178, 98), RGB(18, 112, 62), RGB(22, 58, 40)},   // Green
+        {RGB(255, 142, 206), RGB(240, 78, 164), RGB(166, 38, 108), RGB(76, 28, 56)}, // Pink
+        {RGB(255, 180, 92), RGB(246, 134, 28), RGB(172, 82, 12), RGB(74, 46, 20)},   // Orange
+    }};
+    const Colors& colors = themes[static_cast<size_t>(std::clamp(theme, 0, themeCount - 1))];
+    light = toColor(colors.light, 255);
+    accent = toColor(colors.accent, 255);
+    dark = toColor(colors.dark, 255);
+    cardChosen = toColor(colors.chosen, 255);
+}
+
+Cosmetics::Image Drawing::load(const wchar_t* file) {
+    const std::unique_ptr<Gdiplus::Bitmap> bitmap(Gdiplus::Bitmap::FromFile(file));
+    if (!bitmap || bitmap->GetLastStatus() != Gdiplus::Ok) return {};
+    const int width = static_cast<int>(bitmap->GetWidth()), height = static_cast<int>(bitmap->GetHeight());
+    if (width <= 0 || height <= 0 || width > 8192 || height > 8192) return {};
+    Gdiplus::BitmapData data{};
+    const Gdiplus::Rect whole(0, 0, width, height);
+    if (bitmap->LockBits(&whole, Gdiplus::ImageLockModeRead, PixelFormat32bppARGB, &data) != Gdiplus::Ok) return {};
+    Cosmetics::Image image(width, height);
+    for (int y = 0; y < height; y++) {
+        const auto* line = static_cast<const BYTE*>(data.Scan0) + static_cast<ptrdiff_t>(y) * data.Stride;
+        for (int x = 0; x < width; x++) image.pixels[static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x)] = {line[4 * x + 2], line[4 * x + 1], line[4 * x], line[4 * x + 3]};
+    }
+    bitmap->UnlockBits(&data);
+    return image;
 }
 
 Drawing::Library::Library() {
@@ -346,6 +386,23 @@ void Drawing::card(const Canvas& canvas, const Cosmetics::Image* image, const wc
     if (image) picture(canvas, {scaled(8), scaled(above ? 26 : 8), area.right - scaled(8), area.bottom - scaled(30)}, *image);
     if (above) write(canvas, above, {scaled(10), scaled(7), area.right - scaled(8), scaled(25)}, fonts.details, faintText, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
     write(canvas, label, {scaled(6), area.bottom - scaled(28), area.right - scaled(6), area.bottom - scaled(5)}, above ? fonts.text : fonts.details, text,
+          DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+}
+
+void Drawing::outfit(const Canvas& canvas, const Cosmetics::Image* image, const wchar_t* label, const Fonts& fonts, const ButtonState& state, const int dpi) {
+    const auto scaled = [dpi](const float size) { return static_cast<LONG>(scaledBy(dpi, size)); };
+    {
+        Painter graphics(canvas);
+        const RectF place = toRect(canvas.area);
+        const float radius = scaledBy(dpi, 10);
+        fillRounded(graphics, place, radius, Gdiplus::SolidBrush(state.chosen ? cardChosen : state.hovered ? cardHovered : cardColor));
+        if (state.chosen) outline(graphics, place, radius, light, scaledBy(dpi, 2));
+        if (state.focused) outline(graphics, place, radius, white, scaledBy(dpi, 2));
+        const float size = scaledBy(dpi, 24);
+        if (!image) drawIcon(graphics, Icon::Plus, {(place.Width - size) / 2, (place.Height - size) / 2 - scaledBy(dpi, 8)}, size, off);
+    }
+    if (image) picture(canvas, {scaled(4), scaled(5), canvas.area.right - scaled(4), canvas.area.bottom - scaled(23)}, *image);
+    write(canvas, label, {scaled(5), canvas.area.bottom - scaled(24), canvas.area.right - scaled(5), canvas.area.bottom - scaled(4)}, fonts.details, image ? text : faintText,
           DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
 }
 

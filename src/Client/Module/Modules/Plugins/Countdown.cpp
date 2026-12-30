@@ -5,6 +5,7 @@
 #include <format>
 
 #include "Client.hpp"
+#include "Client/Language/Language.hpp"
 
 using namespace std::chrono_literals;
 
@@ -54,7 +55,7 @@ std::string Countdown::getDisplayValue() {
     if (end && now >= *end) {
         end.reset();
         finished = now;
-        FlarialGUI::Notify("Your countdown is over!");
+        FlarialGUI::Notify(Language::pick("Your countdown is over!", "Ton minuteur est fini !"));
     }
     if (finished) {
         if (now - *finished > 15s) finished.reset();

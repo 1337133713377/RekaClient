@@ -1,4 +1,5 @@
 #include "ClickGUI.hpp"
+#include "Client/Language/Language.hpp"
 
 #include <random>
 #include <algorithm>
@@ -122,6 +123,7 @@ static bool matchesSearch(const Module& module, const std::string& search) {
     if (search.empty()) return true;
     const std::string wanted = String::toLower(search);
     return String::toLower(module.name).contains(wanted) ||
+           (Language::isFrench() && wanted.size() > 2 && String::toLower(Language::of(module.tooltip)).contains(wanted)) ||
            std::ranges::any_of(module.aliases, [&](const std::string& alias) { return String::toLower(alias).contains(wanted); });
 }
 
@@ -154,7 +156,7 @@ void ClickGUI::drawModCards(const std::vector<std::shared_ptr<Module>>& modules,
                                   modules[static_cast<size_t>(i)]->icon, i, isVisible, opacity);
     }
     FlarialGUI::UnsetScrollView();
-    if (count == 0) Menu::write("Nothing here", {view.x, view.y, view.width, Menu::size(0.12f)}, 0.018f, Menu::color("settingsSubtext", opacity));
+    if (count == 0) Menu::write(Language::of("Nothing here"), {view.x, view.y, view.width, Menu::size(0.12f)}, 0.018f, Menu::color("settingsSubtext", opacity));
 }
 
 ClickGUI::ClickGUI() : Module("ClickGUI", "What do you think it is?",
@@ -176,6 +178,7 @@ ClickGUI::~ClickGUI() {
 }
 
 void ClickGUI::onRender(RenderEvent &event) {
+    if (const auto* language = Client::settings.getSettingByName<std::string>("language")) Language::choose(language->value);
     // Handle deferred close from the key handler thread safely on the render thread.
     // All shared state modifications (strings, maps, etc.) happen here on the render
     // thread to avoid data races with concurrent reads during rendering.
@@ -319,7 +322,7 @@ void ClickGUI::onRender(RenderEvent &event) {
             if (ModuleManager::cguiRefresh.exchange(false) || ModuleManager::modulesVector.empty()) ModuleManager::updateModulesVector();
             const auto enabled = std::ranges::count_if(ModuleManager::modulesVector, [](const auto& module) { return module->isEnabled(); });
             FlarialGUI::PushImClipRect(D2D1::RectF(whole.x, whole.y, whole.x + whole.width, whole.y + whole.height));
-            wanted = Menu::drawSideBar({whole.x, whole.y, barWidth, whole.height}, current, std::to_string(enabled) + " mods enabled", pageOpacity);
+            wanted = Menu::drawSideBar({whole.x, whole.y, barWidth, whole.height}, current, std::to_string(enabled) + Language::of(" mods enabled"), pageOpacity);
             FlarialGUI::PopImClipRect();
         }
 
@@ -333,24 +336,24 @@ void ClickGUI::onRender(RenderEvent &event) {
         float navy = Constraints::PercentageConstraint(0.019f, "top");
         FlarialGUI::PushSize(navx, navy, navigationBarWidth, navigationBarHeight);
         if (pageOpacity > 0) {
-            const std::string title = isModulePage ? "Options" : curr == "modules" ? "Mods" : curr == "cosmetics" ? "Cosmetics" : curr == "scripting" ? "Scripts" : curr == "settings" ? "Settings" : "";
+            const std::string title = Language::of(isModulePage ? "Options" : curr == "modules" ? "Mods" : curr == "cosmetics" ? "Cosmetics" : curr == "scripting" ? "Scripts" : curr == "settings" ? "Settings" : "");
             constexpr float letters = 0.026f;
             const float left = navx + Menu::size(0.01f);
             Menu::write(title, {left, navy, Menu::size(0.3f), navigationBarHeight}, letters, Menu::color("globalText", pageOpacity), DWRITE_TEXT_ALIGNMENT_LEADING, true);
             const float titleWidth = FlarialGUI::getFlarialTextSize(FlarialGUI::to_wide(title).c_str(), 0, 0, DWRITE_TEXT_ALIGNMENT_LEADING, Menu::size(letters) / 0.18f, DWRITE_FONT_WEIGHT_BOLD).x;
             Menu::Area chip{left + std::min(titleWidth, Menu::size(0.3f)) + Menu::size(0.018f), navy + (navigationBarHeight - Menu::size(0.027f)) / 2, 0, Menu::size(0.027f)};
             if (isModulePage) {
-                if (Menu::chip("Back", chip, false, pageOpacity)) wanted = Menu::Page::Mods;
+                if (Menu::chip(Language::of("Back"), chip, false, pageOpacity)) wanted = Menu::Page::Mods;
             } else if (curr == "modules") {
                 constexpr std::array<std::pair<const char*, ModFilter>, 5> filters{{{"All", ModFilter::All}, {"HUD", ModFilter::Hud}, {"Gameplay", ModFilter::Gameplay}, {"Enabled", ModFilter::Enabled}, {"Favorites", ModFilter::Favorites}}};
                 for (const auto& [name, kind] : filters) {
-                    if (Menu::chip(name, chip, filter == kind, pageOpacity)) {
+                    if (Menu::chip(Language::of(name), chip, filter == kind, pageOpacity)) {
                         filter = kind;
                         accumilatedPos = 0;
                     }
                     chip.x += chip.width + Menu::size(0.007f);
                 }
-            } else if (curr == "scripting" && Menu::chip("Open the folder", chip, false, pageOpacity)) {
+            } else if (curr == "scripting" && Menu::chip(Language::of("Open the folder"), chip, false, pageOpacity)) {
                 PlatformUtils::openFolder(std::filesystem::path(Utils::getClientPath()) / "Scripts");
             }
         }
@@ -533,6 +536,7 @@ void ClickGUI::onRender(RenderEvent &event) {
                 c->extraPadding();
 
                 c->addHeader("Misc");
+                c->addDropdown("Language", "The language of this menu.", {"Automatic", "Français", "English"}, Client::settings.getSettingByName<std::string>("language")->value);
                 c->addToggle("Hide Modules when F1",
                              "Hide Hud will also Hide Modules",
                              Client::settings.getSettingByName<bool>("hideHudAndMods")->value);
