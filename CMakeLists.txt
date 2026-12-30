@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24.0)
-project(Rekaclient VERSION 1.5.0 LANGUAGES C CXX RC)
+project(Rekaclient VERSION 1.6.0 LANGUAGES C CXX RC)
 
 # Where the players find the source code of this version, as the license requires
 set(CLIENT_SOURCE_URL "https://github.com/1337133713377/RekaClient")
@@ -132,6 +132,9 @@ set_target_properties(Rekaclient PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BI
 if (NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
     set_target_properties(Rekaclient PROPERTIES UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE 16)
 endif ()
+
+# The headers of Windows for the music do not mix with the ones of the other files
+set_source_files_properties(src/Client/Module/Modules/Plugins/NowPlaying.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 
 # Only one file knows these values, or every commit would compile the whole client again
 execute_process(

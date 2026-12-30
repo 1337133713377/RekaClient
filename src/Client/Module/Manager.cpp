@@ -137,6 +137,15 @@
 #include "Modules/PitchDisplay/PitchDisplay.hpp"
 #include "Modules/ExperienceInfo/ExperienceInfo.hpp"
 #include "Modules/DurabilityWarning/DurabilityWarning.hpp"
+#include "Modules/Plugins/BackgroundSaver.hpp"
+#include "Modules/Plugins/Countdown.hpp"
+#include "Modules/Plugins/CrosshairOverlay.hpp"
+#include "Modules/Plugins/FpsGraph.hpp"
+#include "Modules/Plugins/FpsTest.hpp"
+#include "Modules/Plugins/NowPlaying.hpp"
+#include "Modules/Plugins/ScreenFilter.hpp"
+#include "Modules/Plugins/SessionPlugins.hpp"
+#include "Modules/Plugins/SystemPlugins.hpp"
 // #include "Modules/PanoramaShader/PanoramaShader.hpp"  // Uses CubemapBackgroundScreenRenderHook (render thread safe)
 
 #ifdef COMPILE_DOOM
@@ -330,6 +339,21 @@ void ModuleManager::initialize() {
 
 	addModule<PitchDisplay>(Verified);
 	addModule<DurabilityWarning>();
+
+	// Plugins: they take nothing from the game
+	addModule<FpsTest>(Basic);
+	addModule<FpsGraph>(Basic);
+	addModule<BackgroundSaver>(Basic);
+	addModule<NowPlaying>(Basic);
+	addModule<CrosshairOverlay>(Basic);
+	addModule<ScreenFilter>(Basic);
+	addModule<Countdown>(Basic);
+	addModule<SessionInfo>(Basic);
+	addModule<ClickRecord>(Basic);
+	addModule<Notes>(Basic);
+	addModule<Battery>(Basic);
+	addModule<CpuUsage>(Basic);
+	addModule<DateDisplay>(Basic);
 
 #ifdef __DEBUG__
 	// addModule<FemaleGenderMod>();

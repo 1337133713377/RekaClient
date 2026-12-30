@@ -24,12 +24,12 @@ Dans le menu, « Move the HUD » (ou la touche **L**) sert à déplacer les modu
 
 <p align="center"><img src="docs/launcher.png" width="720" alt="La page Cosmétiques de Rekaclient"></p>
 
-Ouvre la page **Cosmétiques** de Rekaclient, choisis ce que tu veux, puis clique sur **Jouer**. Il y en a plus de 110 :
+Ouvre la page **Cosmétiques** de Rekaclient, choisis ce que tu veux, puis clique sur **Jouer**. Il y en a plus de 260 :
 
-- **Couteaux** à la place des épées : le **karambit**, le **papillon** et la **baïonnette M9**, en vraie 3D, avec 19 skins et leurs animations (sortie, inspection et coups). Accroupis-toi pour inspecter le couteau. Une pièce de couleur montre toujours en quoi est faite l'épée.
+- **Couteaux** à la place des épées : le **karambit**, le **papillon** et la **baïonnette M9**, en vraie 3D, avec 31 skins et leurs animations (sortie, inspection et coups). Accroupis-toi pour inspecter le couteau. Une pièce de couleur montre toujours en quoi est faite l'épée.
   - **Tenir comme dans CS2** : ton bras, avec ton skin, tient le couteau. Désactive-le pour le tenir comme une épée, sans le bras.
   - **FOV des mains** : de 50° à 100°, pour tout ce que tu as en main. Celui du jeu est de 70°. Un double-clic sur le curseur y revient.
-- **Ailes** qui battent plus vite quand tu cours ou que tu planes, **objets qui tournent autour de la tête**, **chapeaux**, **capes**, **auras** et **compagnons**.
+- **Ailes** qui battent plus vite quand tu cours ou que tu planes, **objets qui tournent autour de la tête**, **chapeaux**, **visage** (lunettes, masques, barbe), **capes**, **dos** (katanas, jetpack, guitare, queues), **auras** et **compagnons**.
 - Un **écran titre** avec notre nom et un paysage de nuit. Il est activé au départ : tu peux le couper dans les réglages de Rekaclient.
 
 Ce qu'il faut savoir :
@@ -42,9 +42,16 @@ Ce qu'il faut savoir :
 
 ## Gagner des FPS
 
-- **Graphismes légers**, dans la fenêtre de Rekaclient : coupe Vibrant Visuals, la synchronisation verticale et les effets coûteux du jeu. C'est ce qui aide le plus, car ces effets demandent beaucoup à la carte graphique. Tes réglages reviennent quand tu décoches la case.
+Ouvre la page **Performances** de Rekaclient (l'éclair). **Méga FPS** active d'un coup les trois premiers réglages, et tes réglages reviennent quand tu le coupes. Ferme Minecraft avant.
+
+- **Limite de la distance d'affichage** : c'est ce qui aide le plus, mais tu vois moins loin. Méga FPS la met à 8 chunks. Elle n'augmente jamais celle que tu avais.
+- **Graphismes légers** : coupe Vibrant Visuals, la synchronisation verticale et les effets coûteux du jeu.
+- **Moins de particules** : sans fumée, explosions, feuilles qui tombent ni gouttes. Les coups, les potions et les totems restent.
+- **Choisir la carte graphique** : ouvre les réglages de Windows. Utile sur un PC portable qui en a deux.
 - **Unlimited FPS**, dans les réglages du menu (activé au départ) : ignore la synchronisation verticale. Coupe-le si l'image se déchire ou si ton PC chauffe trop.
 - **High Priority**, au même endroit (activé au départ) : le jeu passe avant les autres programmes ouverts.
+
+**Pour savoir ce que tu gagnes**, active le plugin **FPS Test** dans le menu du jeu. Reste au même endroit, appuie sur J et attends 20 secondes. Refais-le après avoir changé un réglage : il te donne la différence. Nous n'annonçons pas de chiffre, car le gain dépend de ton PC.
 
 ## Versions du jeu
 
@@ -55,6 +62,7 @@ Ce qu'il faut savoir :
 | Plus récentes ou inconnues | Les modules de base, qui ne lisent rien dans le jeu |
 
 - **Modules de base :** FPS, CPS, Keystrokes, Clock, Memory, Stopwatch, Motion Blur, Saturation, Cinematic Camera, Meds, DVD Screen, Deepfry, Lewis.
+- **Plugins**, sur toutes les versions : FPS Test, FPS Graph, Background Saver, Now Playing (la musique en cours), Crosshair Overlay, Screen Filter, Countdown, Session Info, CPS Record, Notes, Date, Battery, CPU Usage.
 - **En plus sur 1.26.7x :** FOV Changer, Zoom, Fullbright, Toggle Sprint, Toggle Sneak, Coordinates, DirectionHUD, Speed Display, Pitch Display, Time Changer, Fog Color, SnapLook, Auto Perspective, Java Dynamic FOV, Mouse Strokes, CPS Limiter, Null Movement, Modern Handling, Sens Multiplier, Disable Mouse Wheel, Upside Down.
 
 Si une mise à jour du jeu change trop de choses, Rekaclient le voit et ne garde que les modules de base.

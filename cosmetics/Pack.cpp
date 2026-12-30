@@ -8,6 +8,7 @@
 #include "ArmMoves.hpp"
 #include "Knives.hpp"
 #include "Preview.hpp"
+#include "QuietParticles.hpp"
 #include "Scenery.hpp"
 #include "VanillaPlayer.hpp"
 #include "Worn.hpp"
@@ -15,8 +16,6 @@
 namespace Cosmetics {
     namespace {
         using Files = std::map<std::string, std::string>;
-
-        constexpr std::array wornSlots{Slot::Wings, Slot::Orbit, Slot::Hat, Slot::Cape, Slot::Aura, Slot::Companion};
 
         void replace(std::string& text, const std::string& name, const std::string& value) {
             if (const size_t place = text.find(name); place != std::string::npos) text.replace(place, name.size(), value);
@@ -135,7 +134,7 @@ namespace Cosmetics {
         }
 
         bool isNeeded(const size_t pack, const Selection& selection) {
-            return pack == 0 ? selection.get(Slot::Knife) != nullptr || selection.titleScreen
+            return pack == 0 ? selection.get(Slot::Knife) != nullptr || selection.titleScreen || selection.fewerParticles
                              : selection.wearsSomething() || selection.showsArm() || selection.handFov != Selection::usualHandFov;
         }
     }
@@ -159,6 +158,7 @@ namespace Cosmetics {
             if (pack == 0) {
                 if (selection.get(Slot::Knife)) addKnives(files, folder, selection);
                 if (selection.titleScreen) addTitleScreen(files, folder);
+                if (selection.fewerParticles) for (auto& [name, content] : quietParticles()) files[folder + name] = std::move(content);
             } else {
                 addPlayer(files, folder, selection);
             }

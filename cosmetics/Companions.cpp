@@ -1,5 +1,6 @@
 #include "Worn.hpp"
 
+#include <string>
 #include <utility>
 
 namespace Cosmetics {
@@ -177,6 +178,184 @@ namespace Cosmetics {
             for (const Vec3 trim : {Vec3{1, 1, 0}, Vec3{1, 0, 1}, Vec3{0, 1, 1}}) pet.box({trim.x - 3.4f, trim.y - 3.4f, trim.z - 3.4f}, {6.8f - 2 * trim.x, 6.8f - 2 * trim.y, 6.8f - 2 * trim.z}, paint);
             return pet.done();
         }
+
+        void addEars(Pet& pet, const Vec3 at, const Vec3 size, const Rgba color) {
+            for (const float side : {1.f, -1.f}) pet.box({side * at.x - size.x / 2, at.y, at.z}, size, color);
+        }
+
+        Model fox() {
+            Pet pet(1, 100);
+            const Rgba fur = hex(0xe8772e), light = hex(0xfff1de);
+            pet.box({-2, -3, -2}, {4, 3.4f, 6}, [&](const Face face, const int x, const int y, int, const int height) { return face != Up && y == height - 1 ? light : shade(fur, 0.95f + 0.1f * noise(x, y, 3)); });
+            pet.box({-2.6f, -0.4f, -5}, {5.2f, 4, 4}, faced(fur, {"......", ".k..k.", "llffll", ".llll."}, {{'k', black}, {'l', light}, {'f', fur}}));
+            pet.box({-1, -0.2f, -6.4f}, {2, 1.4f, 1.6f}, [&](const Face face, const int x, const int y, int, int) { return face == North && y == 0 ? black : shade(light, 0.98f + 0.02f * static_cast<float>(x)); });
+            addEars(pet, {1.8f, 3.6f, -3.6f}, {1.4f, 1.8f, 0.8f}, shade(fur, 0.8f));
+            Bone& tail = pet.part("tail", {0, -1, 4});
+            tail.turn[1] = {.amplitude = 24, .speed = 140};
+            tail.turn[0] = {.base = -20, .amplitude = 6, .speed = 100};
+            pet.box({-1.2f, -2.2f, 3.6f}, {2.4f, 2.4f, 4.4f}, fur);
+            pet.box({-0.9f, -1.9f, 8}, {1.8f, 1.8f, 1.8f}, white);
+            return pet.done();
+        }
+        Model panda() {
+            Pet pet(0.9f, 80);
+            pet.box({-2.6f, -3.4f, -2}, {5.2f, 4, 5}, [&](const Face, const int x, const int y, int, int) { return y < 2 ? shade(black, 1.2f) : shade(white, 0.95f + 0.05f * noise(x, y, 2)); });
+            pet.box({-3, 0.2f, -4.4f}, {6, 4.6f, 5}, faced(hex(0xf6f4f2), {"......", "kk..kk", "kwkkwk", "..kk..", "......"}, {{'k', black}, {'w', white}}));
+            addEars(pet, {2.4f, 4.4f, -2.6f}, {1.8f, 1.6f, 1}, black);
+            for (const float side : {1.f, -1.f}) {
+                pet.box({side * 1.7f - 0.8f, -4.4f, -1.8f}, {1.6f, 1.6f, 1.8f}, black);
+                Bone& arm = pet.part(side > 0 ? "left_arm" : "right_arm", {side * 2.7f, -0.6f, -1});
+                arm.turn[0] = {.base = -40, .amplitude = 12, .speed = 160, .phase = side * 60};
+                pet.box({side * 2.9f - 0.7f, -3, -1.7f}, {1.4f, 2.8f, 1.4f}, black);
+            }
+            return pet.done();
+        }
+        Model penguin() {
+            Pet pet(1, 110);
+            const Rgba navy = hex(0x2a3350), orange = hex(0xff9a2e);
+            pet.box({-2.4f, -3.4f, -2}, {4.8f, 7.4f, 4.2f}, faced(navy, {".....", "kwwwk", "wwwww", ".www.", ".www.", ".www.", ".www.", ".www."}, {{'k', black}, {'w', white}}));
+            pet.box({-0.9f, 1, -3.2f}, {1.8f, 1, 1.4f}, orange);
+            for (const float side : {1.f, -1.f}) {
+                pet.box({side * 1.2f - 0.9f, -4.1f, -2.8f}, {1.8f, 0.8f, 2.6f}, orange);
+                Bone& wing = pet.part(side > 0 ? "left" : "right", {side * 2.4f, 1.4f, 0}, {0, 0, side * 10});
+                wing.turn[2] = {.amplitude = side * 14, .speed = 260};
+                pet.box({side * 2.8f - 0.4f, -2.4f, -1.1f}, {0.8f, 4, 2.4f}, shade(navy, 0.8f));
+            }
+            return pet.done();
+        }
+        Model parrot() {
+            Pet pet(1.4f, 160);
+            const Rgba red = hex(0xe03030);
+            pet.box({-1.7f, -2.6f, -1.4f}, {3.4f, 4.4f, 3.4f}, red);
+            pet.box({-1.6f, 1.6f, -2}, {3.2f, 3, 3.2f}, faced(red, {"....", "kwwk", "...."}, {{'k', black}, {'w', white}}));
+            pet.box({-0.6f, 2, -3.2f}, {1.2f, 1.6f, 1.4f}, hex(0x2a2730));
+            pet.box({-0.9f, -4.8f, 1.6f}, {1.8f, 3.4f, 0.8f}, [](const Face, const int x, int, int, int) { return x ? hex(0x2f74ff) : hex(0xffd23c); });
+            addWings(pet, Image::fromText({"rrryyb", "ryyybb", ".yybb.", "..bb.."}, {{'r', red}, {'y', hex(0xffd23c)}, {'b', hex(0x2f74ff)}}), {1.7f, 0.6f, 0.4f}, 0.9f, 34, 520);
+            return pet.done();
+        }
+        Model owl() {
+            Pet pet(1, 90);
+            const Rgba brown = hex(0x8a6038), light = hex(0xe8d2a8);
+            pet.box({-2.4f, -3.4f, -2}, {4.8f, 7, 4.2f}, faced(brown, {"b...b", "lllll", "ykoyk", "llol.", ".l.l.", "l.l.l", ".l.l."}, {{'b', hex(0x54331a)}, {'l', light}, {'y', hex(0xffd23c)}, {'k', black}, {'o', hex(0xff9a2e)}}));
+            addEars(pet, {1.8f, 3.4f, -1.6f}, {1, 1.4f, 0.8f}, hex(0x54331a));
+            addWings(pet, Image::fromText({"aaaa", "abab", ".baa", "..a."}, {{'a', hex(0x6a4526)}, {'b', light}}), {2.4f, 0.4f, 0.2f}, 1, 24, 330);
+            return pet.done();
+        }
+        Model axolotl() {
+            Pet pet(1.3f, 95);
+            const Rgba pink = hex(0xffa8c8), dark = hex(0xe85a94);
+            pet.box({-1.8f, -1.6f, -1}, {3.6f, 2.6f, 5.4f}, pink);
+            pet.box({-2.8f, -1.8f, -5}, {5.6f, 3.6f, 4}, faced(pink, {"......", "k....k", "pkkkkp", "......"}, {{'k', black}, {'p', dark}}));
+            for (const float side : {1.f, -1.f})
+                for (int i = 0; i < 3; i++) {
+                    Bone& gill = pet.part((side > 0 ? "left_gill" : "right_gill") + std::to_string(i), {side * 2.8f, 0.8f, -2}, {0, 0, side * (62 - 34 * static_cast<float>(i))});
+                    gill.turn[2] = {.amplitude = 7, .speed = 150, .phase = 40.f * static_cast<float>(i)};
+                    pet.box({side * 2.8f - 0.4f, 0.8f, -2.3f}, {0.8f, 2.8f, 0.6f}, dark);
+                }
+            Bone& tail = pet.part("tail", {0, -0.2f, 4});
+            tail.turn[1] = {.amplitude = 22, .speed = 150};
+            pet.box({-0.3f, -1.6f, 4}, {0.6f, 3.4f, 4}, dark);
+            return pet.done();
+        }
+        Model dino() {
+            Pet pet(1, 120);
+            const Rgba green = hex(0x5cb84a), belly = hex(0xd8f0a8);
+            pet.box({-2, -3, -1.6f}, {4, 4.4f, 4.4f}, faced(green, {".bb.", ".bb.", ".bb.", ".bb.", ".bb."}, {{'b', belly}}));
+            pet.box({-2.2f, 1, -4.6f}, {4.4f, 3.8f, 5}, [&, face = Image::fromText({"....", "k..k", "....", "wwww"}, {{'k', black}, {'w', white}})](const Face side, const int x, const int y, int, int) {
+                const Rgba drawn = side == North ? face.get(x, y) : Rgba{};
+                return drawn.a > 0 ? drawn : shade(green, 0.95f + 0.1f * noise(x, y, 4));
+            });
+            for (int i = 0; i < 3; i++) pet.box({-0.4f, 1 + 1.9f * static_cast<float>(2 - i), i == 2 ? 2.4f : 0.2f}, {0.8f, 1.6f, 1.2f}, hex(0xff9a2e));
+            for (const float side : {1.f, -1.f}) {
+                pet.box({side * 1.3f - 0.8f, -4.4f, -0.8f}, {1.6f, 1.8f, 2.4f}, shade(green, 0.8f));
+                pet.box({side * 1.6f - 0.4f, -0.6f, -2.8f}, {0.8f, 0.8f, 1.6f}, shade(green, 0.85f));
+            }
+            Bone& tail = pet.part("tail", {0, -1.6f, 2.6f});
+            tail.turn[1] = {.amplitude = 18, .speed = 170};
+            pet.box({-1.1f, -2.8f, 2.6f}, {2.2f, 2.2f, 2.4f}, green);
+            pet.box({-0.6f, -2.6f, 5}, {1.2f, 1.2f, 2.4f}, shade(green, 0.9f));
+            return pet.done();
+        }
+        Model jellyfish() {
+            Pet pet(2, 80);
+            pet.model.glows = true;
+            const auto bell = [](const Face, const int x, const int y, int, int) { return (x + y) % 4 == 0 ? hex(0xffffff) : gradient({hex(0xe8b8ff), hex(0xb86aff)}, static_cast<float>(y) / 4); };
+            pet.box({-2.8f, 0, -2.8f}, {5.6f, 2.6f, 5.6f}, bell);
+            pet.box({-2, 2.6f, -2}, {4, 1.4f, 4}, bell);
+            for (int i = 0; i < 6; i++) {
+                const float x = -1.9f + 1.9f * static_cast<float>(i % 3), z = i < 3 ? -1.4f : 1.4f;
+                Bone& arm = pet.part("arm" + std::to_string(i), {x, 0, z});
+                arm.turn[0] = {.amplitude = 14, .speed = 130, .phase = 60.f * static_cast<float>(i)};
+                arm.turn[2] = {.amplitude = 9, .speed = 100, .phase = 45.f * static_cast<float>(i)};
+                pet.box({x - 0.3f, -5 - static_cast<float>(i % 2), z - 0.3f}, {0.6f, 5 + static_cast<float>(i % 2), 0.6f}, i % 2 ? hex(0xffb8f0) : hex(0x9fd8ff));
+            }
+            return pet.done();
+        }
+        Model shark() {
+            Pet pet(1.2f, 100);
+            const Rgba grey = hex(0x6a8098);
+            pet.box({-1.7f, -1.8f, -4}, {3.4f, 3.6f, 7}, [&](const Face face, const int x, const int y, const int w, const int h) {
+                if (face == North) return y == 1 && (x == 0 || x == w - 1) ? black : y == 2 ? white : grey;
+                return face == Down || (face != Up && y == h - 1) ? hex(0xe6edf4) : (face == East || face == West) && y == 1 && (face == East ? w - 1 - x : x) == 2 ? hex(0x4a5a6e) : grey;
+            });
+            pet.box({-0.4f, 1.6f, -1.4f}, {0.8f, 2.2f, 2}, shade(grey, 0.85f));
+            for (const float side : {1.f, -1.f}) pet.box({side > 0 ? 1.6f : -3.8f, -1.2f, -1.4f}, {2.2f, 0.6f, 1.6f}, shade(grey, 0.85f));
+            Bone& tail = pet.part("tail", {0, 0, 3});
+            tail.turn[1] = {.amplitude = 26, .speed = 220};
+            pet.box({-0.8f, -0.9f, 3}, {1.6f, 1.8f, 2}, grey);
+            pet.box({-0.3f, -1.8f, 4.8f}, {0.6f, 4.4f, 1.6f}, shade(grey, 0.85f));
+            return pet.done();
+        }
+        Model snowman() {
+            Pet pet(0.9f, 90);
+            const Rgba snow = hex(0xf4f8ff);
+            pet.box({-2.6f, -4.4f, -2.6f}, {5.2f, 4.2f, 5.2f}, faced(snow, {"......", "..k...", "......", "..k..."}, {{'k', black}}));
+            pet.box({-2, 0.4f, -2}, {4, 3.6f, 4}, faced(snow, {"....", "k..k", "....", ".kk."}, {{'k', black}}));
+            pet.box({-0.3f, 1.8f, -3.8f}, {0.6f, 0.6f, 2}, hex(0xff8a1f));
+            pet.box({-2.4f, -0.4f, -2.4f}, {4.8f, 1, 4.8f}, [](const Face, const int x, int, int, int) { return x % 2 ? hex(0xd3202f) : hex(0xf2f2f4); });
+            pet.box({-2.4f, 4, -2.4f}, {4.8f, 0.6f, 4.8f}, black);
+            pet.box({-1.5f, 4.6f, -1.5f}, {3, 2.4f, 3}, [](const Face face, int, const int y, int, int) { return face != Up && y == 2 ? hex(0xd3202f) : hex(0x24222a); });
+            for (const float side : {1.f, -1.f}) pet.box({side > 0 ? 2.4f : -5.2f, -1.8f, -0.2f}, {2.8f, 0.5f, 0.5f}, hex(0x5a3a1e));
+            return pet.done();
+        }
+        Model spellbook() {
+            Pet pet(1.6f, 100);
+            const Rgba leather = hex(0x6a2bb0), paper = hex(0xf6ecd0);
+            for (const float side : {1.f, -1.f}) {
+                Bone& half = pet.part(side > 0 ? "left" : "right", {0, 0, 0}, {-20, -side * 24, 0});
+                half.turn[1] = {.amplitude = side * 9, .speed = 120};
+                pet.box({side > 0 ? 0.f : -4.4f, -3, 0}, {4.4f, 6, 0.6f}, [&](const Face, const int x, const int y, const int w, const int h) { return (x == 0 || x == w - 1) && (y == 0 || y == h - 1) ? hex(0xffd23c) : leather; });
+                pet.box({side > 0 ? 0.f : -4, -2.6f, -0.8f}, {4, 5.2f, 0.9f}, [&](const Face face, const int x, const int y, int, int) { return face == North && y % 2 && x > 0 && x < 4 && noise(x, y, side > 0 ? 3 : 8) > 0.25f ? hex(0x9a7ac0) : paper; });
+            }
+            for (int i = 0; i < 4; i++) {
+                Bone& spark = pet.part("spark" + std::to_string(i), {0, 0, 0});
+                spark.turn[1] = {.rate = 90, .period = 4};
+                spark.move[1] = {.base = 3, .amplitude = 1.6f, .speed = 160, .phase = 90.f * static_cast<float>(i)};
+                const float x = i % 2 ? 3.6f : -3.6f, z = i < 2 ? 2.6f : -2.6f;
+                pet.box({x - 0.4f, 0, z - 0.4f}, {0.8f, 0.8f, 0.8f}, i % 2 ? hex(0xffd23c) : hex(0xc98aff));
+            }
+            return pet.done();
+        }
+        Model lantern() {
+            Pet pet(1.2f, 85);
+            pet.model.glows = true;
+            const Rgba iron = hex(0x3a3444);
+            pet.box({-2, -2.6f, -2}, {4, 4.4f, 4}, [&](const Face face, const int x, const int y, const int w, const int h) { return face == Up || face == Down || x == 0 || x == w - 1 || y == h - 1 ? iron : y == 2 && x == 1 ? hex(0xffffff) : hex(0xffc84a); });
+            pet.box({-2.6f, 1.8f, -2.6f}, {5.2f, 0.8f, 5.2f}, iron);
+            pet.box({-1.4f, 2.6f, -1.4f}, {2.8f, 1, 2.8f}, iron);
+            pet.box({-0.3f, 3.6f, -0.3f}, {0.6f, 1.4f, 0.6f}, iron);
+            pet.box({-2.6f, -3.4f, -2.6f}, {5.2f, 0.8f, 5.2f}, iron);
+            return pet.done();
+        }
+        Model sprout() {
+            Pet pet(1.8f, 170);
+            pet.box({-1.8f, -3.4f, -1.8f}, {3.6f, 4, 3.6f}, faced(hex(0xf6e8cc), {"....", "k..k", "p..p", "...."}, {{'k', black}, {'p', hex(0xffa0b8)}}));
+            const auto cap = [](const Face face, const int x, const int y, int, int) { return face == Down ? hex(0xe8d4a8) : noise(x / 2, y / 2, 9 + static_cast<int>(face)) > 0.62f ? hex(0xffffff) : hex(0xe0303a); };
+            pet.box({-3.6f, 0.4f, -3.6f}, {7.2f, 2.4f, 7.2f}, cap);
+            pet.box({-2.6f, 2.8f, -2.6f}, {5.2f, 1.4f, 5.2f}, cap);
+            for (const float side : {1.f, -1.f}) pet.box({side * 1 - 0.6f, -4.2f, -1}, {1.2f, 0.9f, 1.8f}, hex(0xe8d4a8));
+            return pet.done();
+        }
     }
 
     std::span<const Item> companions() {
@@ -191,6 +370,19 @@ namespace Cosmetics {
             {"fish", {"Clownfish", "Poisson-clown"}, fish},
             {"saucer", {"Flying Saucer", "Soucoupe volante"}, saucer},
             {"moon", {"Little Moon", "Petite lune"}, moon},
+            {"fox", {"Fox", "Renard"}, fox},
+            {"panda", {"Panda", "Panda"}, panda},
+            {"penguin", {"Penguin", "Pingouin"}, penguin},
+            {"parrot", {"Parrot", "Perroquet"}, parrot},
+            {"owl", {"Owl", "Hibou"}, owl},
+            {"axolotl", {"Axolotl", "Axolotl"}, axolotl},
+            {"dino", {"Little Dinosaur", "Petit dinosaure"}, dino},
+            {"shark", {"Shark", "Requin"}, shark},
+            {"jellyfish", {"Jellyfish", "Méduse"}, jellyfish},
+            {"snowman", {"Snowman", "Bonhomme de neige"}, snowman},
+            {"sprout", {"Little Mushroom", "Petit champignon"}, sprout},
+            {"spellbook", {"Spellbook", "Grimoire"}, spellbook},
+            {"lantern", {"Lantern", "Lanterne"}, lantern},
         };
         return list;
     }

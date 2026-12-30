@@ -141,6 +141,122 @@ namespace Cosmetics {
                 return static_cast<float>(y) > drop - 1.5f ? hex(0xe6ff9a) : gradient({hex(0x8dff3a), hex(0x37b81a)}, down(y) * 1.6f);
             }, hex(0x15181a));
         }
+
+        float waves(const int x, const int y, const float width, const float height_, const int seed) { return smoothNoise(static_cast<float>(x) * width, static_cast<float>(y) * height_, seed); }
+
+        Model synthwave() {
+            return cape([](const int x, const int y) {
+                const float dx = static_cast<float>(x) - 9.5f, dy = static_cast<float>(y) - 11;
+                if (y < 18 && std::hypot(dx, dy) < 6.4f) return y > 9 && y % 3 == 0 ? hex(0x3a1470) : gradient({hex(0xffe04a), hex(0xff8a3c), hex(0xff2bd6)}, (dy + 6) / 12);
+                if (y < 18) return noise(x, y, 91) > 0.95f ? hex(0xffffff) : gradient({hex(0x120636), hex(0x3a1470), hex(0x8a1fa0)}, static_cast<float>(y) / 18);
+                const float depth = static_cast<float>(y - 17); // The grid comes closer towards the bottom
+                const bool line = y == 18 || y == 20 || y == 23 || y == 27 || std::fmod(std::abs(dx) / depth * 9 + 0.4f, 4.f) < 0.8f;
+                return line ? hex(0x1cf5ff) : hex(0x1a0840);
+            }, hex(0x1a0840));
+        }
+        Model aurora() {
+            return cape([](const int x, const int y) {
+                if (static_cast<float>(y) > 27 - 5 * waves(x, 0, 0.5f, 0, 6)) return hex(0x070b18);
+                const float curtain = waves(x, y, 0.35f, 0.07f, 19) - 0.3f * down(y);
+                if (curtain > 0.5f) return gradient({hex(0x18d8a0), hex(0x5affc0), hex(0xd8fff0)}, (curtain - 0.5f) * 3);
+                if (curtain > 0.36f) return hex(0x2a6fd0);
+                return noise(x, y, 92) > 0.96f ? hex(0xffffff) : gradient({hex(0x0a1030), hex(0x1a2a5a)}, down(y));
+            }, hex(0x070b18));
+        }
+        Model lava() {
+            return cape([](const int x, const int y) {
+                const float n = std::abs(waves(x, y, 0.3f, 0.3f, 93) - 0.5f);
+                return n < 0.05f ? hex(0xffe06a) : n < 0.1f ? hex(0xff8a1f) : n < 0.15f ? hex(0xc4310b) : shade(hex(0x2c1c1a), 0.9f + 0.3f * noise(x, y, 94));
+            }, hex(0x1c1110));
+        }
+        Model lightning() {
+            const Painter background = [](const int x, const int y) { return isBorder(x, y) ? hex(0xffe04a) : gradient({hex(0x232a4a), hex(0x10132a)}, down(y)); };
+            return cape(emblem(background, {".....yyy", "....yyy.", "...yyy..", "..yyy...", ".yyyyyyy", "yyyyyyw.", "...yyw..", "..yyw...", "..yw....", ".yw.....", ".w......"}, {{'y', hex(0xffd23c)}, {'w', hex(0xfff6b0)}}, 5, 2), hex(0x10132a));
+        }
+        Model web() {
+            return cape([](const int x, const int y) {
+                const float dx = static_cast<float>(x) + 0.5f, dy = static_cast<float>(y) + 0.5f; // From a corner
+                const float angle = std::atan2(dy, dx) * 6, ring = std::hypot(dx, dy) / 5 + 0.3f * std::abs(std::sin(angle));
+                const bool thread = std::abs(std::sin(angle)) < 0.16f || ring - std::floor(ring) < 0.2f;
+                return thread ? hex(0xd8d4e6) : gradient({hex(0x2a2338), hex(0x120e1a)}, down(y));
+            }, hex(0x120e1a));
+        }
+        Model sky() {
+            return cape([](const int x, const int y) {
+                const float cloud = waves(x, y, 0.2f, 0.36f, 95);
+                return cloud > 0.62f ? hex(0xffffff) : cloud > 0.55f ? hex(0xdcefff) : gradient({hex(0x2f8fe8), hex(0x8fd4ff)}, down(y));
+            }, hex(0xdcefff));
+        }
+        Model forest() {
+            return cape([](const int x, const int y) {
+                const auto tree = [&](const float middle, const float top, const float size) {
+                    const float level = static_cast<float>(y) - top;
+                    return level >= 0 && std::abs(static_cast<float>(x) - middle) < std::fmod(level, 5.f) * 0.5f + level * 0.13f * size;
+                };
+                if (tree(5, 13, 1.1f) || tree(14.5f, 11, 1.2f)) return (x + y) % 4 ? hex(0x174a2c) : hex(0x1f5f38);
+                if (tree(1, 9, 1) || tree(10, 8, 1) || tree(19, 9, 1)) return hex(0x3a7a5a);
+                return gradient({hex(0xffd8a0), hex(0xffb08a), hex(0x8fb0a0)}, down(y) * 1.5f);
+            }, hex(0x174a2c));
+        }
+        Model leopard() {
+            return cape([](const int x, const int y) {
+                const float n = waves(x, y, 0.62f, 0.62f, 96);
+                return n > 0.74f ? hex(0x8a5a22) : n > 0.6f ? hex(0x2a1a0e) : shade(hex(0xe8b45a), 0.94f + 0.1f * noise(x, y, 97));
+            }, hex(0xf2dcae));
+        }
+        Model zebra() {
+            return cape([](const int x, const int y) { return std::sin((static_cast<float>(y) + 3 * std::sin(static_cast<float>(x) * 0.5f) + 5 * waves(x, y, 0.2f, 0.2f, 98)) * 0.95f) > 0 ? hex(0xf6f4f0) : hex(0x1a181e); }, hex(0x1a181e));
+        }
+        Model scales() {
+            return cape([](const int x, const int y) {
+                const int row = y / 4, px = (x + (row % 2) * 2) % 4, py = y % 4;
+                const Rgba green = gradient({hex(0x2fc070), hex(0x0f6a4a), hex(0x083a30)}, down(y));
+                return py == 3 || (py == 2 && (px == 0 || px == 3)) ? shade(green, 0.55f) : px == 1 && py == 0 ? shade(green, 1.5f) : green;
+            }, hex(0x083a30));
+        }
+        Model equalizer() {
+            return cape([](const int x, const int y) {
+                const int bar = x / 3, level = 4 + static_cast<int>(16 * noise(bar, 7, 99));
+                if (x % 3 == 2 || y % 2 || y < 8 || y > 28 || 28 - y > level) return hex(0x0f0e18);
+                return gradient({hex(0x2bff8a), hex(0xffe04a), hex(0xff3b5c)}, static_cast<float>(28 - y) / 20);
+            }, hex(0x0f0e18));
+        }
+        Model invader() {
+            const Painter background = [](const int x, const int y) { return noise(x, y, 100) > 0.96f ? hex(0xffffff) : hex(0x0b0a18); };
+            return cape(emblem(background, {"g.....g", ".g...g.", ".ggggg.", "gg.g.gg", "ggggggg", "g.ggg.g", "g.g.g.g", "..g.g.."}, {{'g', hex(0x5affa0)}}, 8, 2), hex(0x0b0a18));
+        }
+
+        // ---- Flags. The top of the cape is the left of the ones that are upright on a pole
+
+        Painter across(const Rgba a, const Rgba b, const Rgba c) { return [=](int, const int y) { return y < 11 ? a : y < 21 ? b : c; }; }
+        Painter along(const Rgba a, const Rgba b, const Rgba c) { return [=](const int x, int) { return x < 7 ? a : x < 13 ? b : c; }; }
+        const std::vector<std::string> star{"...a...", "...a...", "aaaaaaa", ".aaaaa.", "..aaa..", ".aa.aa.", ".a...a."};
+
+        Model italy() { return cape(along(hex(0x008c45), hex(0xf4f9ff), hex(0xcd212a)), hex(0xf2f2f7)); }
+        Model belgium() { return cape(along(hex(0x17161a), hex(0xfdda24), hex(0xef3340)), hex(0x17161a)); }
+        Model germany() { return cape(across(hex(0x17161a), hex(0xdd0000), hex(0xffce00)), hex(0x17161a)); }
+        Model spain() { return cape([](int, const int y) { return y < 8 || y >= 24 ? hex(0xaa151b) : hex(0xf1bf00); }, hex(0xaa151b)); }
+        Model portugal() { return cape(emblem([](int, const int y) { return y < 13 ? hex(0x006600) : hex(0xff0000); }, {".yyy.", "yrwry", "yrrry", "yrrry", ".yyy."}, {{'y', hex(0xffe000)}, {'r', hex(0xe01020)}, {'w', hex(0xffffff)}}, 8, 2), hex(0xff0000)); }
+        Model japan() { return cape([](const int x, const int y) { return std::hypot(static_cast<float>(x) - 9.5f, static_cast<float>(y) - 15.5f) < 6 ? hex(0xbc002d) : hex(0xfbfbfd); }, hex(0xfbfbfd)); }
+        Model switzerland() { return cape(emblem([](int, int) { return hex(0xda291c); }, {"..ww..", "..ww..", "wwwwww", "wwwwww", "..ww..", "..ww.."}, {{'w', hex(0xffffff)}}, 10, 2), hex(0xda291c)); }
+        Model morocco() { return cape(emblem([](int, int) { return hex(0xc1272d); }, {"...a...", "..a.a..", "aaaaaaa", ".a...a.", "..a.a..", ".a.a.a.", "a.....a"}, {{'a', hex(0x006233)}}, 9, 2), hex(0xc1272d)); }
+        Model algeria() {
+            return cape([](const int x, const int y) {
+                const float dx = static_cast<float>(x) - 9.5f, dy = static_cast<float>(y) - 15.5f;
+                if (std::hypot(dx, dy) < 6.6f && std::hypot(dx - 2, dy) > 5.4f) return hex(0xd21034);
+                const int sx = x - 9, sy = y - 12;
+                if (sx >= 0 && sy >= 0 && sx < 7 && sy < 7 && star[static_cast<size_t>(sy)][static_cast<size_t>(sx)] == 'a') return hex(0xd21034);
+                return x < 10 ? hex(0x006233) : hex(0xffffff);
+            }, hex(0x006233));
+        }
+        Model tunisia() {
+            return cape([](const int x, const int y) {
+                const float dx = static_cast<float>(x) - 9.5f, dy = static_cast<float>(y) - 15.5f, distance = std::hypot(dx, dy);
+                if (distance > 7.4f) return hex(0xe70013);
+                if (distance < 5.4f && std::hypot(dx - 1.6f, dy) > 4.2f) return hex(0xe70013);
+                return std::hypot(dx - 1.8f, dy) < 1.9f ? hex(0xe70013) : hex(0xffffff);
+            }, hex(0xe70013));
+        }
     }
 
     std::span<const Item> capes() {
@@ -159,7 +275,29 @@ namespace Cosmetics {
             {"circuit", {"Circuit", "Circuit"}, circuit},
             {"toxic", {"Toxic", "Toxique"}, toxic},
             {"checkers", {"Checkers", "Damier"}, checkers},
+            {"synthwave", {"Synthwave", "Synthwave"}, synthwave},
+            {"aurora", {"Aurora", "Aurore boréale"}, aurora},
+            {"lava", {"Lava", "Lave"}, lava},
+            {"lightning", {"Lightning", "Éclair"}, lightning},
+            {"web", {"Web", "Toile d'araignée"}, web},
+            {"scales", {"Dragon Scales", "Écailles de dragon"}, scales},
+            {"sky", {"Sky", "Ciel"}, sky},
+            {"forest", {"Forest", "Forêt"}, forest},
+            {"leopard", {"Leopard", "Léopard"}, leopard},
+            {"zebra", {"Zebra", "Zèbre"}, zebra},
+            {"equalizer", {"Equalizer", "Égaliseur"}, equalizer},
+            {"invader", {"Invader", "Envahisseur"}, invader},
             {"tricolour", {"France", "France"}, tricolour},
+            {"belgium", {"Belgium", "Belgique"}, belgium},
+            {"switzerland", {"Switzerland", "Suisse"}, switzerland},
+            {"morocco", {"Morocco", "Maroc"}, morocco},
+            {"algeria", {"Algeria", "Algérie"}, algeria},
+            {"tunisia", {"Tunisia", "Tunisie"}, tunisia},
+            {"portugal", {"Portugal", "Portugal"}, portugal},
+            {"spain", {"Spain", "Espagne"}, spain},
+            {"italy", {"Italy", "Italie"}, italy},
+            {"germany", {"Germany", "Allemagne"}, germany},
+            {"japan", {"Japan", "Japon"}, japan},
         };
         return list;
     }

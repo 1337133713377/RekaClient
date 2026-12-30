@@ -118,6 +118,50 @@ namespace Cosmetics {
             }), {.amplitude = 11, .speed = 90});
         }
 
+        Model owl() {
+            return attach(feathers([](const float along, const float length, const int layer) {
+                const bool bar = static_cast<int>(length * 9 + along * 3) % 3 == 0;
+                return bar ? hex(0xf0e2c4) : shade(gradient({hex(0x9a6a3c), hex(0x7a4e2a), hex(0x54331a)}, length), 0.9f + 0.08f * static_cast<float>(layer));
+            }), {.amplitude = 14, .speed = 105});
+        }
+        Model peacock() {
+            return attach(feathers([](const float along, const float length, const int layer) {
+                if (layer == 0 && length > 0.62f) return length > 0.92f ? hex(0xd8b13a) : length > 0.84f ? hex(0x18c0b4) : length > 0.7f ? hex(0x1b2fb8) : hex(0xd8b13a);
+                return shade(gradient({hex(0x1766c8), hex(0x0f8f78), hex(0x3fae3a)}, length + 0.2f * along), 0.88f + 0.08f * static_cast<float>(layer));
+            }, 1.12f), {.amplitude = 13, .speed = 95});
+        }
+        Model flamingo() { return attach(feathers(featherColors({hex(0xffd6de), hex(0xff8fa8), hex(0xf0506e), hex(0x3a2630)})), {.amplitude = 18, .speed = 140}); }
+        Model cottonCandy() {
+            return attach(feathers([](const float along, const float length, const int layer) {
+                return mix(gradient({hex(0xffc4e6), hex(0xc9b8ff), hex(0xa8e4ff)}, along * 0.7f + length * 0.4f), hex(0xffffff), 0.18f * static_cast<float>(layer));
+            }), {});
+        }
+        Model aurora() {
+            return attach(feathers([](const float along, const float length, const int layer) {
+                return shade(gradient({hex(0xe8fff4), hex(0x3dffb0), hex(0x22b8ff), hex(0x8a3dff)}, length * 0.8f + 0.25f * along), 0.86f + 0.08f * static_cast<float>(layer));
+            }, 1.06f), {.amplitude = 14, .speed = 90}, true);
+        }
+
+        /// Only their light: nothing is drawn between the lines.
+        Model neon() {
+            Image image(wingWidth, wingHeight);
+            const Point elbow{9, 4}, wrist{21, 3};
+            const auto light = [](const int x, const int y) { return mix(hex(0xff2bd6), hex(0x1cf5ff), static_cast<float>(x + y) / 44); };
+            for (int i = 0; i < 6; i++) {
+                const float t = static_cast<float>(i) / 5;
+                const Point start = t < 0.4f ? between(root, elbow, t / 0.4f) : between(elbow, wrist, (t - 0.4f) / 0.6f);
+                const Point end = toward(start, 94 - t * 62, 13 + 9 * std::sin(t * 2.4f + 0.4f));
+                const Point left = toward(between(start, end, 0.55f), 94 - t * 62 + 90, 2.4f), right = toward(between(start, end, 0.55f), 94 - t * 62 - 90, 2.4f);
+                image.line(start, left, 1, light);
+                image.line(left, end, 1, light);
+                image.line(end, right, 1, light);
+                image.line(right, start, 1, light);
+            }
+            image.line(root, elbow, 1.4f, [](int, int) { return hex(0xffffff); });
+            image.line(elbow, wrist, 1.4f, [](int, int) { return hex(0xffffff); });
+            return attach(image, {.amplitude = 15, .speed = 110}, true);
+        }
+
         // ---- Skin between long fingers
 
         Image membrane(const std::vector<Rgba>& skin, const Rgba bone, const Rgba claw, const float holes = 0) {
@@ -150,6 +194,16 @@ namespace Cosmetics {
         Model bat() { return attach(membrane({hex(0x4a3a56), hex(0x33263d), hex(0x1d1524)}, hex(0x120c17), hex(0x8b7a99)), {.opening = 26, .amplitude = 26, .speed = 230}, false, 0.62f); }
         Model voidWings() { return attach(membrane({hex(0xe08bff), hex(0x8a2be2), hex(0x2b0a52)}, hex(0x1a0633), hex(0xff5cf4), 0.3f), {.opening = 20, .amplitude = 20, .speed = 100}, true); }
         Model frostDragon() { return attach(membrane({hex(0xeafcff), hex(0x86d8ff), hex(0x2f7fd6)}, hex(0xbfeaff), hex(0xffffff)), {.opening = 20, .amplitude = 20, .speed = 105}); }
+
+        Model shadowDragon() { return attach(membrane({hex(0x3a3244), hex(0x241f2e), hex(0x15121c)}, hex(0x0c0a11), hex(0xe05cff)), {.opening = 20, .amplitude = 22, .speed = 95}); }
+        Model lavaDragon() {
+            Image wing = membrane({hex(0x4a2018), hex(0x33140f), hex(0x1f0c0a)}, hex(0x120706), hex(0xffd23c));
+            wing.recolor([](const int x, const int y, const Rgba color) { // The cracks
+                const float n = std::abs(smoothNoise(static_cast<float>(x) * 0.42f, static_cast<float>(y) * 0.42f, 27) - 0.5f);
+                return n < 0.05f ? hex(0xffe06a) : n < 0.1f ? hex(0xff7a1a) : color;
+            });
+            return attach(wing, {.opening = 20, .amplitude = 20, .speed = 105}, true);
+        }
 
         Model skeletonWings() {
             Image image(wingWidth, wingHeight);
@@ -196,6 +250,8 @@ namespace Cosmetics {
         Model morpho() { return attach(insect({hex(0x8ff3ff), hex(0x2a9bff), hex(0x1743d1)}, hex(0x0b1030), hex(0xd8f6ff)), {.opening = 16, .amplitude = 34, .speed = 210}, false, 0.7f, 0.4f); }
         Model fairy() { return attach(insect({hex(0xffffff), hex(0xffb6f2), hex(0x9f8cff)}, hex(0xff7fe5), hex(0xfffbd1)), {.opening = 16, .amplitude = 24, .speed = 420}, true, 0.62f, 0.3f); }
 
+        Model lunaMoth() { return attach(insect({hex(0xf4ffe0), hex(0xb6f0a8), hex(0x6fcf9a)}, hex(0x8a4a7a), hex(0xffe88a)), {.opening = 18, .amplitude = 26, .speed = 130}, false, 0.74f, 0.4f); }
+
         // ---- Others
 
         Model crystals(const std::vector<Rgba>& colors) {
@@ -224,10 +280,10 @@ namespace Cosmetics {
         Model crystalWings() { return crystals({hex(0x7f3bff), hex(0xc06bff), hex(0xf6d5ff)}); }
         Model iceWings() { return crystals({hex(0x2b7fe0), hex(0x73d0ff), hex(0xf2fdff)}); }
 
-        Model mechanical() {
+        Model machine(const Rgba metal, const Rgba light) {
             Image image(wingWidth, wingHeight);
-            const auto plate = [](const float light) {
-                return [light](const int x, const int y) { return shade(hex(0x8a93a6), light * (0.95f + 0.1f * noise(x, y, 6))); };
+            const auto plate = [metal](const float brightness) {
+                return [=](const int x, const int y) { return shade(metal, brightness * (0.95f + 0.1f * noise(x, y, 6))); };
             };
             const Point elbow{9, 4};
             for (int i = 0; i < 6; i++) {
@@ -236,16 +292,18 @@ namespace Cosmetics {
                 const Point end = toward(start, 88 - t * 50, 19 - 6 * std::abs(t - 0.35f));
                 const Point side = toward(start, -2 - t * 50, 4);
                 image.polygon({start, side, {end.x + 1.2f, end.y - 1}, end}, plate(i % 2 ? 0.72f : 0.9f));
-                image.line(between(start, end, 0.2f), between(start, end, 0.94f), 1, hex(0x35f0ff));
+                image.line(between(start, end, 0.2f), between(start, end, 0.94f), 1, light);
             }
             image.line(root, elbow, 4, plate(1.05f));
             image.line(elbow, {25, 3}, 3.4f, plate(1.12f));
             for (const Point joint : {root, elbow, Point{25, 3}}) {
                 image.ellipse(joint, 2.6f, 2.6f, plate(0.55f));
-                image.ellipse(joint, 1.2f, 1.2f, hex(0x35f0ff));
+                image.ellipse(joint, 1.2f, 1.2f, light);
             }
             return attach(image, {.opening = 28, .amplitude = 10, .speed = 80}, false, 0.75f, 1);
         }
+        Model mechanical() { return machine(hex(0x8a93a6), hex(0x35f0ff)); }
+        Model steampunk() { return machine(hex(0xb5813a), hex(0xffd98a)); }
     }
 
     std::span<const Item> wings() {
@@ -269,6 +327,16 @@ namespace Cosmetics {
             {"rainbow", {"Rainbow", "Arc-en-ciel"}, rainbowWings},
             {"parrot", {"Parrot", "Perroquet"}, parrot},
             {"leaves", {"Leaves", "Feuillage"}, leaves},
+            {"owl", {"Owl", "Hibou"}, owl},
+            {"peacock", {"Peacock", "Paon"}, peacock},
+            {"flamingo", {"Flamingo", "Flamant rose"}, flamingo},
+            {"cotton_candy", {"Cotton Candy", "Barbe à papa"}, cottonCandy},
+            {"aurora", {"Aurora", "Aurore boréale"}, aurora},
+            {"neon", {"Neon", "Néon"}, neon},
+            {"shadow_dragon", {"Shadow Dragon", "Dragon de l'ombre"}, shadowDragon},
+            {"lava_dragon", {"Lava Dragon", "Dragon de lave"}, lavaDragon},
+            {"luna_moth", {"Luna Moth", "Papillon lune"}, lunaMoth},
+            {"steampunk", {"Steampunk", "Steampunk"}, steampunk},
         };
         return list;
     }

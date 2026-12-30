@@ -24,8 +24,20 @@ struct Texts {
     const wchar_t* lightNeverStarted;
     const wchar_t* lightFailed;
 
+    const wchar_t* megaTitle;
+    const wchar_t* megaDetails;
+    const wchar_t* distanceTitle;
+    const wchar_t* distanceOfGame;
+    const wchar_t* chunks;          ///< After a number
+    const wchar_t* particlesTitle;
+    const wchar_t* particlesDetails;
+    const wchar_t* cardTitle;
+    const wchar_t* cardDetails;
+    const wchar_t* measure;
+
     const wchar_t* home;
     const wchar_t* cosmetics;
+    const wchar_t* performance;
     const wchar_t* settings;
 
     const wchar_t* nothing;         ///< Shown for a kind of cosmetics that the player does not use

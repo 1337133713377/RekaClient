@@ -206,7 +206,7 @@ namespace Cosmetics {
         Preview preview(width, height);
         preview.look({0, 19, 0}, yaw, 8, static_cast<float>(std::min(height, width * 5 / 4)) / 58);
         preview.draw(mannequin());
-        for (const Slot slot : {Slot::Wings, Slot::Orbit, Slot::Hat, Slot::Cape, Slot::Aura, Slot::Companion})
+        for (const Slot slot : wornSlots)
             if (const Item* item = selection.get(slot)) preview.draw(cachedModel(*item), time);
         if (const Item* knife = selection.get(Slot::Knife)) preview.draw(*cachedKnife(*knife, selection.get(Slot::Finish)), time, knifeInHand(*knife));
         return preview.picture();

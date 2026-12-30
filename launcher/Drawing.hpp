@@ -46,7 +46,7 @@ namespace Drawing {
         bool chosen;
     };
 
-    enum class Icon { None, Home, Hanger, Gear, Folder, Code, Dice, Cross, Play, Download };
+    enum class Icon { None, Home, Hanger, Bolt, Gear, Folder, Code, Dice, Cross, Play, Download };
 
     struct Fonts {
         HFONT title, heading, button, text, details;
