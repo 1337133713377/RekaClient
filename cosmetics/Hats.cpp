@@ -563,7 +563,7 @@ namespace Cosmetics {
         Model tvAntenna() {
             Model model = hat();
             model.addBox(head, {-1.4f, top, -1}, {2.8f, 1.2f, 2}, hex(0x3a3746));
-            for (const float side : {1.f, -1.f}) model.addBox(head, {side > 0 ? 0.4f : -0.8f, top + 1, -0.2f}, {0.4f, 7, 0.4f}, hex(0xc8ccd6), {0, 0, side * 28});
+            for (const float side : {1.f, -1.f}) model.addBox(head, {side > 0 ? 1.6f : -2, top + 0.7f, -0.2f}, {0.4f, 7, 0.4f}, hex(0xc8ccd6), {0, 0, side * 28});
             return done(std::move(model));
         }
         Model bow() {
