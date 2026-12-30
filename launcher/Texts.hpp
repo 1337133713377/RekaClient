@@ -37,6 +37,7 @@ struct Texts {
 
     const wchar_t* home;
     const wchar_t* cosmetics;
+    const wchar_t* outfits;
     const wchar_t* performance;
     const wchar_t* settings;
 
@@ -47,6 +48,25 @@ struct Texts {
     const wchar_t* dragToTurn;
     const wchar_t* restartGame;
     const wchar_t* cosmeticsFailed;
+
+    const wchar_t* search;          ///< In the empty box
+    const wchar_t* nothingFound;
+    const wchar_t* readyOutfits;
+    const wchar_t* outfit;          ///< Followed by its number
+    const wchar_t* keepOutfit;
+    const wchar_t* copyCode;
+    const wchar_t* pasteCode;
+    const wchar_t* forgetOutfit;
+    const wchar_t* outfitHelp;
+    const wchar_t* outfitKept;
+    const wchar_t* outfitWorn;
+    const wchar_t* outfitEmpty;
+    const wchar_t* outfitForgotten;
+    const wchar_t* outfitNotChosen;
+    const wchar_t* codeCopied;
+    const wchar_t* codeWorn;
+    const wchar_t* codeWrong;
+    const wchar_t* outfitFailed;
 
     const wchar_t* everyoneTitle;
     const wchar_t* everyoneDetails;

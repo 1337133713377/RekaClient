@@ -6,6 +6,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <exception>
 #include <map>
 #include <memory>
@@ -15,6 +16,7 @@
 #include <thread>
 #include <tuple>
 #include <utility>
+#include <vector>
 
 #include <windows.h>
 #include <commctrl.h>
@@ -59,15 +61,18 @@ namespace {
     constexpr int windowHeight = 600;
     constexpr int sideWidth = 76;
 
-    enum class Page { Home, Cosmetics, Performance, Settings }; ///< In the order of the bar on the side
+    enum class Page { Home, Cosmetics, Outfits, Performance, Settings }; ///< In the order of the bar on the side
 
     enum Control {
         PlayButton = 100, StatusLabel, NoticeLabel,
-        NavigationHome, NavigationCosmetics, NavigationPerformance, NavigationSettings,
+        NavigationHome, NavigationCosmetics, NavigationOutfits, NavigationPerformance, NavigationSettings,
         PreviewBox, HintLabel, Grid, RandomButton, ClearButton, EveryoneBox, HoldBox, InspectBox, SizeSlider, FovSlider,
         MegaBox, LightBox, DistanceSlider, ParticlesBox, CardLink, MeasureLabel, TitleScreenBox, UpdatesBox, SearchLink, FolderLink, SourceLink, UpdateButton,
+        SearchEdit, CopyButton, PasteButton, ForgetButton, OutfitLabel,
         FirstOutfit = 200,  ///< The four cards of the first page
         FirstCategory = 220,
+        FirstKept = 240,    ///< The outfits of the player
+        FirstReady = 260,   ///< Ours
         FirstCard = 1000    ///< "None", then the cosmetics of the category
     };
 
@@ -87,12 +92,28 @@ namespace {
         Place{ClearButton, Page::Cosmetics, 96, 538, 156, 38}, Place{EveryoneBox, Page::Cosmetics, 676, 456, 260, 56},
         Place{InspectBox, Page::Cosmetics, 676, 520, 260, 56}, Place{HoldBox, Page::Cosmetics, 676, 456, 260, 56},
         Place{SizeSlider, Page::Cosmetics, 676, 298, 260, 54}, Place{FovSlider, Page::Cosmetics, 676, 360, 260, 54},
+        Place{SearchEdit, Page::Cosmetics, 480, 37, 168, 20},
+        Place{CopyButton, Page::Outfits, 100, 370, 170, 38}, Place{PasteButton, Page::Outfits, 280, 370, 170, 38},
+        Place{ForgetButton, Page::Outfits, 460, 370, 130, 38}, Place{OutfitLabel, Page::Outfits, 604, 370, 332, 38},
         Place{MegaBox, Page::Performance, 100, 90, 560, 70}, Place{LightBox, Page::Performance, 100, 178, 560, 70},
         Place{DistanceSlider, Page::Performance, 100, 256, 560, 58}, Place{ParticlesBox, Page::Performance, 100, 322, 560, 70},
         Place{CardLink, Page::Performance, 100, 400, 560, 70}, Place{MeasureLabel, Page::Performance, 100, 482, 560, 44},
         Place{TitleScreenBox, Page::Settings, 100, 90, 560, 70}, Place{UpdatesBox, Page::Settings, 100, 170, 560, 70},
         Place{SearchLink, Page::Settings, 100, 250, 560, 70}, Place{FolderLink, Page::Settings, 100, 330, 560, 70},
         Place{SourceLink, Page::Settings, 100, 410, 560, 70},
+    };
+
+    struct ReadyOutfit {
+        Cosmetics::Text name;
+        const char* code;
+    };
+    constexpr std::array readyOutfits{
+        ReadyOutfit{{"Samurai", "Samouraï"}, "REKA|knife:karambit|finish:ruby|hat:samurai|face:oni|back:katanas|aura:petals|companion:fox|hold:cs2|end"},
+        ReadyOutfit{{"Angel", "Ange"}, "REKA|knife:butterfly|finish:gold|wings:golden_angel|hat:halo|aura:holy|companion:owl|hold:cs2|end"},
+        ReadyOutfit{{"Demon", "Démon"}, "REKA|knife:karambit|finish:lava|wings:demon|hat:horns|orbit:skulls|aura:infernal|companion:ghost|hold:cs2|end"},
+        ReadyOutfit{{"Cyberpunk", "Cyberpunk"}, "REKA|knife:m9|finish:circuit|wings:neon|face:visor|orbit:bolts|aura:code|companion:robot|hold:cs2|end"},
+        ReadyOutfit{{"Pirate", "Pirate"}, "REKA|knife:m9|finish:damascus|hat:pirate|face:eye_patch|cape:skull|orbit:coins|companion:parrot|hold:cs2|end"},
+        ReadyOutfit{{"Candy", "Bonbon"}, "REKA|knife:butterfly|finish:candy|wings:cotton_candy|hat:unicorn|face:heart_glasses|orbit:candies|aura:hearts|companion:axolotl|hold:cs2|end"},
     };
 
     const Texts& texts = Texts::get();
@@ -111,6 +132,10 @@ namespace {
     int gridScroll = 0;
     int gridContent = 0;                  ///< Height of all the cards
     std::optional<int> gridGrab;          ///< The scroll bar is held there
+    std::vector<std::pair<Slot, const Item*>> cards; ///< The ones of the category, or what the search found
+    std::wstring searched;
+    Wardrobe::Outfits kept;
+    std::optional<size_t> keptChosen;     ///< The last one that was clicked
     float previewYaw = -28;
     std::optional<POINT> previewGrab;     ///< The preview is being turned
     std::wstring hint;                    ///< Shown under the preview for a few seconds
@@ -465,7 +490,9 @@ namespace {
             Drawing::picture(canvas, scaledRect(258, 118, 520, 92), name);
             Drawing::write(canvas, L"Minecraft Bedrock  •  Rekaclient " CLIENT_VERSION, scaledRect(sideWidth, 334, windowWidth - sideWidth, 22), fonts.details, Drawing::faintText, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
         } else {
-            const wchar_t* title = page == Page::Cosmetics ? texts.cosmetics : page == Page::Performance ? texts.performance : texts.settings;
+            if (page == Page::Cosmetics) Drawing::fill(canvas, scaledRect(468, 29, 192, 36), RGB(28, 26, 36), 255, static_cast<float>(scaled(9)));
+            if (page == Page::Outfits) Drawing::write(canvas, texts.readyOutfits, scaledRect(100, 420, 500, 26), fonts.heading, Drawing::text, DT_SINGLELINE | DT_VCENTER);
+            const wchar_t* title = page == Page::Cosmetics ? texts.cosmetics : page == Page::Outfits ? texts.outfits : page == Page::Performance ? texts.performance : texts.settings;
             Drawing::write(canvas, title, scaledRect(100, 24, 500, 44), fonts.title, Drawing::text, DT_SINGLELINE | DT_VCENTER);
         }
 
@@ -475,8 +502,27 @@ namespace {
 
     // ---- The cards of the cosmetics
 
-    int cardCount() { return static_cast<int>(info(category).items.size()) + 1; }
-    const Item* cardItem(const int index) { return index == 0 ? nullptr : &info(category).items[static_cast<size_t>(index) - 1]; }
+    int cardCount() { return static_cast<int>(cards.size()); }
+
+    /// The capital letters and the accents do not matter.
+    bool isNamed(const std::wstring& name, const std::wstring& part) {
+        return FindNLSStringEx(LOCALE_NAME_INVARIANT, FIND_FROMSTART | NORM_IGNORECASE | NORM_IGNORENONSPACE, name.c_str(), static_cast<int>(name.size()), part.c_str(), static_cast<int>(part.size()), nullptr,
+                               nullptr, nullptr, 0) >= 0;
+    }
+
+    void findCards() {
+        cards.clear();
+        if (searched.empty()) {
+            cards.emplace_back(category, nullptr);
+            for (const Item& item : info(category).items) cards.emplace_back(category, &item);
+            return;
+        }
+        for (size_t i = 0; i < Cosmetics::slotCount; i++) {
+            const Slot slot = static_cast<Slot>(i);
+            const bool isWholeKind = isNamed(nameOf(info(slot).name), searched);
+            for (const Item& item : info(slot).items) if (isWholeKind || isNamed(nameOf(item.name), searched)) cards.emplace_back(slot, &item);
+        }
+    }
 
     constexpr int cardWidth = 120, cardHeight = 118, cardGap = 9, cardColumns = 3;
 
@@ -517,13 +563,14 @@ namespace {
     void createCards() {
         SendMessageW(grid, WM_SETREDRAW, FALSE, 0);
         while (const HWND card = GetWindow(grid, GW_CHILD)) DestroyWindow(card);
+        findCards();
         for (int i = 0; i < cardCount(); i++) {
-            CreateWindowExW(0, L"BUTTON", nameOf(category, cardItem(i)).c_str(), WS_CHILD | WS_VISIBLE | (i == 0 ? WS_GROUP | WS_TABSTOP : 0) | BS_PUSHBUTTON | BS_NOTIFY, 0, 0, 0, 0, grid,
+            CreateWindowExW(0, L"BUTTON", nameOf(cards[static_cast<size_t>(i)].first, cards[static_cast<size_t>(i)].second).c_str(), WS_CHILD | WS_VISIBLE | (i == 0 ? WS_GROUP | WS_TABSTOP : 0) | BS_PUSHBUTTON | BS_NOTIFY, 0, 0, 0, 0, grid,
                             reinterpret_cast<HMENU>(static_cast<INT_PTR>(FirstCard + i)), GetModuleHandleW(nullptr), nullptr);
         }
         gridScroll = 0;
         const int rows = (cardCount() + cardColumns - 1) / cardColumns;
-        gridContent = scaled(rows * (cardHeight + cardGap) - cardGap);
+        gridContent = std::max(0, scaled(rows * (cardHeight + cardGap) - cardGap));
         placeCards();
         SendMessageW(grid, WM_SETREDRAW, TRUE, 0);
         RedrawWindow(grid, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
@@ -552,6 +599,95 @@ namespace {
     void removeAll() {
         for (size_t slot = 0; slot < Cosmetics::slotCount; slot++) selection.set(static_cast<Slot>(slot), nullptr);
         saveSelection();
+    }
+
+    // ---- The outfits
+
+    void redrawOutfits() {
+        for (size_t i = 0; i < kept.size(); i++) redraw(FirstKept + static_cast<int>(i));
+        for (size_t i = 0; i < readyOutfits.size(); i++) redraw(FirstReady + static_cast<int>(i));
+    }
+
+    void sayAboutOutfits(const wchar_t* text) {
+        setText(control(OutfitLabel), text);
+        redrawOutfits();
+    }
+
+    bool saveKept() {
+        try {
+            Wardrobe::saveOutfits(kept);
+            return true;
+        } catch (const std::exception& e) {
+            writeError(toWide(e.what()));
+            sayAboutOutfits(texts.outfitFailed);
+            return false;
+        }
+    }
+
+    void wearCode(const std::string& code, const wchar_t* message) {
+        if (!selection.wear(code)) return sayAboutOutfits(texts.codeWrong);
+        saveSelection();
+        SendMessageW(control(HoldBox), BM_SETCHECK, selection.holdsLikeCs ? BST_CHECKED : BST_UNCHECKED, 0);
+        SendMessageW(control(SizeSlider), TBM_SETPOS, TRUE, selection.knifeSize);
+        sayAboutOutfits(message);
+    }
+
+    /// Puts an outfit on, or keeps the current one when the place is free.
+    void useKept(const size_t place) {
+        keptChosen = place;
+        if (kept[place]) return wearCode(kept[place]->toCode(), texts.outfitWorn);
+        if (selection.isEmpty()) return sayAboutOutfits(texts.outfitEmpty);
+        kept[place] = selection;
+        if (saveKept()) sayAboutOutfits(texts.outfitKept);
+        else kept[place].reset();
+    }
+
+    void forgetKept() {
+        if (!keptChosen || !kept[*keptChosen]) return sayAboutOutfits(texts.outfitNotChosen);
+        const auto before = std::exchange(kept[*keptChosen], std::nullopt);
+        if (saveKept()) sayAboutOutfits(texts.outfitForgotten);
+        else kept[*keptChosen] = before;
+    }
+
+    void copyCode() {
+        if (selection.isEmpty()) return sayAboutOutfits(texts.outfitEmpty);
+        const std::wstring code = toWide(selection.toCode());
+        if (!OpenClipboard(window)) return;
+        EmptyClipboard();
+        const size_t size = (code.size() + 1) * sizeof(wchar_t);
+        if (const HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, size)) {
+            std::memcpy(GlobalLock(memory), code.c_str(), size);
+            GlobalUnlock(memory);
+            if (SetClipboardData(CF_UNICODETEXT, memory)) sayAboutOutfits(texts.codeCopied);
+            else GlobalFree(memory); // Otherwise it belongs to Windows
+        }
+        CloseClipboard();
+    }
+
+    void pasteCode() {
+        std::string code;
+        if (!OpenClipboard(window)) return;
+        if (const HANDLE memory = GetClipboardData(CF_UNICODETEXT)) {
+            if (const auto* text = static_cast<const wchar_t*>(GlobalLock(memory))) {
+                const size_t length = std::min<size_t>(wcsnlen(text, GlobalSize(memory) / sizeof(wchar_t)), 4000);
+                for (size_t i = 0; i < length; i++) code += text[i] < 128 ? static_cast<char>(text[i]) : '?';
+                GlobalUnlock(memory);
+            }
+        }
+        CloseClipboard();
+        wearCode(code, texts.codeWorn);
+    }
+
+    void drawOutfit(const Drawing::Canvas& canvas, const std::optional<Cosmetics::Selection>& outfit, const wchar_t* name, Drawing::ButtonState state) {
+        static std::map<std::pair<std::string, LONG>, Image> known;
+        const Image* picture = nullptr;
+        if (outfit) {
+            const auto [place, isNew] = known.try_emplace({outfit->toCode(), canvas.area.bottom});
+            if (isNew) place->second = Preview::player(*outfit, canvas.area.right - scaled(8), canvas.area.bottom - scaled(28), outfit->get(Slot::Back) || outfit->get(Slot::Cape) ? 150.f : -28.f, 0.6f);
+            picture = &place->second;
+        }
+        state.chosen = outfit && outfit->looksLike(selection);
+        Drawing::outfit(canvas, picture, outfit ? name : texts.keepOutfit, fonts, state, dpi);
     }
 
     // ---- What makes the game faster
@@ -626,6 +762,9 @@ namespace {
         showUpdate(); // Only when there is one
         for (size_t i = 0; i < outfitSlots.size(); i++) show(FirstOutfit + static_cast<int>(i), page == Page::Home);
         for (size_t i = 0; i < Cosmetics::slotCount; i++) show(FirstCategory + static_cast<int>(i), page == Page::Cosmetics);
+        for (size_t i = 0; i < kept.size(); i++) show(FirstKept + static_cast<int>(i), page == Page::Outfits);
+        for (size_t i = 0; i < readyOutfits.size(); i++) show(FirstReady + static_cast<int>(i), page == Page::Outfits);
+        if (page == Page::Outfits) setText(control(OutfitLabel), texts.outfitHelp);
         if (page == Page::Cosmetics) SetTimer(window, previewTimer, 40, nullptr);
         else KillTimer(window, previewTimer);
         // The keyboard must not stay on something that has disappeared
@@ -635,6 +774,8 @@ namespace {
 
     void showCategory(const Slot slot) {
         category = slot;
+        searched.clear();
+        SetWindowTextW(control(SearchEdit), L"");
         previewYaw = isBehind(slot) ? 155.f : -28.f;
         createCards();
         if (page != Page::Cosmetics) showPage(Page::Cosmetics);
@@ -660,10 +801,14 @@ namespace {
             case UpdateButton: return Drawing::updateButton(canvas, text, static_cast<float>(updateProgress.value_or(0)) / 100, fonts.text, state, dpi);
             case NavigationHome: state.chosen = page == Page::Home; return Drawing::navigation(canvas, Icon::Home, state, dpi);
             case NavigationCosmetics: state.chosen = page == Page::Cosmetics; return Drawing::navigation(canvas, Icon::Hanger, state, dpi);
+            case NavigationOutfits: state.chosen = page == Page::Outfits; return Drawing::navigation(canvas, Icon::Shirt, state, dpi);
             case NavigationPerformance: state.chosen = page == Page::Performance; return Drawing::navigation(canvas, Icon::Bolt, state, dpi);
             case NavigationSettings: state.chosen = page == Page::Settings; return Drawing::navigation(canvas, Icon::Gear, state, dpi);
             case RandomButton: return Drawing::button(canvas, Icon::Dice, text, fonts.text, state, dpi);
             case ClearButton: return Drawing::button(canvas, Icon::Cross, text, fonts.text, state, dpi);
+            case CopyButton: return Drawing::button(canvas, Icon::Hanger, text, fonts.text, state, dpi);
+            case PasteButton: return Drawing::button(canvas, Icon::Download, text, fonts.text, state, dpi);
+            case ForgetButton: return Drawing::button(canvas, Icon::Cross, text, fonts.text, state, dpi);
             case MegaBox: return Drawing::option(canvas, text, refusal && refusedBy == id ? refusal : texts.megaDetails, fonts, true, state, dpi);
             case LightBox: return Drawing::option(canvas, text, refusal && refusedBy == id ? refusal : state.chosen ? texts.lightOn : texts.lightOff, fonts, true, state, dpi);
             case ParticlesBox: return Drawing::option(canvas, text, texts.particlesDetails, fonts, true, state, dpi);
@@ -694,12 +839,20 @@ namespace {
             default: break;
         }
         if (id >= FirstCard) {
-            const Item* item = cardItem(id - FirstCard);
-            state.chosen = selection.get(category) == item;
-            Drawing::card(canvas, item ? &thumbnail(category, *item, scaled(84)) : nullptr, text, nullptr, fonts, state, dpi);
+            if (id - FirstCard >= cardCount()) return;
+            const auto [slot, item] = cards[static_cast<size_t>(id - FirstCard)];
+            state.chosen = selection.get(slot) == item;
+            Drawing::card(canvas, item ? &thumbnail(slot, *item, scaled(84)) : nullptr, text, nullptr, fonts, state, dpi);
+        } else if (id >= FirstReady) {
+            const ReadyOutfit& ready = readyOutfits[static_cast<size_t>(id - FirstReady)];
+            Cosmetics::Selection outfit;
+            outfit.wear(ready.code);
+            drawOutfit(canvas, outfit, text, state);
+        } else if (id >= FirstKept) {
+            drawOutfit(canvas, kept[static_cast<size_t>(id - FirstKept)], text, state);
         } else if (id >= FirstCategory) {
             const Slot slot = static_cast<Slot>(id - FirstCategory);
-            state.chosen = slot == category;
+            state.chosen = slot == category && searched.empty();
             Drawing::category(canvas, text, selection.get(slot) != nullptr, fonts.text, state, dpi);
         } else if (id >= FirstOutfit) {
             const Slot slot = outfitSlots[static_cast<size_t>(id - FirstOutfit)];
@@ -743,7 +896,7 @@ namespace {
             GetWindowTextW(draw.hwndItem, text, static_cast<int>(std::size(text)));
             const bool isStatus = draw.CtlID == StatusLabel;
             Drawing::write(canvas, text, canvas.area, isStatus ? fonts.text : fonts.details, isStatus ? Drawing::text : Drawing::faintText,
-                           DT_CENTER | (draw.CtlID == HintLabel || draw.CtlID == MeasureLabel ? DT_WORDBREAK : DT_SINGLELINE | DT_VCENTER));
+                           DT_CENTER | (draw.CtlID == HintLabel || draw.CtlID == MeasureLabel || draw.CtlID == OutfitLabel ? DT_WORDBREAK : DT_SINGLELINE | DT_VCENTER));
         }
         BitBlt(draw.hDC, 0, 0, canvas.area.right, canvas.area.bottom, canvas.dc, 0, 0, SRCCOPY);
     }
@@ -763,7 +916,10 @@ namespace {
             SetWindowPos(control(id), nullptr, scaled(x), scaled(y), scaled(width), scaled(height), SWP_NOZORDER | SWP_NOACTIVATE);
         };
         for (const Place& item : places) place(item.id, item.x, item.y, item.width, item.height);
-        for (int i = 0; i < 4; i++) place(NavigationHome + i, 12, 92 + 62 * i, 52, 52);
+        for (int i = 0; i < 5; i++) place(NavigationHome + i, 12, 92 + 62 * i, 52, 52);
+        for (int i = 0; i < static_cast<int>(kept.size()); i++) place(FirstKept + i, 100 + 141 * (i % 6), 84 + 140 * (i / 6), 131, 132);
+        for (int i = 0; i < static_cast<int>(readyOutfits.size()); i++) place(FirstReady + i, 100 + 141 * i, 450, 131, 132);
+        SendMessageW(control(SearchEdit), WM_SETFONT, reinterpret_cast<WPARAM>(fonts.text), TRUE);
         for (int i = 0; i < static_cast<int>(outfitSlots.size()); i++) place(FirstOutfit + i, 100 + 213 * i, 412, 197, 148);
         for (int i = 0; i < static_cast<int>(Cosmetics::slotCount); i++) place(FirstCategory + i, 96, 84 + 40 * i, 156, 36);
         createCards();
@@ -815,6 +971,7 @@ namespace {
         constexpr DWORD button = WS_TABSTOP | BS_PUSHBUTTON, box = WS_TABSTOP | BS_CHECKBOX, label = SS_OWNERDRAW | SS_NOPREFIX;
         create(L"BUTTON", texts.home, button | WS_VISIBLE, NavigationHome);
         create(L"BUTTON", texts.cosmetics, button | WS_VISIBLE, NavigationCosmetics);
+        create(L"BUTTON", texts.outfits, button | WS_VISIBLE, NavigationOutfits);
         create(L"BUTTON", texts.performance, button | WS_VISIBLE, NavigationPerformance);
         create(L"BUTTON", texts.settings, button | WS_VISIBLE, NavigationSettings);
 
@@ -830,6 +987,14 @@ namespace {
         grid = create(gridClass, L"", WS_CLIPCHILDREN, Grid);
         create(L"STATIC", L"", label, PreviewBox);
         create(L"STATIC", texts.dragToTurn, label, HintLabel);
+        SendMessageW(create(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, SearchEdit), EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(texts.search));
+        SendMessageW(control(SearchEdit), EM_LIMITTEXT, 40, 0);
+        for (size_t i = 0; i < kept.size(); i++) create(L"BUTTON", (texts.outfit + std::to_wstring(i + 1)).c_str(), button, FirstKept + static_cast<int>(i));
+        create(L"BUTTON", texts.copyCode, button, CopyButton);
+        create(L"BUTTON", texts.pasteCode, button, PasteButton);
+        create(L"BUTTON", texts.forgetOutfit, button, ForgetButton);
+        create(L"STATIC", texts.outfitHelp, label, OutfitLabel);
+        for (size_t i = 0; i < readyOutfits.size(); i++) create(L"BUTTON", nameOf(readyOutfits[i].name).c_str(), button, FirstReady + static_cast<int>(i));
         create(L"BUTTON", texts.everyoneTitle, box, EveryoneBox);
         create(L"BUTTON", texts.holdTitle, box, HoldBox);
         create(L"BUTTON", texts.inspectTitle, box, InspectBox);
@@ -880,6 +1045,10 @@ namespace {
             case PlayButton: return play();
             case NavigationHome: return showPage(Page::Home);
             case NavigationCosmetics: return showPage(Page::Cosmetics);
+            case NavigationOutfits: return showPage(Page::Outfits);
+            case CopyButton: return copyCode();
+            case PasteButton: return pasteCode();
+            case ForgetButton: return forgetKept();
             case NavigationPerformance: return showPage(Page::Performance);
             case NavigationSettings: return showPage(Page::Settings);
             case RandomButton: return chooseRandomly();
@@ -908,11 +1077,21 @@ namespace {
             default: break;
         }
         if (id >= FirstCard) {
-            const Item* item = cardItem(id - FirstCard);
-            selection.set(category, item);
+            if (id - FirstCard >= cardCount()) return;
+            const auto [slot, item] = cards[static_cast<size_t>(id - FirstCard)];
+            if (slot != category) { // Found with the search: the preview shows it
+                category = slot;
+                previewYaw = isBehind(slot) ? 155.f : -28.f;
+                showSettingsOfCategory();
+            }
+            selection.set(slot, item);
             // A skin needs a knife to be seen
-            if (category == Slot::Finish && item && !selection.get(Slot::Knife)) selection.set(Slot::Knife, &info(Slot::Knife).items.front());
+            if (slot == Slot::Finish && item && !selection.get(Slot::Knife)) selection.set(Slot::Knife, &info(Slot::Knife).items.front());
             saveSelection();
+        } else if (id >= FirstReady) {
+            wearCode(readyOutfits[static_cast<size_t>(id - FirstReady)].code, texts.outfitWorn);
+        } else if (id >= FirstKept) {
+            useKept(static_cast<size_t>(id - FirstKept));
         } else if (id >= FirstCategory) {
             showCategory(static_cast<Slot>(id - FirstCategory));
         } else if (id >= FirstOutfit) {
@@ -984,6 +1163,7 @@ namespace {
                 window = target;
                 dpi = static_cast<int>(GetDpiForWindow(window));
                 selection = Wardrobe::load();
+                kept = Wardrobe::loadOutfits();
                 createControls();
                 layout();
                 refresh();
@@ -1019,6 +1199,18 @@ namespace {
                 return 0;
 
             case WM_COMMAND:
+                if (LOWORD(wParam) == SearchEdit) {
+                    if (HIWORD(wParam) != EN_CHANGE) break;
+                    std::wstring text(64, L'\0');
+                    text.resize(static_cast<size_t>(GetWindowTextW(control(SearchEdit), text.data(), static_cast<int>(text.size()))));
+                    if (text == searched) return 0;
+                    searched = text;
+                    createCards();
+                    if (cards.empty()) showHint(texts.nothingFound);
+                    else if (hint == texts.nothingFound) hintEnd = {};
+                    for (size_t i = 0; i < Cosmetics::slotCount; i++) redraw(FirstCategory + static_cast<int>(i));
+                    return 0;
+                }
                 if (HIWORD(wParam) != BN_CLICKED) break;
                 onButton(LOWORD(wParam));
                 return 0;
@@ -1027,6 +1219,13 @@ namespace {
                 if (const auto* header = reinterpret_cast<const NMHDR*>(lParam); header->code == NM_CUSTOMDRAW)
                     return drawControl(*reinterpret_cast<const NMCUSTOMDRAW*>(lParam));
                 break;
+
+            case WM_CTLCOLOREDIT: { // The box behind it is drawn with the page
+                static const HBRUSH brush = CreateSolidBrush(RGB(28, 26, 36));
+                SetTextColor(reinterpret_cast<HDC>(wParam), Drawing::text);
+                SetBkColor(reinterpret_cast<HDC>(wParam), RGB(28, 26, 36));
+                return reinterpret_cast<LRESULT>(brush);
+            }
 
             case WM_HSCROLL:
                 if (reinterpret_cast<HWND>(lParam) == control(DistanceSlider)) {

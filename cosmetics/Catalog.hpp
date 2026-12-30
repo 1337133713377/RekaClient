@@ -57,6 +57,12 @@ namespace Cosmetics {
         static constexpr int usualHandFov = 70, smallestHandFov = 50, largestHandFov = 100;
         static constexpr int usualKnifeSize = 100, smallestKnifeSize = 60, largestKnifeSize = 200;
 
+        /// One line that a player can send to a friend: what is worn, how the knife is held and its size.
+        [[nodiscard]] std::string toCode() const;
+        /// Puts on what a code says, and leaves the other settings alone. Returns false when it is not a code.
+        bool wear(std::string_view code);
+        [[nodiscard]] bool looksLike(const Selection& other) const { return toCode() == other.toCode(); }
+
         /// Something of each kind, but only one thing on the back.
         void chooseRandomly(std::mt19937& generator);
 

@@ -46,7 +46,7 @@ namespace Drawing {
         bool chosen;
     };
 
-    enum class Icon { None, Home, Hanger, Bolt, Gear, Folder, Code, Dice, Cross, Play, Download };
+    enum class Icon { None, Home, Hanger, Shirt, Bolt, Gear, Folder, Code, Dice, Cross, Play, Download, Plus };
 
     struct Fonts {
         HFONT title, heading, button, text, details;
@@ -67,6 +67,8 @@ namespace Drawing {
     void updateButton(const Canvas& canvas, const wchar_t* label, float progress, HFONT font, const ButtonState& state, int dpi);
     void category(const Canvas& canvas, const wchar_t* label, bool isUsed, HFONT font, const ButtonState& state, int dpi);
     void card(const Canvas& canvas, const Cosmetics::Image* image, const wchar_t* label, const wchar_t* above, const Fonts& fonts, const ButtonState& state, int dpi);
+    /// A place for an outfit. Without a picture, a cross says that something can be put there.
+    void outfit(const Canvas& canvas, const Cosmetics::Image* image, const wchar_t* label, const Fonts& fonts, const ButtonState& state, int dpi);
     void option(const Canvas& canvas, const wchar_t* title, const wchar_t* details, const Fonts& fonts, bool hasSwitch, const ButtonState& state, int dpi);
     /// The position goes from 0 to 1.
     void slider(const Canvas& canvas, const wchar_t* title, const wchar_t* value, float position, const Fonts& fonts, const ButtonState& state, int dpi);

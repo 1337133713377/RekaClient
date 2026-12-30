@@ -99,6 +99,8 @@ namespace {
                 lines({at(12.6f, 8.4f), at(12, 11), at(21, 17), at(20, 19.5f), at(4, 19.5f), at(3, 17), at(12, 11)});
                 break;
             }
+            case Shirt: lines({at(8, 3.5f), at(2.5f, 7), at(5, 12), at(7, 11), at(7, 20.5f), at(17, 20.5f), at(17, 11), at(19, 12), at(21.5f, 7), at(16, 3.5f), at(12, 6.5f)}, true); break;
+            case Plus: lines({at(12, 4), at(12, 20)}); lines({at(4, 12), at(20, 12)}); break;
             case Bolt: lines({at(13.5f, 2.5f), at(4.5f, 13.5f), at(11, 13.5f), at(9.5f, 21.5f), at(19, 10), at(12.5f, 10)}, true); break;
             case Gear: {
                 std::vector<PointF> points;
@@ -346,6 +348,23 @@ void Drawing::card(const Canvas& canvas, const Cosmetics::Image* image, const wc
     if (image) picture(canvas, {scaled(8), scaled(above ? 26 : 8), area.right - scaled(8), area.bottom - scaled(30)}, *image);
     if (above) write(canvas, above, {scaled(10), scaled(7), area.right - scaled(8), scaled(25)}, fonts.details, faintText, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
     write(canvas, label, {scaled(6), area.bottom - scaled(28), area.right - scaled(6), area.bottom - scaled(5)}, above ? fonts.text : fonts.details, text,
+          DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+}
+
+void Drawing::outfit(const Canvas& canvas, const Cosmetics::Image* image, const wchar_t* label, const Fonts& fonts, const ButtonState& state, const int dpi) {
+    const auto scaled = [dpi](const float size) { return static_cast<LONG>(scaledBy(dpi, size)); };
+    {
+        Painter graphics(canvas);
+        const RectF place = toRect(canvas.area);
+        const float radius = scaledBy(dpi, 10);
+        fillRounded(graphics, place, radius, Gdiplus::SolidBrush(state.chosen ? cardChosen : state.hovered ? cardHovered : cardColor));
+        if (state.chosen) outline(graphics, place, radius, light, scaledBy(dpi, 2));
+        if (state.focused) outline(graphics, place, radius, white, scaledBy(dpi, 2));
+        const float size = scaledBy(dpi, 24);
+        if (!image) drawIcon(graphics, Icon::Plus, {(place.Width - size) / 2, (place.Height - size) / 2 - scaledBy(dpi, 8)}, size, off);
+    }
+    if (image) picture(canvas, {scaled(4), scaled(5), canvas.area.right - scaled(4), canvas.area.bottom - scaled(23)}, *image);
+    write(canvas, label, {scaled(5), canvas.area.bottom - scaled(24), canvas.area.right - scaled(5), canvas.area.bottom - scaled(4)}, fonts.details, image ? text : faintText,
           DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
 }
 

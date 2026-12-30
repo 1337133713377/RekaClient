@@ -96,4 +96,28 @@ namespace Cosmetics {
         text += std::string("hold:") + (holdsLikeCs ? "cs2" : "sword") + "\nhand_fov:" + std::to_string(handFov) + "\nknife_size:" + std::to_string(knifeSize) + "\n";
         return text;
     }
+
+    namespace {
+        constexpr std::string_view codeStart = "REKA|";
+    }
+
+    std::string Selection::toCode() const {
+        std::string code(codeStart);
+        for (size_t slot = 0; slot < slotCount; slot++)
+            if (chosen[slot]) code += std::string(allSlots()[slot].id) + ":" + chosen[slot]->id + "|";
+        if (get(Slot::Knife)) code += std::string("hold:") + (holdsLikeCs ? "cs2" : "sword") + "|knife_size:" + std::to_string(knifeSize) + "|";
+        return code + "end";
+    }
+
+    bool Selection::wear(const std::string_view code) {
+        // It may come with the rest of a message
+        const size_t start = code.find(codeStart), end = code.find("|end", start == std::string_view::npos ? 0 : start);
+        if (start == std::string_view::npos || end == std::string_view::npos || end - start > 1000) return false;
+        std::string text(code.substr(start + codeStart.size() - 1, end - start - codeStart.size() + 1));
+        std::ranges::replace(text, '|', '\n');
+        const Selection other = parse(text);
+        chosen = other.chosen;
+        if (get(Slot::Knife)) holdsLikeCs = other.holdsLikeCs, knifeSize = other.knifeSize;
+        return true;
+    }
 }
