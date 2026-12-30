@@ -29,18 +29,21 @@ void FpsTest::customInit() { Listen(this, KeyEvent, &FpsTest::onKey) }
 
 void FpsTest::customCleanup() {
     Deafen(this, KeyEvent, &FpsTest::onKey)
+    isAsked = false;
     start.reset();
 }
 
 void FpsTest::onKey(KeyEvent& event) {
     if (!isEnabled() || SDK::getCurrentScreen() != "hud_screen") return;
-    if (!isKeybind(event.keys, 1) || !isKeyPartOfKeybind(event.key, 1)) return;
-    frames.clear();
-    last = Clock::now();
-    start = last + 1s; // The hand leaves the keyboard
+    if (isKeybind(event.keys, 1) && isKeyPartOfKeybind(event.key, 1)) isAsked = true;
 }
 
 std::string FpsTest::getDisplayValue() {
+    if (isAsked.exchange(false)) {
+        frames.clear();
+        last = Clock::now();
+        start = last + 1s; // The hand leaves the keyboard
+    }
     if (!start) return result.empty() ? "FPS Test: press " + getOps<std::string>("keybind-1") + " to start" : result;
 
     // Called for each picture. A long pause means that a menu was open or that the window was hidden

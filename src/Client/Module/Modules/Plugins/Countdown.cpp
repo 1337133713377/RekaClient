@@ -33,20 +33,24 @@ void Countdown::customInit() { Listen(this, KeyEvent, &Countdown::onKey) }
 
 void Countdown::customCleanup() {
     Deafen(this, KeyEvent, &Countdown::onKey)
+    isAsked = false;
     end.reset();
     finished.reset();
 }
 
 void Countdown::onKey(KeyEvent& event) {
     if (!isEnabled() || SDK::getCurrentScreen() != "hud_screen") return;
-    if (!isKeybind(event.keys, 1) || !isKeyPartOfKeybind(event.key, 1)) return;
-    finished.reset();
-    if (end) return end.reset();
-    end = Clock::now() + std::chrono::seconds(std::max(1, static_cast<int>(getOps<float>("minutes")) * 60 + static_cast<int>(getOps<float>("seconds"))));
+    if (isKeybind(event.keys, 1) && isKeyPartOfKeybind(event.key, 1)) isAsked = true;
 }
 
 std::string Countdown::getDisplayValue() {
     const auto now = Clock::now();
+    const int length = static_cast<int>(getOps<float>("minutes")) * 60 + static_cast<int>(getOps<float>("seconds"));
+    if (isAsked.exchange(false)) {
+        finished.reset();
+        if (end) end.reset();
+        else end = now + std::chrono::seconds(std::max(1, length));
+    }
     if (end && now >= *end) {
         end.reset();
         finished = now;
@@ -57,5 +61,5 @@ std::string Countdown::getDisplayValue() {
         else return std::chrono::duration_cast<std::chrono::milliseconds>(now - *finished).count() / 400 % 2 ? "{red}0:00" : "0:00"; // Blinks
     }
     if (end) return clockOf(static_cast<int>(std::ceil(std::chrono::duration<float>(*end - now).count())));
-    return clockOf(static_cast<int>(getOps<float>("minutes")) * 60 + static_cast<int>(getOps<float>("seconds")));
+    return clockOf(length);
 }

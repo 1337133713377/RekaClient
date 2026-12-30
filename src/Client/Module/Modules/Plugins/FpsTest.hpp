@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <chrono>
 #include <optional>
 #include <string>
@@ -12,7 +13,8 @@
 class FpsTest : public HUDModule {
     using Clock = std::chrono::steady_clock;
 
-    std::vector<float> frames; ///< How long each one took, in milliseconds
+    std::atomic<bool> isAsked = false; ///< By the thread of the window. The rest belongs to the one that draws
+    std::vector<float> frames;         ///< How long each one took, in milliseconds
     std::optional<Clock::time_point> start;
     Clock::time_point last;
     std::string result;
