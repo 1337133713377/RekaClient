@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <chrono>
 #include <optional>
 #include <string>
@@ -11,6 +12,7 @@
 class Countdown : public HUDModule {
     using Clock = std::chrono::steady_clock;
 
+    std::atomic<bool> isAsked = false; ///< By the thread of the window. The rest belongs to the one that draws
     std::optional<Clock::time_point> end;
     std::optional<Clock::time_point> finished;
 

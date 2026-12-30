@@ -15,6 +15,15 @@ using namespace std::chrono_literals;
 // Compiled on its own: see CMakeLists.txt
 
 namespace {
+    /// WinRT is only there during a question: nothing stays behind when the client leaves the game.
+    struct Apartment {
+        Apartment() { winrt::init_apartment(winrt::apartment_type::multi_threaded); }
+        ~Apartment() {
+            winrt::clear_factory_cache();
+            winrt::uninit_apartment();
+        }
+    };
+
     std::string shortened(const winrt::hstring& text, const size_t longest) {
         std::wstring wide(text);
         if (wide.size() > longest) wide = wide.substr(0, longest) + L"...";
@@ -49,11 +58,9 @@ std::string NowPlaying::getDisplayValue() {
         BackgroundTasks::run([song = song] {
             std::string text;
             try {
-                winrt::init_apartment(winrt::apartment_type::multi_threaded);
+                const Apartment apartment;
                 text = askWindows();
-                winrt::clear_factory_cache();
-                winrt::uninit_apartment();
-            } catch (const winrt::hresult_error&) {
+            } catch (...) {
                 // An old Windows, or a version of the game that is not allowed to ask
             }
             {
