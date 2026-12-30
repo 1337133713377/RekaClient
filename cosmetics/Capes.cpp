@@ -257,6 +257,60 @@ namespace Cosmetics {
                 return std::hypot(dx - 1.8f, dy) < 1.9f ? hex(0xe70013) : hex(0xffffff);
             }, hex(0xe70013));
         }
+        Model netherlands() { return cape(across(hex(0xae1c28), hex(0xfbfbfd), hex(0x21468b)), hex(0xae1c28)); }
+        Model luxembourg() { return cape(across(hex(0xed2939), hex(0xfbfbfd), hex(0x00a1de)), hex(0xed2939)); }
+        Model austria() { return cape(across(hex(0xc8102e), hex(0xfbfbfd), hex(0xc8102e)), hex(0xc8102e)); }
+        Model ireland() { return cape(along(hex(0x169b62), hex(0xfbfbfd), hex(0xff883e)), hex(0x169b62)); }
+        Model ivoryCoast() { return cape(along(hex(0xff8200), hex(0xfbfbfd), hex(0x009a44)), hex(0xff8200)); }
+        Model mali() { return cape(along(hex(0x14b53a), hex(0xfcd116), hex(0xce1126)), hex(0x14b53a)); }
+        Model guinea() { return cape(along(hex(0xce1126), hex(0xfcd116), hex(0x009460)), hex(0xce1126)); }
+        Model senegal() { return cape(emblem(along(hex(0x00853f), hex(0xfdef42), hex(0xe31b23)), star, {{'a', hex(0x00853f)}}, 12, 1), hex(0x00853f)); }
+        Model cameroon() { return cape(emblem(along(hex(0x007a5e), hex(0xce1126), hex(0xfcd116)), star, {{'a', hex(0xfcd116)}}, 12, 1), hex(0x007a5e)); }
+        Model poland() { return cape([](int, const int y) { return y < 16 ? hex(0xfbfbfd) : hex(0xdc143c); }, hex(0xdc143c)); }
+        Model ukraine() { return cape([](int, const int y) { return y < 16 ? hex(0x0057b7) : hex(0xffd700); }, hex(0x0057b7)); }
+        Model sweden() { return cape([](const int x, const int y) { return (y >= 9 && y < 13) || (x >= 8 && x < 12) ? hex(0xfecc02) : hex(0x006aa7); }, hex(0x006aa7)); }
+        Model finland() { return cape([](const int x, const int y) { return (y >= 9 && y < 13) || (x >= 8 && x < 12) ? hex(0x003580) : hex(0xfbfbfd); }, hex(0xfbfbfd)); }
+        Model denmark() { return cape([](const int x, const int y) { return (y >= 9 && y < 13) || (x >= 8 && x < 12) ? hex(0xfbfbfd) : hex(0xc8102e); }, hex(0xc8102e)); }
+        Model turkey() {
+            return cape([](const int x, const int y) {
+                const float dx = static_cast<float>(x) - 8, dy = static_cast<float>(y) - 15.5f;
+                return (std::hypot(dx, dy) < 6 && std::hypot(dx - 1.8f, dy) > 4.8f) || std::hypot(dx - 5.5f, dy) < 1.8f ? hex(0xfbfbfd) : hex(0xe30a17);
+            }, hex(0xe30a17));
+        }
+        Model brazil() {
+            return cape([](const int x, const int y) {
+                const float dx = std::abs(static_cast<float>(x) - 9.5f), dy = std::abs(static_cast<float>(y) - 15.5f);
+                if (std::hypot(dx, dy) < 4.4f) return std::abs(static_cast<float>(y) - 15.5f + dx * 0.2f) < 0.7f ? hex(0xfbfbfd) : hex(0x002776);
+                return dx / 8.5f + dy / 13 < 1 ? hex(0xffdf00) : hex(0x009c3b);
+            }, hex(0x009c3b));
+        }
+        Model watermelon() {
+            return cape([](const int x, const int y) {
+                if (y > 27) return (x / 2) % 2 ? hex(0x1f6a34) : hex(0x2f9a4a);
+                if (y > 25) return hex(0xe8f8d0);
+                return noise(x / 2, y / 3, 121) > 0.86f && y % 3 != 0 ? hex(0x2a1214) : gradient({hex(0xff6a7a), hex(0xe8283f)}, down(y));
+            }, hex(0x1f6a34));
+        }
+        Model candy() { return cape([](const int x, const int y) { return ((x + y) / 4) % 2 ? hex(0xff8ac8) : hex(0xfff2fa); }, hex(0xff8ac8)); }
+        Model matrix() {
+            return cape([](const int x, const int y) {
+                const int start = static_cast<int>(40 * noise(x, 0, 123)) - 8, tail = y - start;
+                if (tail < 0 || tail > 14 || noise(x, y, 124) < 0.3f) return hex(0x041008);
+                return tail > 12 ? hex(0xd8ffe0) : mix(hex(0x06401a), hex(0x2bff6a), static_cast<float>(tail) / 14);
+            }, hex(0x041008));
+        }
+        Model bricks() {
+            return cape([](const int x, const int y) {
+                const int row = y / 4;
+                return y % 4 == 3 || (x + (row % 2) * 4) % 8 == 7 ? hex(0xc8beb4) : shade(hex(0xa8432f), 0.85f + 0.3f * noise((x + (row % 2) * 4) / 8, row, 125));
+            }, hex(0xa8432f));
+        }
+        Model honeycomb() {
+            return cape([](const int x, const int y) {
+                const int row = y / 4, px = (x + (row % 2) * 3) % 6, py = y % 4;
+                return px == 0 || (py == 0 && px != 3) ? hex(0xb86a0c) : noise((x + (row % 2) * 3) / 6, row, 126) > 0.8f ? hex(0xffe9a0) : hex(0xffb41f);
+            }, hex(0xb86a0c));
+        }
     }
 
     std::span<const Item> capes() {
@@ -298,6 +352,27 @@ namespace Cosmetics {
             {"italy", {"Italy", "Italie"}, italy},
             {"germany", {"Germany", "Allemagne"}, germany},
             {"japan", {"Japan", "Japon"}, japan},
+            {"netherlands", {"Netherlands", "Pays-Bas"}, netherlands},
+            {"luxembourg", {"Luxembourg", "Luxembourg"}, luxembourg},
+            {"austria", {"Austria", "Autriche"}, austria},
+            {"ireland", {"Ireland", "Irlande"}, ireland},
+            {"ivory_coast", {"Ivory Coast", "Côte d'Ivoire"}, ivoryCoast},
+            {"mali", {"Mali", "Mali"}, mali},
+            {"guinea", {"Guinea", "Guinée"}, guinea},
+            {"senegal", {"Senegal", "Sénégal"}, senegal},
+            {"cameroon", {"Cameroon", "Cameroun"}, cameroon},
+            {"poland", {"Poland", "Pologne"}, poland},
+            {"ukraine", {"Ukraine", "Ukraine"}, ukraine},
+            {"sweden", {"Sweden", "Suède"}, sweden},
+            {"finland", {"Finland", "Finlande"}, finland},
+            {"denmark", {"Denmark", "Danemark"}, denmark},
+            {"turkey", {"Turkey", "Turquie"}, turkey},
+            {"brazil", {"Brazil", "Brésil"}, brazil},
+            {"watermelon", {"Watermelon", "Pastèque"}, watermelon},
+            {"candy", {"Candy", "Bonbon"}, candy},
+            {"matrix", {"Code", "Code"}, matrix},
+            {"bricks", {"Bricks", "Briques"}, bricks},
+            {"honeycomb", {"Honeycomb", "Alvéoles"}, honeycomb},
         };
         return list;
     }

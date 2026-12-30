@@ -179,7 +179,7 @@ void CosmeticsPage::draw(const Area& area, const float opacity) {
     Area chip{area.x, area.y, 0, Menu::size(0.026f)};
     for (size_t slot = 0; slot < Cosmetics::slotCount; slot++) {
         const auto& kind = Cosmetics::allSlots()[slot];
-        const std::string name = (selection.get(static_cast<Slot>(slot)) ? "• " : "") + kind.name.in(Language::isFrench());
+        const std::string name = (selection.get(static_cast<Slot>(slot)) ? "• " : "") + std::string(kind.name.in(Language::isFrench()));
         const float width = FlarialGUI::getFlarialTextSize(FlarialGUI::to_wide(name).c_str(), 0, 0, DWRITE_TEXT_ALIGNMENT_CENTER, Menu::size(0.0135f) / 0.18f, DWRITE_FONT_WEIGHT_NORMAL).x + Menu::size(0.02f);
         if (chip.x + width > area.x + area.width) chip.x = area.x, chip.y += chip.height + gap;
         if (Menu::chip(name, chip, category == static_cast<Slot>(slot), opacity)) {

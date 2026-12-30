@@ -305,6 +305,47 @@ namespace Cosmetics {
             const Image crown = Image::fromText({"y...y...y", "yy.yyy.yy", "yyyyyyyyy", "ybyyryybo", "yyyyyyyoo", "ooooooooo"}, {{'y', hex(0xffd23c)}, {'o', hex(0xc98a12)}, {'r', hex(0xe8264a)}, {'b', hex(0x3f8bff)}});
             return around({crown}, {.count = 5, .speed = 50, .spin = 100, .pixelSize = 0.6f, .depth = 1.8f});
         }
+        Model swords() {
+            const Image sword = Image::fromText({"......wl", ".....wll", "....wll.", "b..wll..", "bbwll...", ".bbl....", ".hbbb...", "h..bb..."}, {{'w', hex(0xffffff)}, {'l', hex(0x5fe0e0)}, {'b', hex(0x1f6a7a)}, {'h', hex(0x6a4424)}});
+            return around({sword}, {.count = 6, .radius = 12, .speed = 80, .spin = 120, .pixelSize = 0.65f});
+        }
+        Model bombs() {
+            const Image bomb = Image::fromText({".....yo", "....s..", "..ksk..", ".kkkkk.", "kkwkkkk", "kwkkkkk", "kkkkkkk", ".kkkkk.", "..kkk.."}, {{'k', hex(0x23222c)}, {'w', hex(0x8a889a)}, {'s', hex(0xc8a070)}, {'y', hex(0xfff08a)}, {'o', hex(0xff7a1a)}});
+            return around({bomb}, {.count = 5, .speed = 70, .bob = 1.6f, .pixelSize = 0.6f, .depth = 2});
+        }
+        Model gifts() {
+            const auto gift = [](const Rgba box, const Rgba dark, const Rgba ribbon) { return Image::fromText({"..r...r..", ".r.r.r.r.", "..rrrrr..", "bbbbrbbbb", "bbbbrbbbb", "ddddrdddd", "bbbbrbbbb", "bbbbrbbbb", "bbbbrbbbb"}, {{'b', box}, {'d', dark}, {'r', ribbon}}); };
+            return around({gift(hex(0xe03a4a), hex(0x9c1a2a), hex(0xffe08a)), gift(hex(0x3fa85a), hex(0x1f6a34), hex(0xffffff)), gift(hex(0x4f8bff), hex(0x2a55b8), hex(0xffd0e8))}, {.count = 6, .spin = 70, .depth = 2.4f});
+        }
+        Model bats() {
+            const Image bat = Image::fromText({"b....b.b....b", "bb...bbb...bb", "bbbbbbrbrbbbb", ".bbbbbbbbbbb.", ".b.bbbbbbb.b.", "....b.b.b...."}, {{'b', hex(0x3a2a55)}, {'r', hex(0xff4a5a)}});
+            return around({bat}, {.count = 6, .radius = 12, .speed = 95, .bob = 2.4f, .depth = 0.6f});
+        }
+        Model cubesOfIce() {
+            const Image cube = Image::fromText({"aaaaaaa", "awwbbba", "awbbbba", "abbbbba", "abbbbwa", "abbbwwa", "aaaaaaa"}, {{'a', hex(0x7fc8f0)}, {'b', hex(0xb8e8ff)}, {'w', hex(0xffffff)}});
+            return around({cube}, {.count = 7, .speed = 45, .spin = 50, .depth = 3});
+        }
+        Model suns() {
+            const Image sun = Image::fromText({"....o....", ".o.....o.", "...yyy...", "..yywyy..", "o.ywwyy.o", "..yyyyy..", "...yyy...", ".o.....o.", "....o...."}, {{'o', hex(0xff9a1f)}, {'y', hex(0xffd23c)}, {'w', hex(0xfff6c0)}});
+            return around({sun}, {.count = 5, .speed = 40, .spin = 60, .glows = true});
+        }
+        Model dice() {
+            const Image die = Image::fromText({"wwwwwww", "wkwwwkw", "wwwwwww", "wwwkwww", "wwwwwww", "wkwwwkw", "wwwwwww"}, {{'w', hex(0xf6f4f2)}, {'k', hex(0x23222c)}});
+            const Image other = Image::fromText({"rrrrrrr", "rwrrrwr", "rrrrrrr", "rwrrrwr", "rrrrrrr", "rwrrrwr", "rrrrrrr"}, {{'r', hex(0xe03a4a)}, {'w', hex(0xffffff)}});
+            return around({die, other}, {.count = 6, .spin = 140, .depth = 3.5f});
+        }
+        Model footballs() {
+            const Image ball = Image::fromText({"..wwwww..", ".wwkkkww.", "wwwkkkwww", "wwwwkwwww", "kkwwwwwkk", "kkkwwwkkk", "wkwwwwwkw", ".wwkkkww.", "..wkkkw.."}, {{'w', hex(0xf6f6f8)}, {'k', hex(0x23222c)}});
+            return around({ball}, {.count = 6, .speed = 75, .spin = 160, .bob = 2, .depth = 2.4f});
+        }
+        Model lollipops() {
+            const auto lolly = [](const Rgba a, const Rgba b) { return Image::fromText({"..aaab..", ".abbbaab", "abaaabab", "abababab", "abbbabab", "baaaabba", ".bbbbba.", "...ss...", "...ss...", "...ss...", "...ss..."}, {{'a', a}, {'b', b}, {'s', hex(0xf4f0e8)}}); };
+            return around({lolly(hex(0xff5aa0), hex(0xffffff)), lolly(hex(0x5ac8ff), hex(0xfff08a)), lolly(hex(0x8aff7a), hex(0xffffff))}, {.count = 6, .spin = 80, .depth = 1.2f});
+        }
+        Model keys() {
+            const Image key = Image::fromText({".yyy.....", "yd.dy....", "y...yyyyy", "yd.dyddyd", ".yyy..y.y"}, {{'y', hex(0xffd23c)}, {'d', hex(0xc4860f)}});
+            return around({key}, {.count = 6, .spin = 90, .pixelSize = 0.6f});
+        }
     }
 
     std::span<const Item> orbits() {
@@ -344,6 +385,16 @@ namespace Cosmetics {
             {"rockets", {"Rockets", "Fusées"}, rockets},
             {"shurikens", {"Shurikens", "Shurikens"}, shurikens},
             {"crowns", {"Little Crowns", "Petites couronnes"}, crowns},
+            {"swords", {"Diamond Swords", "Épées de diamant"}, swords},
+            {"bombs", {"Bombs", "Bombes"}, bombs},
+            {"gifts", {"Gifts", "Cadeaux"}, gifts},
+            {"bats", {"Bats", "Chauves-souris"}, bats},
+            {"ice_cubes", {"Ice Cubes", "Glaçons"}, cubesOfIce},
+            {"suns", {"Suns", "Soleils"}, suns},
+            {"dice", {"Dice", "Dés"}, dice},
+            {"footballs", {"Footballs", "Ballons de foot"}, footballs},
+            {"lollipops", {"Lollipops", "Sucettes"}, lollipops},
+            {"keys", {"Golden Keys", "Clés d'or"}, keys},
         };
         return list;
     }

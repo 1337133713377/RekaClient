@@ -53,7 +53,7 @@ Module::Module(const std::string& ename, const std::string& edescription, int ei
     conditionalKeybindAnims = std::vector<float>(100, Constraints::RelativeConstraint(0.05f, "height", true));
     conditionalButtonAnims = std::vector<float>(100, Constraints::RelativeConstraint(0.06f, "height", true));
 
-    prevAlignments = std::vector<DWRITE_TEXT_ALIGNMENT>(100, DWRITE_TEXT_ALIGNMENT_JUSTIFIED);
+    prevAlignments = std::vector<DWRITE_TEXT_ALIGNMENT>(200, DWRITE_TEXT_ALIGNMENT_JUSTIFIED);
 }
 
 Module::Module(const std::string& ename, const std::string& etooltip, const std::string& edescription, int eicon, const std::string& ekey, bool isScripting, const std::vector<std::string>& ealiases)
@@ -76,7 +76,7 @@ Module::Module(const std::string& ename, const std::string& etooltip, const std:
     conditionalKeybindAnims = std::vector<float>(100, Constraints::RelativeConstraint(0.05f, "height", true));
     conditionalButtonAnims = std::vector<float>(100, Constraints::RelativeConstraint(0.06f, "height", true));
 
-    prevAlignments = std::vector<DWRITE_TEXT_ALIGNMENT>(100, DWRITE_TEXT_ALIGNMENT_JUSTIFIED);
+    prevAlignments = std::vector<DWRITE_TEXT_ALIGNMENT>(200, DWRITE_TEXT_ALIGNMENT_JUSTIFIED);
 }
 
 

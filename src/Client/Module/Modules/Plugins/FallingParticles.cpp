@@ -19,7 +19,7 @@ void FallingParticles::customConfig() {
 
 void FallingParticles::customSettings() {
     addHeader("Particles");
-    addDropdown("Style", "", {"Snow", "Rain", "Petals", "Leaves", "Hearts", "Stars", "Confetti", "Bubbles"}, "style", true);
+    addDropdown("Style", "", {"Snow", "Rain", "Petals", "Leaves", "Hearts", "Stars", "Confetti", "Bubbles", "Fireflies"}, "style", true);
     addSlider("Amount", "", "amount", 250.f, 5.f);
     addSlider("Speed", "", "speed", 300.f, 10.f);
     addSlider("Size", "", "size", 300.f, 30.f);
@@ -50,7 +50,7 @@ void FallingParticles::draw(const ImVec2 screen, const float passed) {
         const float down = progress - static_cast<float>(fall), size = unit * (0.5f + depth) * (0.8f + 0.4f * of(2));
         const float sway = std::sin(time * (0.6f + of(3)) + of(4) * turn), angle = (of(5) + time * (0.1f + 0.25f * of(6)) * (of(7) < 0.5f ? 1.f : -1.f)) * turn;
         const float margin = 30 * unit;
-        const ImVec2 place(of(8, fall) * screen.x + (style == "Rain" ? 0 : sway * 40 * unit), (style == "Bubbles" ? 1 - down : down) * (screen.y + 2 * margin) - margin);
+        const ImVec2 place(of(8, fall) * screen.x + (style == "Rain" ? 0 : sway * 40 * unit), (style == "Bubbles" || style == "Fireflies" ? 1 - down : down) * (screen.y + 2 * margin) - margin);
         const auto paint = [&](const int red, const int green, const int blue, const float strength = 1) {
             return IM_COL32(red, green, blue, static_cast<int>(255 * opacity * strength * (0.55f + 0.45f * depth)));
         };
@@ -66,7 +66,11 @@ void FallingParticles::draw(const ImVec2 screen, const float passed) {
         } else if (style == "Hearts") Shapes::heart(place, 9 * size, sway * 0.35f, of(11) < 0.5f ? paint(255, 77, 109) : paint(255, 143, 171));
         else if (style == "Stars") Shapes::star(place, 9 * size * (0.8f + 0.2f * flat), angle * 0.5f, paint(255, 226, 110));
         else if (style == "Confetti") Shapes::box(place, 6 * size, 9 * size * std::max(0.15f, std::abs(flat)), angle, FlarialGUI::HSVtoColorF(of(11) * 360, 0.75f, 1), opacity);
-        else {
+        else if (style == "Fireflies") {
+            const float light = 0.35f + 0.65f * std::abs(std::sin(time * (0.8f + of(9)) + of(10) * turn));
+            list->AddCircleFilled(place, 9 * size, paint(200, 255, 90, 0.18f * light), 14);
+            list->AddCircleFilled(place, 3 * size, paint(240, 255, 160, light), 8);
+        } else {
             list->AddCircle(place, 11 * size, paint(215, 240, 255, 0.9f), 18, std::max(1.f, 1.5f * size));
             list->AddCircleFilled(ImVec2(place.x - 4 * size, place.y - 4 * size), 2.2f * size, paint(255, 255, 255), 8);
         }

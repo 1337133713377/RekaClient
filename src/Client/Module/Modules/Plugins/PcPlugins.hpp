@@ -27,6 +27,23 @@ protected:
     void customCleanup() override { lastReceived = 0; }
 };
 
+/// How long a message takes to go to a large server and to come back. It does not depend on the server of the game.
+class InternetPing : public HUDModule {
+    struct Answer {
+        std::atomic<int> time = -1; ///< In milliseconds, or less than 0 without an answer
+        std::atomic<bool> isAsking = false;
+    };
+    std::shared_ptr<Answer> answer = std::make_shared<Answer>();
+    std::chrono::steady_clock::time_point nextQuestion;
+
+public:
+    InternetPing() : HUDModule(114, "Internet Ping", "The delay of your Internet connection. If it is high, the lag\ncomes from your side and not from the server.", IDR_PING_PNG, "", {"latency", "lag", "connection", "wifi"}) {}
+
+protected:
+    std::string getDisplayValue() override;
+    void customConfig() override { setDef("text", std::string("Internet: {value}")); }
+};
+
 /// The memory of the graphics card that the game uses.
 class VideoMemory : public HUDModule {
     struct Answer {

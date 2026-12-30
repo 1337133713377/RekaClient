@@ -166,6 +166,56 @@ namespace Cosmetics {
                      if (std::abs(smoothNoise(s.x * 0.5f, s.y * 0.5f, 89) - 0.5f) < 0.03f) return hex(0x7a2a10);
                      return gradient({hex(0xb8281a), hex(0xe8641a), hex(0xffb52e), hex(0xd8c04a)}, smoothNoise(s.x * 0.22f, s.y * 0.26f, 90) * 1.2f - 0.1f);
                  }},
+                {"lightning", hex(0x1a1a2e), hex(0x0d0d18), hex(0xd8e0ff),
+                 [](const Spot& s) {
+                     const float n = std::abs(smoothNoise(s.x * 0.24f, s.y * 0.6f, 101) - 0.5f);
+                     return n < 0.025f ? hex(0xffffff) : n < 0.07f ? hex(0x7fb8ff) : gradient({hex(0x16163a), hex(0x3a2a7a)}, s.along);
+                 }, true, true},
+                {"aurora", hex(0x12202e), hex(0x0a121a), hex(0xbfe8e0),
+                 [](const Spot& s) { return gradient({hex(0x0a1430), hex(0x1f8f7a), hex(0x5affb0), hex(0x7a4bff), hex(0x0a1430)}, smoothNoise(s.x * 0.14f, s.y * 0.1f, 103) * 0.7f + s.across * 0.35f); }, false, true},
+                {"honey", hex(0x4a2c0c), hex(0x2c1a06), hex(0xffd36a),
+                 [](const Spot& s) {
+                     const int row = static_cast<int>((s.y + 60) / 1.8f);
+                     const float x = std::fmod(s.x + 60 + (row % 2 ? 1.1f : 0.f), 2.2f), y = std::fmod(s.y + 60, 1.8f);
+                     return x < 0.35f || y < 0.32f ? hex(0xb86a0c) : gradient({hex(0xffe08a), hex(0xffb41f), hex(0xe88a0c)}, s.across);
+                 }},
+                {"watermelon", hex(0x1f6a34), hex(0x0f3a1c), hex(0xd8f0c0),
+                 [](const Spot& s) {
+                     if (s.across > 0.86f) return hex(0x2a8f45);
+                     if (s.across > 0.76f) return hex(0xe8f8d0);
+                     return s.cell(1.3f, 105) > 0.9f ? hex(0x2a1214) : mix(hex(0xff5a6a), hex(0xe8283f), s.across);
+                 }},
+                {"obsidian", hex(0x1a1424), hex(0x0d0a14), hex(0x4a3a6a),
+                 [](const Spot& s) {
+                     const float n = smoothNoise(s.x * 0.55f, s.y * 0.6f, 107);
+                     return n > 0.78f ? hex(0x9a5cff) : n > 0.66f ? hex(0x3a2460) : mix(hex(0x0e0a18), hex(0x1f1630), n);
+                 }, true},
+                {"matrix", hex(0x07140b), hex(0x030a05), hex(0x2bff6a),
+                 [](const Spot& s) {
+                     const float glyph = s.cell(0.6f, 109), column = noise(static_cast<int>(s.x / 1.2f) + 60, 0, 110);
+                     return glyph > 0.45f + 0.4f * column ? mix(hex(0x0a7a30), hex(0xb8ffc8), glyph) : hex(0x041008);
+                 }, true, true},
+                {"frost_fire", hex(0x1c1c24), hex(0x101016), hex(0xd8dce8),
+                 [](const Spot& s) { return gradient({hex(0xfff08a), hex(0xff7a1a), hex(0xc42a1a), hex(0x3a2a8f), hex(0x3f9bff), hex(0xd8f6ff)}, s.along + 0.25f * (smoothNoise(s.x * 0.3f, s.y * 0.4f, 111) - 0.5f)); }, false, true},
+                {"starry", hex(0x101a3a), hex(0x0a1026), hex(0xffe88a),
+                 [](const Spot& s) {
+                     const float star = s.cell(0.8f, 113);
+                     return star > 0.95f ? hex(0xfff3a0) : star > 0.92f ? hex(0xffffff) : gradient({hex(0x0c1440), hex(0x1f3a9a), hex(0x3a6ad8)}, s.along);
+                 }, true, true},
+                {"rust", hex(0x3a2a20), hex(0x221812), hex(0x8a6a50),
+                 [](const Spot& s) {
+                     const float n = smoothNoise(s.x * 0.4f, s.y * 0.45f, 115);
+                     return n > 0.62f ? hex(0x9a4a1f) : n > 0.48f ? hex(0x6a3218) : mix(hex(0x7a7e88), hex(0xa8acb6), s.across);
+                 }},
+                {"bubblegum", hex(0xff9ad0), hex(0xd85fa0), hex(0xffffff),
+                 [](const Spot& s) { return smoothNoise(s.x * 0.3f, s.y * 0.35f, 117) > 0.55f ? hex(0x8fe0ff) : mix(hex(0xff8ac8), hex(0xffc8e8), s.across); }, true},
+                {"tropical", hex(0x0f3a34), hex(0x08231f), hex(0xffd23c),
+                 [](const Spot& s) {
+                     const float leaf = std::sin(s.x * 0.9f + 3 * smoothNoise(s.x * 0.2f, s.y * 0.3f, 119)) * std::cos(s.y * 1.1f);
+                     return leaf > 0.55f ? hex(0xff5a8a) : leaf > 0.3f ? hex(0xffb03c) : leaf > -0.2f ? hex(0x1f9a5a) : hex(0x0f5a44);
+                 }, true},
+                {"checkers", hex(0x1c1b22), hex(0x101014), hex(0xe8e8ee),
+                 [](const Spot& s) { return (static_cast<int>((s.x + 60) / 1.6f) + static_cast<int>((s.y + 60) / 1.6f)) % 2 ? hex(0xf2f2f6) : hex(0x18171d); }, true},
             };
             return all;
         }
@@ -279,6 +329,18 @@ namespace Cosmetics {
             {"hologram", {"Hologram", "Hologramme"}},
             {"circuit", {"Circuit", "Circuit"}},
             {"autumn", {"Autumn", "Automne"}},
+            {"lightning", {"Lightning", "Foudre"}},
+            {"aurora", {"Aurora", "Aurore boréale"}},
+            {"honey", {"Honey", "Miel"}},
+            {"watermelon", {"Watermelon", "Pastèque"}},
+            {"obsidian", {"Obsidian", "Obsidienne"}},
+            {"matrix", {"Code", "Code"}},
+            {"frost_fire", {"Fire and Ice", "Feu et glace"}},
+            {"starry", {"Starry Night", "Nuit étoilée"}},
+            {"rust", {"Rust", "Rouille"}},
+            {"bubblegum", {"Bubble Gum", "Chewing-gum"}},
+            {"tropical", {"Tropical", "Tropical"}},
+            {"checkers", {"Checkers", "Damier"}},
         };
         return list;
     }
