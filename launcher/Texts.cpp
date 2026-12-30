@@ -95,6 +95,12 @@ namespace {
         .searching = L"Asking GitHub…",
         .searchFailed = L"GitHub does not answer. Check your connection, then try again.",
 
+        .themeTitle = L"Color of the launcher",
+        .themes = {L"Purple", L"Blue", L"Red", L"Green", L"Pink", L"Orange"},
+        .chooseCape = L"Choose the picture of your cape",
+        .capeFailed = L"This picture cannot be opened.",
+        .capeAgain = L"Click your cape again to change its picture.",
+
         .folder = L"Open the folder",
         .folderDetails = L"Settings, scripts and logs of the client.",
         .source = L"Source code",
@@ -195,6 +201,12 @@ namespace {
         .searchFound = L"Clique pour installer la ",
         .searching = L"Je demande à GitHub…",
         .searchFailed = L"GitHub ne répond pas. Vérifie ta connexion, puis réessaie.",
+
+        .themeTitle = L"Couleur du lanceur",
+        .themes = {L"Violet", L"Bleu", L"Rouge", L"Vert", L"Rose", L"Orange"},
+        .chooseCape = L"Choisis l'image de ta cape",
+        .capeFailed = L"Cette image ne peut pas être ouverte.",
+        .capeAgain = L"Clique encore sur ta cape pour changer son image.",
 
         .folder = L"Ouvrir le dossier",
         .folderDetails = L"Réglages, scripts et journaux du client.",

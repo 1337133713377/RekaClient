@@ -1,7 +1,10 @@
 #include "Worn.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <mutex>
+#include <string_view>
 #include <utility>
 
 namespace Cosmetics {
@@ -10,9 +13,7 @@ namespace Cosmetics {
         constexpr int height = 32;
 
         /// The bone has the name that the game gives to the capes, which makes it float behind the player when they move.
-        Model cape(const Painter& outside, const Rgba inside) {
-            Image back(width, height);
-            back.fill([&](const int x, const int y) { return shade(outside(x, y), 0.95f + 0.07f * noise(x, y, 17)); });
+        Model cape(const Image& back, const Rgba inside) {
             Image front(width, height);
             front.fill([&](const int x, const int y) { return shade(inside, 0.95f + 0.07f * noise(x, y, 18)); });
 
@@ -34,6 +35,23 @@ namespace Cosmetics {
             model.finish();
             return model;
         }
+
+        Model cape(const Painter& outside, const Rgba inside) {
+            Image back(width, height);
+            back.fill([&](const int x, const int y) { return shade(outside(x, y), 0.95f + 0.07f * noise(x, y, 17)); });
+            return cape(back, inside);
+        }
+
+        struct OwnCape {
+            std::mutex mutex;
+            Image picture;
+            std::atomic<int> version = 0;
+        };
+        OwnCape& ownCape() {
+            static OwnCape cape;
+            return cape;
+        }
+        Model custom();
 
         float down(const int y) { return static_cast<float>(y) / (height - 1); }
         bool isBorder(const int x, const int y, const int size = 1) { return x < size || y < size || x >= width - size || y >= height - size; }
@@ -311,7 +329,56 @@ namespace Cosmetics {
                 return px == 0 || (py == 0 && px != 3) ? hex(0xb86a0c) : noise((x + (row % 2) * 3) / 6, row, 126) > 0.8f ? hex(0xffe9a0) : hex(0xffb41f);
             }, hex(0xb86a0c));
         }
+
+        Model custom() {
+            Image picture;
+            {
+                const std::lock_guard lock(ownCape().mutex);
+                picture = ownCape().picture;
+            }
+            if (picture.pixels.empty()) return cape(emblem([](const int x, const int y) { return isBorder(x, y) && (x + y) % 4 < 2 ? hex(0xa874ff) : hex(0x2a2638); }, {"..aa..", "..aa..", "aaaaaa", "aaaaaa", "..aa..", "..aa.."}, {{'a', hex(0xa874ff)}}, 10, 2), hex(0x1c1928));
+            const Rgba edge = picture.get(picture.width / 2, picture.height - 1);
+            return cape(picture, {edge.r, edge.g, edge.b, 255});
+        }
     }
+
+    void setCustomCape(const Image& picture) {
+        constexpr int across = 60, along = 96; // Finer than the others: it may be a photo
+        Image cape;
+        if (picture.width > 0 && picture.height > 0) {
+            cape = Image(across, along);
+            // The largest part of the picture that has the shape of the cape
+            const float scale = std::min(static_cast<float>(picture.width) / across, static_cast<float>(picture.height) / along);
+            const float left = (static_cast<float>(picture.width) - across * scale) / 2, top = (static_cast<float>(picture.height) - along * scale) / 2;
+            for (int y = 0; y < along; y++) {
+                for (int x = 0; x < across; x++) {
+                    const auto start = [&](const float from, const int i) { return static_cast<int>(from + static_cast<float>(i) * scale); };
+                    int red = 0, green = 0, blue = 0, count = 0;
+                    const int endX = std::max(start(left, x) + 1, start(left, x + 1)), endY = std::max(start(top, y) + 1, start(top, y + 1));
+                    for (int py = start(top, y); py < endY; py += std::max(1, (endY - start(top, y)) / 8))
+                        for (int px = start(left, x); px < endX; px += std::max(1, (endX - start(left, x)) / 8)) {
+                            const Rgba color = mix(hex(0x1c1928), picture.get(std::min(px, picture.width - 1), std::min(py, picture.height - 1)), static_cast<float>(picture.get(std::min(px, picture.width - 1), std::min(py, picture.height - 1)).a) / 255);
+                            red += color.r, green += color.g, blue += color.b, count++;
+                        }
+                    cape.pixels[static_cast<size_t>(y) * across + static_cast<size_t>(x)] = {static_cast<uint8_t>(red / count), static_cast<uint8_t>(green / count), static_cast<uint8_t>(blue / count), 255};
+                }
+            }
+        }
+        const std::lock_guard lock(ownCape().mutex);
+        ownCape().picture = std::move(cape);
+        ++ownCape().version;
+    }
+
+    Image customCape() {
+        const std::lock_guard lock(ownCape().mutex);
+        return ownCape().picture;
+    }
+    bool hasCustomCape() {
+        const std::lock_guard lock(ownCape().mutex);
+        return !ownCape().picture.pixels.empty();
+    }
+    int customCapeVersion() { return ownCape().version; }
+    bool isCustomCape(const Item& item) { return item.build == &custom; }
 
     std::span<const Item> capes() {
         static constexpr Item list[]{
@@ -341,6 +408,7 @@ namespace Cosmetics {
             {"zebra", {"Zebra", "Zèbre"}, zebra},
             {"equalizer", {"Equalizer", "Égaliseur"}, equalizer},
             {"invader", {"Invader", "Envahisseur"}, invader},
+            {"custom", {"Your Own Cape", "Ta propre cape"}, custom},
             {"tricolour", {"France", "France"}, tricolour},
             {"belgium", {"Belgium", "Belgique"}, belgium},
             {"switzerland", {"Switzerland", "Suisse"}, switzerland},

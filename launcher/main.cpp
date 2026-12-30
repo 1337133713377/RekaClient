@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstring>
 #include <exception>
+#include <filesystem>
 #include <map>
 #include <memory>
 #include <optional>
@@ -20,6 +21,7 @@
 
 #include <windows.h>
 #include <commctrl.h>
+#include <commdlg.h>
 #include <dwmapi.h>
 #include <shellapi.h>
 #include <windowsx.h>
@@ -68,7 +70,7 @@ namespace {
         NavigationHome, NavigationCosmetics, NavigationOutfits, NavigationPerformance, NavigationSettings,
         PreviewBox, HintLabel, Grid, RandomButton, ClearButton, EveryoneBox, HoldBox, InspectBox, SizeSlider, FovSlider,
         MegaBox, LightBox, DistanceSlider, ParticlesBox, CardLink, MeasureLabel, TitleScreenBox, UpdatesBox, SearchLink, FolderLink, SourceLink, UpdateButton,
-        SearchEdit, CopyButton, PasteButton, ForgetButton, OutfitLabel,
+        ThemeLink, SearchEdit, CopyButton, PasteButton, ForgetButton, OutfitLabel,
         FirstOutfit = 200,  ///< The four cards of the first page
         FirstCategory = 220,
         FirstKept = 240,    ///< The outfits of the player
@@ -100,7 +102,7 @@ namespace {
         Place{CardLink, Page::Performance, 100, 400, 560, 70}, Place{MeasureLabel, Page::Performance, 100, 482, 560, 44},
         Place{TitleScreenBox, Page::Settings, 100, 90, 560, 70}, Place{UpdatesBox, Page::Settings, 100, 170, 560, 70},
         Place{SearchLink, Page::Settings, 100, 250, 560, 70}, Place{FolderLink, Page::Settings, 100, 330, 560, 70},
-        Place{SourceLink, Page::Settings, 100, 410, 560, 70},
+        Place{SourceLink, Page::Settings, 100, 490, 560, 70}, Place{ThemeLink, Page::Settings, 100, 410, 560, 70},
     };
 
     struct ReadyOutfit {
@@ -129,6 +131,7 @@ namespace {
     Page page = Page::Home;
     Cosmetics::Selection selection;
     Slot category = Slot::Knife;
+    int theme = 0;                        ///< See Drawing::useTheme()
     int gridScroll = 0;
     int gridContent = 0;                  ///< Height of all the cards
     std::optional<int> gridGrab;          ///< The scroll bar is held there
@@ -427,6 +430,61 @@ namespace {
         if (isAllowed && !newVersion) lookForUpdates();
     }
 
+    void drawBackdrop();
+
+    std::filesystem::path themeFile() { return Files::dataFolder() / L"launcher.txt"; }
+
+    void loadTheme() {
+        std::error_code error;
+        if (!std::filesystem::exists(themeFile(), error)) return;
+        try {
+            const std::string text = Files::read(themeFile());
+            if (!text.empty() && text[0] >= '0' && text[0] < '0' + Drawing::themeCount) theme = text[0] - '0';
+        } catch (const std::exception&) {
+            // The usual colors
+        }
+        Drawing::useTheme(theme);
+    }
+
+    void changeTheme() {
+        theme = (theme + 1) % Drawing::themeCount;
+        Drawing::useTheme(theme);
+        try {
+            Files::write(themeFile(), std::to_string(theme));
+        } catch (const std::exception& e) {
+            writeError(toWide(e.what()));
+        }
+        drawBackdrop();
+        RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
+    }
+
+    std::filesystem::path capeFile() { return Files::dataFolder() / L"cape.png"; }
+
+    /// Returns false when the player closes the window without choosing anything.
+    bool chooseCape() {
+        std::wstring name(1024, L'\0');
+        OPENFILENAMEW question{.lStructSize = sizeof(question)};
+        question.hwndOwner = window;
+        question.lpstrFilter = L"PNG, JPG, BMP, GIF\0*.png;*.jpg;*.jpeg;*.bmp;*.gif\0";
+        question.lpstrFile = name.data();
+        question.nMaxFile = static_cast<DWORD>(name.size());
+        question.lpstrTitle = texts.chooseCape;
+        question.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_HIDEREADONLY;
+        if (!GetOpenFileNameW(&question)) return false;
+        const Image picture = Drawing::load(name.c_str());
+        if (picture.pixels.empty()) {
+            showHint(texts.capeFailed);
+            return false;
+        }
+        Cosmetics::setCustomCape(picture);
+        try {
+            Files::write(capeFile(), Cosmetics::customCape().png()); // The player may move theirs
+        } catch (const std::exception& e) {
+            writeError(toWide(e.what()));
+        }
+        return true;
+    }
+
     void openFolder() {
         std::error_code ignored;
         const std::filesystem::path folder = Files::dataFolder();
@@ -438,9 +496,9 @@ namespace {
 
     /// The small picture of a cosmetic. A knife has its skin, and a skin is shown on the knife.
     const Image& thumbnail(const Slot slot, const Item& item, const int size) {
-        static std::map<std::tuple<const Item*, const Item*, int>, Image> known;
+        static std::map<std::tuple<const Item*, const Item*, int, int>, Image> known;
         const Item* other = slot == Slot::Knife ? selection.get(Slot::Finish) : slot == Slot::Finish ? selection.get(Slot::Knife) : nullptr;
-        const auto [place, isNew] = known.try_emplace({&item, other, size});
+        const auto [place, isNew] = known.try_emplace({&item, other, size, Cosmetics::isCustomCape(item) ? Cosmetics::customCapeVersion() : 0});
         if (isNew) place->second = Preview::item(slot, item, selection, size, isBehind(slot) ? 160.f : -30.f);
         return place->second;
     }
@@ -682,7 +740,7 @@ namespace {
         static std::map<std::pair<std::string, LONG>, Image> known;
         const Image* picture = nullptr;
         if (outfit) {
-            const auto [place, isNew] = known.try_emplace({outfit->toCode(), canvas.area.bottom});
+            const auto [place, isNew] = known.try_emplace({outfit->toCode() + std::to_string(Cosmetics::customCapeVersion()), canvas.area.bottom});
             if (isNew) place->second = Preview::player(*outfit, canvas.area.right - scaled(8), canvas.area.bottom - scaled(28), outfit->get(Slot::Back) || outfit->get(Slot::Cape) ? 150.f : -28.f, 0.6f);
             picture = &place->second;
         }
@@ -834,6 +892,7 @@ namespace {
             case TitleScreenBox: return Drawing::option(canvas, text, texts.titleScreenDetails, fonts, true, state, dpi);
             case UpdatesBox: return Drawing::option(canvas, text, texts.updatesDetails, fonts, true, state, dpi);
             case SearchLink: return Drawing::option(canvas, text, describeSearch().c_str(), fonts, false, state, dpi);
+            case ThemeLink: return Drawing::option(canvas, text, texts.themes[theme], fonts, false, state, dpi);
             case FolderLink: return Drawing::option(canvas, text, texts.folderDetails, fonts, false, state, dpi);
             case SourceLink: return Drawing::option(canvas, text, texts.sourceDetails, fonts, false, state, dpi);
             default: break;
@@ -1018,6 +1077,7 @@ namespace {
         create(L"BUTTON", texts.updatesTitle, box, UpdatesBox);
         create(L"BUTTON", texts.searchTitle, button, SearchLink);
         create(L"BUTTON", texts.folder, button, FolderLink);
+        create(L"BUTTON", texts.themeTitle, button, ThemeLink);
         create(L"BUTTON", texts.source, button, SourceLink);
 
         const auto check = [](const Control id, const bool isChecked) { SendMessageW(control(id), BM_SETCHECK, isChecked ? BST_CHECKED : BST_UNCHECKED, 0); };
@@ -1072,6 +1132,7 @@ namespace {
             case UpdatesBox: return toggleUpdates();
             case UpdateButton: return update();
             case SearchLink: return searchOrUpdate();
+            case ThemeLink: return changeTheme();
             case FolderLink: return openFolder();
             case SourceLink: ShellExecuteW(window, L"open", sourceUrl, nullptr, nullptr, SW_SHOWNORMAL); return;
             default: break;
@@ -1083,6 +1144,11 @@ namespace {
                 category = slot;
                 previewYaw = isBehind(slot) ? 155.f : -28.f;
                 showSettingsOfCategory();
+            }
+            // The first click on the cape of the player asks for its picture, and so does a click when it is worn already
+            if (item && Cosmetics::isCustomCape(*item)) {
+                if ((!Cosmetics::hasCustomCape() || selection.get(slot) == item) && !chooseCape()) return;
+                showHint(texts.capeAgain);
             }
             selection.set(slot, item);
             // A skin needs a knife to be seen
@@ -1162,6 +1228,8 @@ namespace {
             case WM_CREATE:
                 window = target;
                 dpi = static_cast<int>(GetDpiForWindow(window));
+                loadTheme();
+                if (std::error_code error; std::filesystem::exists(capeFile(), error)) Cosmetics::setCustomCape(Drawing::load(capeFile().c_str()));
                 selection = Wardrobe::load();
                 kept = Wardrobe::loadOutfits();
                 createControls();

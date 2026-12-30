@@ -39,6 +39,13 @@ namespace Cosmetics {
     const SlotInfo& info(Slot slot);
     const std::array<SlotInfo, slotCount>& allSlots();
 
+    /// The picture of the player for their own cape, or an empty one. Any size: its middle is kept, with the shape of a cape.
+    void setCustomCape(const Image& picture);
+    [[nodiscard]] Image customCape(); ///< As it is worn
+    [[nodiscard]] bool hasCustomCape();
+    [[nodiscard]] int customCapeVersion(); ///< Changes with the picture, for those who keep drawings of it
+    [[nodiscard]] bool isCustomCape(const Item& item);
+
     /// What the player has chosen. Saved in cosmetics.txt, in the data folder.
     class Selection {
     public:

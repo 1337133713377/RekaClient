@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <memory>
 #include <vector>
 
 #include <objidl.h> // gdiplus.h needs it
@@ -14,12 +15,13 @@ namespace {
     using Gdiplus::RectF;
 
     const Color white(255, 255, 255);
-    const Color light(168, 116, 255);
-    const Color accent(124, 77, 255);
-    const Color dark(84, 44, 184);
+    // The ones of the theme: see Drawing::useTheme()
+    Color light(168, 116, 255);
+    Color accent(124, 77, 255);
+    Color dark(84, 44, 184);
     const Color cardColor(27, 25, 34);
     const Color cardHovered(38, 34, 50);
-    const Color cardChosen(44, 32, 78);
+    Color cardChosen(44, 32, 78);
     const Color off(74, 68, 88);
     const Color green(47, 191, 113);
     const Color greenDark(28, 143, 82);
@@ -151,6 +153,42 @@ namespace {
     }
 
     float scaledBy(const int dpi, const float size) { return size * static_cast<float>(dpi) / USER_DEFAULT_SCREEN_DPI; }
+}
+
+void Drawing::useTheme(const int theme) {
+    struct Colors {
+        COLORREF light, accent, dark, chosen;
+    };
+    static constexpr std::array<Colors, themeCount> themes{{
+        {RGB(168, 116, 255), RGB(124, 77, 255), RGB(84, 44, 184), RGB(44, 32, 78)},  // Purple
+        {RGB(96, 178, 255), RGB(38, 132, 255), RGB(18, 78, 178), RGB(22, 42, 78)},   // Blue
+        {RGB(255, 118, 128), RGB(236, 58, 76), RGB(158, 26, 44), RGB(74, 26, 36)},   // Red
+        {RGB(104, 226, 150), RGB(34, 178, 98), RGB(18, 112, 62), RGB(22, 58, 40)},   // Green
+        {RGB(255, 142, 206), RGB(240, 78, 164), RGB(166, 38, 108), RGB(76, 28, 56)}, // Pink
+        {RGB(255, 180, 92), RGB(246, 134, 28), RGB(172, 82, 12), RGB(74, 46, 20)},   // Orange
+    }};
+    const Colors& colors = themes[static_cast<size_t>(std::clamp(theme, 0, themeCount - 1))];
+    light = toColor(colors.light, 255);
+    accent = toColor(colors.accent, 255);
+    dark = toColor(colors.dark, 255);
+    cardChosen = toColor(colors.chosen, 255);
+}
+
+Cosmetics::Image Drawing::load(const wchar_t* file) {
+    const std::unique_ptr<Gdiplus::Bitmap> bitmap(Gdiplus::Bitmap::FromFile(file));
+    if (!bitmap || bitmap->GetLastStatus() != Gdiplus::Ok) return {};
+    const int width = static_cast<int>(bitmap->GetWidth()), height = static_cast<int>(bitmap->GetHeight());
+    if (width <= 0 || height <= 0 || width > 8192 || height > 8192) return {};
+    Gdiplus::BitmapData data{};
+    const Gdiplus::Rect whole(0, 0, width, height);
+    if (bitmap->LockBits(&whole, Gdiplus::ImageLockModeRead, PixelFormat32bppARGB, &data) != Gdiplus::Ok) return {};
+    Cosmetics::Image image(width, height);
+    for (int y = 0; y < height; y++) {
+        const auto* line = static_cast<const BYTE*>(data.Scan0) + static_cast<ptrdiff_t>(y) * data.Stride;
+        for (int x = 0; x < width; x++) image.pixels[static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x)] = {line[4 * x + 2], line[4 * x + 1], line[4 * x], line[4 * x + 3]};
+    }
+    bitmap->UnlockBits(&data);
+    return image;
 }
 
 Drawing::Library::Library() {

@@ -29,9 +29,9 @@ namespace Cosmetics {
 
     const Model& cachedModel(const Item& item) {
         static std::mutex mutex; // The previews may be drawn beside the window
-        static std::map<const Item*, Model> known;
+        static std::map<std::pair<const Item*, int>, Model> known; // The old ones stay: someone may be drawing them
         const std::lock_guard lock(mutex);
-        const auto [place, isNew] = known.try_emplace(&item);
+        const auto [place, isNew] = known.try_emplace({&item, isCustomCape(item) ? customCapeVersion() : 0});
         if (isNew) place->second = item.build();
         return place->second;
     }
@@ -43,6 +43,7 @@ namespace Cosmetics {
         for (size_t slot = 0; slot < slotCount; slot++) {
             const auto items = allSlots()[slot].items;
             chosen[slot] = isBehind(static_cast<Slot>(slot)) && static_cast<Slot>(slot) != onBack ? nullptr : &items[below(items.size())];
+            if (chosen[slot] && isCustomCape(*chosen[slot]) && !hasCustomCape()) chosen[slot] = &items.front();
         }
     }
 

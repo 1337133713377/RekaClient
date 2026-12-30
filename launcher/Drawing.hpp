@@ -52,6 +52,12 @@ namespace Drawing {
         HFONT title, heading, button, text, details;
     };
 
+    constexpr int themeCount = 6; ///< Purple, blue, red, green, pink and orange
+    void useTheme(int theme);
+
+    /// Any picture that Windows can open. Empty when it cannot.
+    Cosmetics::Image load(const wchar_t* file);
+
     /// Everything below draws on the whole area of the canvas, unless a place is given. The sizes are the ones of a screen at 100 %.
     void fill(const Canvas& canvas, const RECT& area, COLORREF color, int opacity = 255, float radius = 0);
     void fade(const Canvas& canvas, const RECT& area, COLORREF color, int opacityAtTop, int opacityAtBottom);

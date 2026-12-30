@@ -93,6 +93,12 @@ struct Texts {
     const wchar_t* searching;
     const wchar_t* searchFailed;
 
+    const wchar_t* themeTitle;
+    const wchar_t* themes[6];       ///< See Drawing::useTheme()
+    const wchar_t* chooseCape;      ///< The title of the window that asks for the picture
+    const wchar_t* capeFailed;
+    const wchar_t* capeAgain;
+
     const wchar_t* folder;
     const wchar_t* folderDetails;
     const wchar_t* source;

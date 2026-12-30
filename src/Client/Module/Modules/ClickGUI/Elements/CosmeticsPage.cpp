@@ -4,6 +4,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -12,6 +13,7 @@
 #include <random>
 
 #include <cosmetics/Preview.hpp>
+#include <imgui/stb.h>
 
 #include <Client/Language/Language.hpp>
 #include <Client/Module/Modules/ClickGUI/ClickGUI.hpp>
@@ -36,6 +38,18 @@ namespace {
 
     void load() {
         isLoaded = true;
+        // The cape that the player made in the launcher
+        std::ifstream cape(std::filesystem::path(Utils::getClientPath()) / "cape.png", std::ios::binary);
+        const std::vector<char> bytes{std::istreambuf_iterator<char>(cape), std::istreambuf_iterator<char>()};
+        int width = 0, height = 0, channels = 0;
+        if (!bytes.empty()) {
+            const std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> pixels(stbi_load_from_memory(reinterpret_cast<const stbi_uc*>(bytes.data()), static_cast<int>(bytes.size()), &width, &height, &channels, 4), &stbi_image_free);
+            if (pixels) {
+                Cosmetics::Image picture(width, height);
+                std::memcpy(picture.pixels.data(), pixels.get(), picture.pixels.size() * sizeof(Cosmetics::Rgba));
+                Cosmetics::setCustomCape(picture);
+            }
+        }
         std::ifstream file(savedChoice(), std::ios::binary);
         selection = Cosmetics::Selection::parse(std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()));
     }
