@@ -216,6 +216,34 @@ namespace Cosmetics {
                  }, true},
                 {"checkers", hex(0x1c1b22), hex(0x101014), hex(0xe8e8ee),
                  [](const Spot& s) { return (static_cast<int>((s.x + 60) / 1.6f) + static_cast<int>((s.y + 60) / 1.6f)) % 2 ? hex(0xf2f2f6) : hex(0x18171d); }, true},
+                {"cherry", hex(0x5a2a3a), hex(0x361822), hex(0xffd0dc),
+                 [](const Spot& s) { return s.cell(1.1f, 141) > 0.88f ? hex(0xffffff) : gradient({hex(0xff9ab8), hex(0xf06a92), hex(0xc43a68)}, s.along); }, true},
+                {"snakeskin", hex(0x2a3a1a), hex(0x18220f), hex(0xc8d890),
+                 [](const Spot& s) {
+                     const float a = std::sin((s.x + s.y) * 1.9f), b = std::sin((s.x - s.y) * 1.9f);
+                     return a * b > 0.55f ? hex(0x24340f) : a * b < -0.55f ? hex(0xd8e08a) : hex(0x7a9a3a);
+                 }, true},
+                {"vaporwave", hex(0x2a1a4a), hex(0x180f2c), hex(0xffa0e0),
+                 [](const Spot& s) {
+                     if (std::fmod(s.y + 60, 2.4f) < 0.3f || std::fmod(s.x + 60, 4.f) < 0.3f) return hex(0x5affff);
+                     return gradient({hex(0xff6ad5), hex(0xc774e8), hex(0x8795e8), hex(0x94d0ff)}, s.along);
+                 }, false, true},
+                {"white_marble", hex(0xe8e6ea), hex(0xb8b4be), hex(0xffd75a),
+                 [](const Spot& s) {
+                     const float vein = std::abs(smoothNoise(s.x * 0.22f, s.y * 0.4f, 143) - 0.5f);
+                     return vein < 0.02f ? hex(0xd8a63a) : vein < 0.06f ? hex(0xb8b4be) : hex(0xf8f6fa);
+                 }, true},
+                {"deep_space", hex(0x0c0c14), hex(0x06060a), hex(0x7a7a9a),
+                 [](const Spot& s) {
+                     if (s.cell(0.35f, 145) > 0.975f) return hex(0xffffff);
+                     const float n = smoothNoise(s.x * 0.15f, s.y * 0.25f, 146);
+                     return n > 0.62f ? hex(0x3a2a7a) : n > 0.5f ? hex(0x1c1840) : hex(0x08080f);
+                 }, true},
+                {"coral", hex(0x1a4a5a), hex(0x0f2e38), hex(0xffe0d0),
+                 [](const Spot& s) {
+                     const float n = std::abs(smoothNoise(s.x * 0.5f, s.y * 0.5f, 147) - 0.5f);
+                     return n < 0.06f ? hex(0xff7a6a) : n < 0.1f ? hex(0xffb8a0) : gradient({hex(0x3fd0d8), hex(0x1f7ab8)}, s.along);
+                 }},
             };
             return all;
         }
@@ -341,6 +369,12 @@ namespace Cosmetics {
             {"bubblegum", {"Bubble Gum", "Chewing-gum"}},
             {"tropical", {"Tropical", "Tropical"}},
             {"checkers", {"Checkers", "Damier"}},
+            {"cherry", {"Pink Petals", "Pétales roses"}},
+            {"snakeskin", {"Snakeskin", "Peau de serpent"}},
+            {"vaporwave", {"Vaporwave", "Vaporwave"}},
+            {"white_marble", {"White and Gold", "Blanc et or"}},
+            {"deep_space", {"Deep Space", "Espace profond"}},
+            {"coral", {"Coral", "Corail"}},
         };
         return list;
     }

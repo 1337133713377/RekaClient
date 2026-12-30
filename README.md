@@ -26,9 +26,9 @@ Dans le menu, « Placer les mods » (ou la touche **L**) sert à déplacer les m
 
 <p align="center"><img src="docs/launcher.png" width="720" alt="La page Tenues de Rekaclient"></p>
 
-Ouvre la page **Cosmétiques** de Rekaclient, choisis ce que tu veux, puis clique sur **Jouer**. Il y en a plus de 340, et une recherche pour les trouver :
+Ouvre la page **Cosmétiques** de Rekaclient, choisis ce que tu veux, puis clique sur **Jouer**. Il y en a plus de 370, et une recherche pour les trouver :
 
-- **Couteaux** à la place des épées : le **karambit**, le **papillon** et la **baïonnette M9**, en vraie 3D, avec 43 skins et leurs animations (sortie, inspection et coups). Accroupis-toi pour inspecter le couteau. Une pièce de couleur montre toujours en quoi est faite l'épée.
+- **Couteaux** à la place des épées : le **karambit**, le **papillon** et la **baïonnette M9**, en vraie 3D, avec 49 skins et leurs animations (sortie, inspection et coups). Accroupis-toi pour inspecter le couteau. Une pièce de couleur montre toujours en quoi est faite l'épée.
   - **Tenir comme dans CS2** : ton bras, avec ton skin, tient le couteau. Désactive-le pour le tenir comme une épée, sans le bras.
   - **Taille du couteau** : de 60 % à 200 %. Il grandit autour du poing, donc le manche reste dans ta main.
   - **FOV des mains** : de 50° à 100°, pour tout ce que tu as en main. Celui du jeu est de 70°. Un double-clic sur le curseur y revient.

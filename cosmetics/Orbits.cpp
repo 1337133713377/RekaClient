@@ -346,6 +346,30 @@ namespace Cosmetics {
             const Image key = Image::fromText({".yyy.....", "yd.dy....", "y...yyyyy", "yd.dyddyd", ".yyy..y.y"}, {{'y', hex(0xffd23c)}, {'d', hex(0xc4860f)}});
             return around({key}, {.count = 6, .spin = 90, .pixelSize = 0.6f});
         }
+        Model bubbleTeas() {
+            const Image cup = Image::fromText({"....p..", "...p...", "wwwwwww", ".bbbbb.", ".bbbbb.", ".bbbbb.", ".kbkbk.", "..kbk..", "..bkb.."}, {{'p', hex(0xff6aa0)}, {'w', hex(0xffffff)}, {'b', hex(0xe0b488)}, {'k', hex(0x3a2418)}});
+            return around({cup}, {.count = 6, .spin = 60, .pixelSize = 0.6f, .depth = 2.4f});
+        }
+        Model tacos() {
+            const Image taco = Image::fromText({"..gg.gg..", ".grggrgg.", "yyyyyyyyy", "yYyyyyyYy", "yyyyYyyyy", ".yyyyyyy.", "..yyyyy.."}, {{'g', hex(0x5ac04a)}, {'r', hex(0xe03a3a)}, {'y', hex(0xf0c04a)}, {'Y', hex(0xc88f28)}});
+            return around({taco}, {.count = 6, .spin = 70, .depth = 2});
+        }
+        Model penguins() {
+            const Image bird = Image::fromText({".kkkkk.", "kkkkkkk", "kwkwkwk", "kwwowwk", "kwwwwwk", "kwwwwwk", ".wwwww.", ".oo.oo."}, {{'k', hex(0x2a3350)}, {'w', hex(0xffffff)}, {'o', hex(0xff9a2e)}});
+            return around({bird}, {.count = 6, .speed = 45, .bob = 1.8f, .depth = 2.4f});
+        }
+        Model tridents() {
+            const Image trident = Image::fromText({"t..t..t", "t..t..t", "tt.t.tt", ".ttttt.", "...d...", "...t...", "...d...", "...t...", "...d...", "...t...", "...d..."}, {{'t', hex(0x4fc8b8)}, {'d', hex(0x2a8a80)}});
+            return around({trident}, {.count = 5, .radius = 12, .speed = 70, .bob = 1.4f});
+        }
+        Model moons() {
+            const Image moon = Image::fromText({"..aaa..", ".aaa...", "aab....", "aab....", "aab....", ".aaa..a", "..aaaa."}, {{'a', hex(0xfff0b0)}, {'b', hex(0xe8c860)}});
+            return around({moon}, {.count = 6, .speed = 35, .spin = 60, .bob = 1.4f, .glows = true});
+        }
+        Model targets() {
+            const Image target = Image::fromText({"..rrrrr..", ".rwwwwwr.", "rwwrrrwwr", "rwrrwrrwr", "rwrwrwrwr", "rwrrwrrwr", "rwwrrrwwr", ".rwwwwwr.", "..rrrrr.."}, {{'r', hex(0xe03a3a)}, {'w', hex(0xffffff)}});
+            return around({target}, {.count = 5, .spin = 100});
+        }
     }
 
     std::span<const Item> orbits() {
@@ -395,6 +419,12 @@ namespace Cosmetics {
             {"footballs", {"Footballs", "Ballons de foot"}, footballs},
             {"lollipops", {"Lollipops", "Sucettes"}, lollipops},
             {"keys", {"Golden Keys", "Clés d'or"}, keys},
+            {"bubble_teas", {"Bubble Teas", "Bubble teas"}, bubbleTeas},
+            {"tacos", {"Tacos", "Tacos"}, tacos},
+            {"penguins", {"Penguins", "Pingouins"}, penguins},
+            {"tridents", {"Tridents", "Tridents"}, tridents},
+            {"moons", {"Moons", "Lunes"}, moons},
+            {"targets", {"Targets", "Cibles"}, targets},
         };
         return list;
     }

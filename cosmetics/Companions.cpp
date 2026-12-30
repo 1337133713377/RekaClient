@@ -435,6 +435,43 @@ namespace Cosmetics {
             pet.box({1.6f, -3.8f, -1.2f}, {1, 1, 2.4f}, hex(0x35323f));
             return pet.done();
         }
+        Model sheep() {
+            Pet pet = animal(hex(0xf6f4f2), {".....", ".sss.", ".ksk.", ".sss.", "....."}, {{'k', black}, {'s', hex(0xe8c0a8)}}, hex(0x4a4244));
+            pet.box({-2.9f, -3, -1.9f}, {5.8f, 4.6f, 5.8f}, [](const Face, const int x, const int y, int, int) { return shade(hex(0xf6f4f2), 0.9f + 0.14f * noise(x, y, 14)); });
+            return pet.done();
+        }
+        Model tiger() {
+            Pet pet = animal(hex(0xf0903a), {"k.k.k", "k...k", ".www.", "kwpwk", ".www."}, {{'k', black}, {'w', white}, {'p', hex(0xff8aa0)}}, hex(0xd87a28));
+            addEars(pet, {1.9f, 4.2f, -2.6f}, {1.6f, 1.4f, 1}, hex(0xd87a28));
+            Bone& tail = pet.part("tail", {0, 0, 3.4f});
+            tail.turn[1] = {.amplitude = 22, .speed = 150};
+            pet.box({-0.5f, -0.6f, 3.4f}, {1, 1, 4}, [](Face, const int x, const int y, int, int) { return (x + y) % 2 ? black : hex(0xf0903a); });
+            return pet.done();
+        }
+        Model frogPet() {
+            Pet pet(1.8f, 140);
+            const Rgba green = hex(0x5ac04a);
+            pet.box({-3, -2.6f, -2.6f}, {6, 3.8f, 5.2f}, faced(green, {"......", ".kkkk.", "bbbbbb", "bbbbbb"}, {{'k', hex(0x2a5a22)}, {'b', hex(0xd8f0a8)}}));
+            for (const float side : {1.f, -1.f}) {
+                pet.box({side * 1.9f - 0.9f, 1.2f, -2.4f}, {1.8f, 1.8f, 1.8f}, faced(green, {"ww", "wk"}, {{'k', black}, {'w', white}}));
+                pet.box({side * 2.6f - 0.8f, -3.4f, -1.4f}, {1.6f, 1, 3.4f}, shade(green, 0.82f));
+            }
+            return pet.done();
+        }
+        Model star() {
+            Pet pet(1.6f, 100);
+            pet.model.glows = true;
+            const Image picture = Image::fromText({".....a.....", "....aaa....", "....aaa....", "aaaaaaaaaaa", ".aaakakaaa.", "..aakakaa..", "..aappaaa..", ".aaaaaaaaa.", ".aaa...aaa.", "aa.......aa"}, {{'a', hex(0xffe04a)}, {'k', black}, {'p', hex(0xff8aa0)}});
+            pet.model.addPicture(pet.model.bones.size() - 1, picture, place + Vec3{-3.85f, 3.5f, -0.8f}, 0.7f, 1.6f);
+            return pet.done();
+        }
+        Model heart() {
+            Pet pet(1.4f, 150);
+            pet.model.glows = true;
+            const Image picture = Image::fromText({".aaa.aaa.", "awwaaaaaa", "awaaaaaaa", "aakaaakaa", "aakaaakaa", ".aaakaaa.", "..aaaaa..", "...aaa...", "....a...."}, {{'a', hex(0xff4a6a)}, {'w', hex(0xffd0dc)}, {'k', black}});
+            pet.model.addPicture(pet.model.bones.size() - 1, picture, place + Vec3{-3.4f, 3.4f, -0.9f}, 0.75f, 1.8f);
+            return pet.done();
+        }
     }
 
     std::span<const Item> companions() {
@@ -470,6 +507,11 @@ namespace Cosmetics {
             {"pumpkin", {"Pumpkin", "Citrouille"}, pumpkin},
             {"cactus", {"Cactus", "Cactus"}, cactus},
             {"television", {"Little TV", "Petite télé"}, television},
+            {"sheep", {"Sheep", "Mouton"}, sheep},
+            {"tiger", {"Tiger", "Tigre"}, tiger},
+            {"frog", {"Frog", "Grenouille"}, frogPet},
+            {"star", {"Little Star", "Petite étoile"}, star},
+            {"heart", {"Little Heart", "Petit cœur"}, heart},
         };
         return list;
     }

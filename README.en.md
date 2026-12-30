@@ -26,9 +26,9 @@ In the menu, "Move the HUD" (or the **L** key) lets you move the modules with th
 
 <p align="center"><img src="docs/launcher.png" width="720" alt="The Cosmetics page of Rekaclient"></p>
 
-Open the **Cosmetics** page of Rekaclient, choose what you like, then click **Play**. There are more than 340 of them, and a search to find them:
+Open the **Cosmetics** page of Rekaclient, choose what you like, then click **Play**. There are more than 370 of them, and a search to find them:
 
-- **Knives** instead of the swords: the **karambit**, the **butterfly** and the **M9 bayonet**, in real 3D, with 43 skins and their animations (taking it out, looking at it and striking). Sneak to inspect the knife. A colored part always shows what the sword is made of.
+- **Knives** instead of the swords: the **karambit**, the **butterfly** and the **M9 bayonet**, in real 3D, with 49 skins and their animations (taking it out, looking at it and striking). Sneak to inspect the knife. A colored part always shows what the sword is made of.
   - **Hold it like in CS2**: your arm, with your skin, holds the knife. Turn it off to hold it like a sword, without the arm.
   - **Size of the knife**: from 60 % to 200 %. It grows around the fist, so the handle stays in your hand.
   - **FOV of the hands**: from 50° to 100°, for everything that you hold. The one of the game is 70°. A double click on the slider goes back to it.

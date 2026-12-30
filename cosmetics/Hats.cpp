@@ -540,6 +540,46 @@ namespace Cosmetics {
             for (const float side : {1.f, -1.f}) model.addBox(head + 1, {side > 0 ? 0 : -3.4f, top + 2.8f, -1}, {3.4f, 0.6f, 2}, [](const Face face, const int x, const int y, int, int) { return shade(hex(0x5ac84a), (face == Down ? 0.75f : 1.f) + ((x + y) % 2 ? 0.08f : 0.f)); }, {0, 0, side * 22});
             return done(std::move(model));
         }
+        Model policeCap() {
+            Model model = hat();
+            const Rgba navy = hex(0x1f2a55);
+            model.addBox(head, {-4.6f, top - 0.8f, -4.6f}, {9.2f, 1.8f, 9.2f}, [&](const Face face, const int x, const int y, int, int) { return face != Up && y == 1 ? hex(0x14152a) : shade(navy, 1 + 0.06f * noise(x, y, 3)); });
+            model.addBox(head, {-5.4f, top + 1, -5.4f}, {10.8f, 1.8f, 10.8f}, grained(navy));
+            model.addBox(head, {-3.8f, top - 0.8f, -7}, {7.6f, 0.6f, 2.6f}, hex(0x14152a));
+            model.addBox(head, {-1, top + 0.6f, -5.8f}, {2, 2, 0.6f}, hex(0xffd23c));
+            return done(std::move(model));
+        }
+        Model candle() {
+            Model model = hat();
+            model.glows = true;
+            model.addBox(head, {-2, top, -2}, {4, 0.8f, 4}, hex(0xd8a63a));
+            model.addBox(head, {-1.1f, top + 0.8f, -1.1f}, {2.2f, 4.4f, 2.2f}, [](const Face, const int x, const int y, int, int) { return y == 0 || (y == 1 && x == 0) ? hex(0xffffff) : hex(0xf0e8d8); });
+            Bone& flame = model.add("reka_flame", "head", {0, top + 5.2f, 0});
+            flame.turn[2] = {.amplitude = 8, .speed = 380};
+            flame.turn[0] = {.amplitude = 6, .speed = 290, .phase = 60};
+            model.addBox(head + 1, {-0.6f, top + 5.2f, -0.6f}, {1.2f, 2.2f, 1.2f}, [](Face, int, const int y, int, int) { return y == 0 ? hex(0xfff6b0) : hex(0xff9a1f); });
+            return done(std::move(model));
+        }
+        Model tvAntenna() {
+            Model model = hat();
+            model.addBox(head, {-1.4f, top, -1}, {2.8f, 1.2f, 2}, hex(0x3a3746));
+            for (const float side : {1.f, -1.f}) model.addBox(head, {side > 0 ? 0.4f : -0.8f, top + 1, -0.2f}, {0.4f, 7, 0.4f}, hex(0xc8ccd6), {0, 0, side * 28});
+            return done(std::move(model));
+        }
+        Model bow() {
+            Model model = hat();
+            const Rgba pink = hex(0xff5a9a);
+            for (const float side : {1.f, -1.f}) model.addBox(head, {side > 0 ? 3.4f : -0.6f, top - 0.6f, -4}, {3.2f, 3.4f, 1.4f}, grained(pink), {0, 0, side * 12});
+            model.addBox(head, {2.2f, top + 0.2f, -4.3f}, {1.6f, 1.8f, 1.9f}, shade(pink, 0.8f));
+            return done(std::move(model));
+        }
+        Model pancakes() {
+            Model model = hat();
+            for (int i = 0; i < 4; i++) addDisc(model, head, top + 1.2f * static_cast<float>(i), 5.2f - 0.15f * static_cast<float>(i % 2), 1, [](const Face face, const int x, const int y, int, int) { return face == Up || face == Down ? shade(hex(0xd8903f), 0.95f + 0.1f * noise(x, y, 9)) : hex(0xf4d08a); });
+            model.addBox(head, {-1, top + 4.6f, -1}, {2, 0.8f, 2}, hex(0xffe88a));
+            model.addBox(head, {2.4f, top + 2.6f, -5.4f}, {1.6f, 2, 0.6f}, hex(0xa8581a));
+            return done(std::move(model));
+        }
     }
 
     std::span<const Item> hats() {
@@ -590,6 +630,11 @@ namespace Cosmetics {
             {"gift", {"Gift", "Paquet cadeau"}, gift},
             {"tiara", {"Tiara", "Diadème"}, tiara},
             {"plant", {"Sprout", "Petite pousse"}, plant},
+            {"police", {"Police", "Police"}, policeCap},
+            {"candle", {"Candle", "Bougie"}, candle},
+            {"tv_antenna", {"TV Antenna", "Antenne télé"}, tvAntenna},
+            {"bow", {"Pink Bow", "Nœud rose"}, bow},
+            {"pancakes", {"Pancakes", "Pancakes"}, pancakes},
         };
         return list;
     }
