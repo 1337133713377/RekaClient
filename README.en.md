@@ -28,7 +28,7 @@ In the menu, "Move the HUD" (or the **L** key) lets you move the modules with th
 
 Open the **Cosmetics** page of Rekaclient, choose what you like, then click **Play**. There are more than 370 of them, and a search to find them:
 
-- **Knives** instead of the swords: the **karambit**, the **butterfly** and the **M9 bayonet**, in real 3D, with 49 skins and their animations (taking it out, looking at it and striking). Sneak to inspect the knife. A colored part always shows what the sword is made of.
+- **Knives** instead of the swords: the **karambit**, the **butterfly** and the **M9 bayonet**, in real 3D, with 49 skins and their animations (taking it out, looking at it and striking). Sneak to inspect the knife, or choose a key (from Minecraft 1.26.70). A colored part always shows what the sword is made of.
   - **Hold it like in CS2**: your arm, with your skin, holds the knife. Turn it off to hold it like a sword, without the arm.
   - **Size of the knife**: from 60 % to 200 %. It grows around the fist, so the handle stays in your hand.
   - **FOV of the hands**: from 50° to 100°, for everything that you hold. The one of the game is 70°. A double click on the slider goes back to it.
@@ -73,7 +73,7 @@ Open the **Performance** page of Rekaclient (the bolt). **Mega FPS** turns on th
   - **To practise:** Click Test, Reaction Test, Counter (your wins, with two keys).
   - **To film:** Hide Box (covers your coordinates), Custom Picture (your logo), Cinema Bars, Screen Grid.
   - **For your PC and for you:** Music Keys (changes the music from the game), Stutter Counter, Network Speed, Video Memory, Internet Ping, World Clock, Analog Clock, Days Until, Key Counter, Break Reminder.
-- **Also on 1.26.7x:** FOV Changer, Zoom, Fullbright, Toggle Sprint, Toggle Sneak, Coordinates, DirectionHUD, Speed Display, Pitch Display, Time Changer, Fog Color, SnapLook, Auto Perspective, Java Dynamic FOV, Mouse Strokes, CPS Limiter, Null Movement, Modern Handling, Sens Multiplier, Disable Mouse Wheel, Upside Down.
+- **Also on 1.26.7x:** FreeLook (look around without turning, with the key of your choice; some servers do not allow it), FOV Changer, Zoom, Fullbright, Toggle Sprint, Toggle Sneak, Coordinates, DirectionHUD, Speed Display, Pitch Display, Time Changer, Fog Color, SnapLook, Auto Perspective, Java Dynamic FOV, Mouse Strokes, CPS Limiter, Null Movement, Modern Handling, Sens Multiplier, Disable Mouse Wheel, Upside Down.
 
 If a game update changes too much, Rekaclient notices it and only keeps the basic modules.
 

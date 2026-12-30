@@ -44,6 +44,7 @@ namespace Drawing {
         bool disabled;
         bool focused; ///< And the player uses the keyboard
         bool chosen;
+        float glow = 0; ///< From 0 to 1: how far the cursor has lit it
     };
 
     enum class Icon { None, Home, Hanger, Shirt, Bolt, Gear, Folder, Code, Dice, Cross, Play, Download, Plus };
@@ -66,7 +67,9 @@ namespace Drawing {
     void write(const Canvas& canvas, const wchar_t* text, RECT area, HFONT font, COLORREF color, UINT format);
 
     void logo(const Canvas& canvas, float x, float y, float size);
-    void navigation(const Canvas& canvas, Icon icon, const ButtonState& state, int dpi);
+    void navigation(const Canvas& canvas, Icon icon, const wchar_t* label, HFONT font, const ButtonState& state, int dpi);
+    /// A key of the keyboard, with its name.
+    void key(const Canvas& canvas, const wchar_t* label, bool isWaiting, HFONT font, const ButtonState& state, int dpi);
     void playButton(const Canvas& canvas, const wchar_t* label, HFONT font, const ButtonState& state, int dpi);
     void button(const Canvas& canvas, Icon icon, const wchar_t* label, HFONT font, const ButtonState& state, int dpi);
     /// The progress goes from 0 to 1, and fills the button.

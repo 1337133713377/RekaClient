@@ -196,6 +196,15 @@ namespace {
 
 void CosmeticsPage::close() { isLoaded = false; }
 
+int CosmeticsPage::inspectKey() {
+    static const int key = [] {
+        std::ifstream file(savedChoice(), std::ios::binary);
+        const auto saved = Cosmetics::Selection::parse(std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()));
+        return saved.inspects && saved.get(Slot::Knife) ? saved.inspectKey : 0;
+    }();
+    return key;
+}
+
 void CosmeticsPage::draw(const Area& area, const float opacity) {
     if (!isLoaded) load();
     const float gap = Menu::size(0.008f);

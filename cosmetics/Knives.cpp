@@ -494,7 +494,7 @@ namespace Cosmetics {
         return json + "\n}}\n";
     }
 
-    std::string knifeAttachable(const Item& knife, const Tier& tier, const bool inspects, const bool isInFist) {
+    std::string knifeAttachable(const Item& knife, const Tier& tier, const std::string& inspection, const bool isInFist) {
         const KnifeMoves& moves = movesOf(knife.id);
         const ArmMoves& arm = armMovesOf(knife.id, Selection::usualHandFov); // Only for the lengths
         const std::string sword = tier.sword;
@@ -526,7 +526,7 @@ namespace Cosmetics {
 "v.reka_frames = (v.reka_frames ?? 0) + 1;",
 "v.reka_age = v.reka_frames > 1 ? q.life_time - v.reka_since : 99;",
 "v.reka_strike = c.owning_entity -> v.attack_time;",
-)" + movesScript(isInFist ? arm.takeOut.length : moves.takeOut.length, isInFist ? arm.inspect.length : moves.inspect.length, "v.reka_strike ?? 0", inspects ? "q.is_sneaking" : "0", "c.is_first_person")
+)" + movesScript(isInFist ? arm.takeOut.length : moves.takeOut.length, isInFist ? arm.inspect.length : moves.inspect.length, "v.reka_strike ?? 0", inspection, "c.is_first_person")
                  + ",\n\"v.reka_look = v.reka_frames > 1 ? v.reka_look : 99;\"";
         return std::string(R"({"format_version": "1.10.0", "minecraft:attachable": {"description": {
 "identifier": ")") + sword + R"(",

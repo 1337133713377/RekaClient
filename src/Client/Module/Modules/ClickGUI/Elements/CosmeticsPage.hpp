@@ -11,4 +11,7 @@ namespace CosmeticsPage {
 
     /// The choice is read again the next time the page is shown: the launcher may have changed it.
     void close();
+
+    /// The key that shows the knife, or 0. It is the one that the packs of this start of the game know.
+    int inspectKey();
 }

@@ -70,6 +70,7 @@ namespace Cosmetics {
 
             if (name == "everyone") selection.onEveryone = value == "1";
             else if (name == "inspect") selection.inspects = value == "1";
+            else if (name == "inspect_key") read(selection.inspectKey, value, 0, 254);
             else if (name == "title_screen") selection.titleScreen = value == "1";
             else if (name == "fewer_particles") selection.fewerParticles = value == "1";
             else if (name == "hold") selection.holdsLikeCs = value != "sword";
@@ -94,7 +95,7 @@ namespace Cosmetics {
         flag("inspect", inspects);
         flag("title_screen", titleScreen);
         flag("fewer_particles", fewerParticles);
-        text += std::string("hold:") + (holdsLikeCs ? "cs2" : "sword") + "\nhand_fov:" + std::to_string(handFov) + "\nknife_size:" + std::to_string(knifeSize) + "\n";
+        text += std::string("hold:") + (holdsLikeCs ? "cs2" : "sword") + "\nhand_fov:" + std::to_string(handFov) + "\ninspect_key:" + std::to_string(inspectKey) + "\nknife_size:" + std::to_string(knifeSize) + "\n";
         return text;
     }
 

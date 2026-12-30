@@ -72,6 +72,10 @@ struct Texts {
     const wchar_t* everyoneDetails;
     const wchar_t* inspectTitle;
     const wchar_t* inspectDetails;
+    const wchar_t* inspectSneak;    ///< On the key, when there is none
+    const wchar_t* inspectWait;
+    const wchar_t* inspectHelp;
+    const wchar_t* inspectChosen;
     const wchar_t* holdTitle;
     const wchar_t* holdDetails;
     const wchar_t* handFov;
@@ -86,6 +90,7 @@ struct Texts {
     const wchar_t* cannotReplace;
     const wchar_t* updatesTitle;
     const wchar_t* updatesDetails;
+    const wchar_t* upToDate;        ///< On the side, under the number of the version
     const wchar_t* searchTitle;
     const wchar_t* searchInstalled; ///< Followed by the number of this version, like the next one
     const wchar_t* searchNothing;

@@ -8,6 +8,7 @@
 #include <numbers>
 
 #include "../../../Client.hpp"
+#include "../../../Events/Game/CameraEvent.hpp"
 #include "../../../Events/Game/FOVEvent.hpp"
 #include "../../../../SDK/Client/Actor/VerifiedComponents.hpp"
 #include "../../../../Utils/GameSupport.hpp"
@@ -21,6 +22,9 @@ namespace {
 
     /// Vertical field of view of the camera, in radians.
     constexpr std::size_t fovOffset = 0x58;
+    // From MinecraftCamera::CameraComponent: a quaternion, a position, the shape of the picture, then the field of view.
+    constexpr std::size_t orientationOffset = 0x38;
+    constexpr std::size_t positionOffset = 0x48;
     constexpr float pi = std::numbers::pi_v<float>;
 
     /// The game prepares the camera several times per frame, each time from another place in its code.
@@ -60,6 +64,9 @@ struct SetupCameraHook::ActiveCamera {
 struct SetupCameraHook::FovRequest {
     void *levelRendererPlayer;
     float *fov = nullptr;
+    std::byte *component = nullptr; ///< When its orientation and its position can be trusted
+    std::array<float, 4> orientation{};
+    std::array<float, 3> position{};
 };
 
 SetupCameraHook::SetupCameraHook()
@@ -104,20 +111,44 @@ void SetupCameraHook::findFov(void *data) {
 
     auto *fov = reinterpret_cast<float *>(component + fovOffset);
     if (*fov > 0.01f && *fov < pi) request.fov = fov;
+
+    // Only a real rotation is lent to the modules
+    std::memcpy(request.orientation.data(), component + orientationOffset, sizeof(request.orientation));
+    std::memcpy(request.position.data(), component + positionOffset, sizeof(request.position));
+    float length = 0;
+    for (const float part : request.orientation) length += part * part;
+    if (std::isfinite(length) && std::abs(length - 1) < 0.02f && std::ranges::all_of(request.position, [](const float part) { return std::isfinite(part); })) request.component = component;
 }
 
 void SetupCameraHook::setupCameraCallback(void *levelRendererPlayer, void *camera, float alpha) {
     FovRequest request{levelRendererPlayer};
-    if (!Client::disable && GameSupport::isVerifiedBuild() && eventMgr.hasListeners<FOVEvent>()) {
+    if (!Client::disable && GameSupport::isVerifiedBuild() && (eventMgr.hasListeners<FOVEvent>() || eventMgr.hasListeners<CameraEvent>())) {
         static int faults = 0;
         if (faults < 3 && !SehGuard::run(findFov, &request)) {
             request.fov = nullptr;
+            request.component = nullptr;
             if (++faults == 3) Logger::error("The field of view cannot be changed: {}", SehGuard::lastFault());
         }
     }
 
+    // The camera is given back as it was after the call, like the field of view below
+    const auto orientation = request.orientation;
+    const auto position = request.position;
+    if (request.component != nullptr && eventMgr.hasListeners<CameraEvent>()) {
+        auto event = makeEvent<CameraEvent>(request.orientation, request.position);
+        eventMgr.trigger(event);
+    }
+    const bool isMoved = request.component != nullptr && (request.orientation != orientation || request.position != position);
+    const auto writeCamera = [&](const std::array<float, 4> &newOrientation, const std::array<float, 3> &newPosition) {
+        if (!isMoved) return;
+        std::memcpy(request.component + orientationOffset, newOrientation.data(), sizeof(newOrientation));
+        std::memcpy(request.component + positionOffset, newPosition.data(), sizeof(newPosition));
+    };
+
     if (request.fov == nullptr) {
+        writeCamera(request.orientation, request.position);
         setupCameraOriginal(levelRendererPlayer, camera, alpha);
+        writeCamera(orientation, position);
         return;
     }
 
@@ -131,6 +162,8 @@ void SetupCameraHook::setupCameraCallback(void *levelRendererPlayer, void *camer
 
     // Lent for the duration of the call only: the game computes its next value from this one.
     *request.fov = lastModuleFov;
+    writeCamera(request.orientation, request.position);
     setupCameraOriginal(levelRendererPlayer, camera, alpha);
+    writeCamera(orientation, position);
     *request.fov = gameFov;
 }

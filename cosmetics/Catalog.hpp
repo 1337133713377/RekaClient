@@ -54,7 +54,11 @@ namespace Cosmetics {
         void set(Slot slot, const Item* item) { chosen[static_cast<size_t>(slot)] = item; }
 
         bool onEveryone = false;  ///< The other players wear the same things, on the screen of the player only
-        bool inspects = true;     ///< Sneaking shows the knife
+        bool inspects = true;     ///< Sneaking shows the knife, or the key below
+        int inspectKey = 0;       ///< The number that Windows gives to it, or 0 to sneak instead
+        /// What tells the game, in Molang, that the player wants to look at the knife. A resource pack knows nothing of the keyboard:
+        /// the client gives the player a mark that only sheep have, on this screen only.
+        [[nodiscard]] const char* inspection() const { return !inspects ? "0" : inspectKey ? "q.is_sheared" : "q.is_sneaking"; }
         bool holdsLikeCs = true;  ///< The arm of the player holds the knife like in CS2. Otherwise the knife is held like a sword
         int handFov = usualHandFov; ///< In degrees, from the top to the bottom, for everything that is in the hands
         int knifeSize = usualKnifeSize; ///< In percent, for the player and for the ones who see them
