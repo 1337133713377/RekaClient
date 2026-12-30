@@ -175,6 +175,17 @@ namespace {
         drawMosaic(player, rest, opacity);
     }
 
+    /// The ones that the player keeps in the launcher, one after the other.
+    void wearNextOutfit() {
+        std::ifstream file(std::filesystem::path(Utils::getClientPath()) / "outfits.txt", std::ios::binary);
+        std::vector<std::string> codes;
+        for (std::string line; std::getline(file, line);) if (Cosmetics::Selection outfit; outfit.wear(line)) codes.push_back(outfit.toCode());
+        if (codes.empty()) return FlarialGUI::Notify(Language::pick("Keep some outfits in the launcher first.", "Garde d'abord des tenues dans le lanceur."));
+        const auto current = std::ranges::find(codes, selection.toCode());
+        selection.wear(current == codes.end() || current + 1 == codes.end() ? codes.front() : *(current + 1));
+        save();
+    }
+
     void chooseRandomly() {
         static std::mt19937 generator(std::random_device{}());
         selection.chooseRandomly(generator);
@@ -242,9 +253,12 @@ void CosmeticsPage::draw(const Area& area, const float opacity) {
         };
         number(Language::pick("Size ", "Taille "), selection.knifeSize, Cosmetics::Selection::smallestKnifeSize, Cosmetics::Selection::largestKnifeSize, previewLeft);
         number(Language::pick("Hand FOV ", "FOV "), selection.handFov, Cosmetics::Selection::smallestHandFov, Cosmetics::Selection::largestHandFov, previewLeft + half + gap);
-    } else if (Menu::button(Language::of(selection.onEveryone ? "On everyone: yes" : "On everyone: no"), {previewLeft, line, previewWidth, buttonHeight}, Menu::color(selection.onEveryone ? "modCardEnabled" : "secondary1"), opacity, 0.0135f)) {
-        selection.onEveryone = !selection.onEveryone;
-        save();
+    } else {
+        if (Menu::button(Language::of(selection.onEveryone ? "On everyone: yes" : "On everyone: no"), {previewLeft, line, half, buttonHeight}, Menu::color(selection.onEveryone ? "modCardEnabled" : "secondary1"), opacity, 0.0125f)) {
+            selection.onEveryone = !selection.onEveryone;
+            save();
+        }
+        if (Menu::button(Language::of("Next outfit"), {previewLeft + half + gap, line, half, buttonHeight}, Menu::color("secondary1"), opacity, 0.0125f)) wearNextOutfit();
     }
     line += buttonHeight + gap * 0.5f;
     Menu::write(Language::of(hasChanged ? "Restart from the launcher to see it" : "Made for the next start of the game"), {previewLeft, line, previewWidth, Menu::size(0.022f)}, 0.0122f,

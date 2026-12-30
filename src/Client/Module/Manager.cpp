@@ -150,6 +150,7 @@
 #include "Modules/Plugins/MusicKeys.hpp"
 #include "Modules/Plugins/MusicVisualizer.hpp"
 #include "Modules/Plugins/NowPlaying.hpp"
+#include "Modules/Plugins/PartyPlugins.hpp"
 #include "Modules/Plugins/PcPlugins.hpp"
 #include "Modules/Plugins/PhotoPlugins.hpp"
 #include "Modules/Plugins/RgbBorder.hpp"
@@ -393,6 +394,9 @@ void ModuleManager::initialize() {
 	addModule<Checklist>(Basic);
 	addModule<KeyCounter>(Basic);
 	addModule<InternetPing>(Basic);
+	addModule<Fireworks>(Basic);
+	addModule<AnalogClock>(Basic);
+	addModule<DaysUntil>(Basic);
 
 #ifdef __DEBUG__
 	// addModule<FemaleGenderMod>();

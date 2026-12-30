@@ -196,7 +196,7 @@ void Dice::customConfig() {
 void Dice::customSettings() {
     addHeader("Dice");
     addKeybind("Roll", "", "keybind-1", true);
-    addDropdown("Kind", "", {"Dice (6)", "Two Dice", "Dice (20)", "Coin", "Yes or No", "1 to 100"}, "kind", true);
+    addDropdown("Kind", "", {"Dice (6)", "Two Dice", "Dice (20)", "Coin", "Yes or No", "Magic Ball", "1 to 100"}, "kind", true);
     extraPadding();
     addHeader("Main");
 }
@@ -219,6 +219,12 @@ std::string Dice::roll() {
     const std::string& kind = getOps<std::string>("kind");
     if (kind == "Coin") return upTo(2) == 1 ? Language::pick("Heads", "Face") : Language::pick("Tails", "Pile");
     if (kind == "Yes or No") return upTo(2) == 1 ? Language::pick("Yes", "Oui") : Language::pick("No", "Non");
+    if (kind == "Magic Ball") {
+        constexpr std::array<std::pair<const char*, const char*>, 10> answers{{{"Without a doubt", "Sans aucun doute"}, {"Yes, go for it!", "Oui, fonce !"}, {"Probably", "Sans doute"}, {"I think so", "Je crois bien"},
+            {"Ask again later", "Redemande plus tard"}, {"Hard to say", "Difficile à dire"}, {"I would not count on it", "N'y compte pas"}, {"No way", "Impossible"}, {"Bad idea", "Mauvaise idée"}, {"Creepers say no", "Les creepers disent non"}}};
+        const auto& [english, french] = answers[static_cast<size_t>(upTo(static_cast<int>(answers.size())) - 1)];
+        return Language::pick(english, french);
+    }
     if (kind == "Two Dice") {
         const int first = upTo(6), second = upTo(6);
         return std::format("{} + {} = {}", first, second, first + second);

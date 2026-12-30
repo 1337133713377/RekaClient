@@ -304,6 +304,23 @@ namespace Cosmetics {
         }
         Model mechanical() { return machine(hex(0x8a93a6), hex(0x35f0ff)); }
         Model steampunk() { return machine(hex(0xb5813a), hex(0xffd98a)); }
+        Model raven() { return attach(feathers(featherColors({hex(0x3a3f5a), hex(0x232638), hex(0x15161f), hex(0x4a5aa8)})), {.amplitude = 19, .speed = 150}); }
+        Model sunset() {
+            return attach(feathers([](const float along, const float length, const int layer) {
+                return shade(gradient({hex(0xfff0a0), hex(0xffa84a), hex(0xf0506e), hex(0x6a2a9a)}, length * 0.85f + 0.2f * along), 0.88f + 0.08f * static_cast<float>(layer));
+            }, 1.04f), {.amplitude = 15, .speed = 105}, true);
+        }
+        Model tricolourWings() {
+            return attach(feathers([](const float along, const float, const int layer) { return shade(along < 0.34f ? hex(0xe1000f) : along < 0.67f ? hex(0xffffff) : hex(0x1a2fb8), 0.86f + 0.07f * static_cast<float>(layer)); }), {});
+        }
+        Model sakura() {
+            return attach(feathers([](const float along, const float length, const int layer) {
+                return noise(static_cast<int>(along * 30), static_cast<int>(length * 14), 131) > 0.82f ? hex(0xffffff) : shade(gradient({hex(0xffe8f0), hex(0xffb0cc), hex(0xf078a8)}, length), 0.9f + 0.06f * static_cast<float>(layer));
+            }), {.amplitude = 15, .speed = 115});
+        }
+        Model toxicDragon() { return attach(membrane({hex(0xd8ff5a), hex(0x7ad82a), hex(0x2a7a1a)}, hex(0x123a0c), hex(0xf0ffc0), 0.25f), {.opening = 20, .amplitude = 21, .speed = 110}, true); }
+        Model goldDragon() { return attach(membrane({hex(0xffe88a), hex(0xf0b42a), hex(0xa86a10)}, hex(0x5a3608), hex(0xffffff)), {.opening = 20, .amplitude = 20, .speed = 100}); }
+        Model fireButterfly() { return attach(insect({hex(0xfff0a0), hex(0xff8a1f), hex(0xc42a10)}, hex(0x2a0c08), hex(0xffffff)), {.opening = 16, .amplitude = 32, .speed = 200}, false, 0.72f, 0.4f); }
     }
 
     std::span<const Item> wings() {
@@ -337,6 +354,13 @@ namespace Cosmetics {
             {"lava_dragon", {"Lava Dragon", "Dragon de lave"}, lavaDragon},
             {"luna_moth", {"Luna Moth", "Papillon lune"}, lunaMoth},
             {"steampunk", {"Steampunk", "Steampunk"}, steampunk},
+            {"raven", {"Raven", "Corbeau"}, raven},
+            {"sunset", {"Sunset", "Coucher de soleil"}, sunset},
+            {"tricolour", {"Tricolour", "Tricolores"}, tricolourWings},
+            {"sakura", {"Cherry Blossom", "Cerisier"}, sakura},
+            {"toxic_dragon", {"Toxic Dragon", "Dragon toxique"}, toxicDragon},
+            {"gold_dragon", {"Golden Dragon", "Dragon d'or"}, goldDragon},
+            {"fire_butterfly", {"Fire Butterfly", "Papillon de feu"}, fireButterfly},
         };
         return list;
     }
