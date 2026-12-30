@@ -48,7 +48,7 @@ namespace Cosmetics {
                 files[folder + "models/entity/rekaclient_knife.geo.json"] = model.geometry("geometry.rekaclient.knife"); // The same for all of them
                 glows = model.glows;
             }
-            files[folder + "animations/rekaclient_knife.animation.json"] = knifeAnimations(knife, selection.showsArm());
+            files[folder + "animations/rekaclient_knife.animation.json"] = knifeAnimations(knife, selection.showsArm(), selection.knifeSize);
             files[folder + "render_controllers/rekaclient_knife.render_controllers.json"] =
                 controller("controller.render.rekaclient.knife", "Geometry.default", "variable.is_enchanted ? Material.enchanted : Material.default", "\"Texture.default\", \"Texture.enchanted\"", false, glows);
         }

@@ -54,6 +54,10 @@ namespace Cosmetics {
 
     Selection Selection::parse(const std::string_view text) {
         Selection selection;
+        const auto read = [](int& setting, const std::string_view value, const int low, const int high) {
+            int number = 0;
+            if (std::from_chars(value.data(), value.data() + value.size(), number).ec == std::errc()) setting = std::clamp(number, low, high);
+        };
         for (size_t start = 0; start < text.size();) {
             const size_t end = std::min(text.find('\n', start), text.size());
             std::string_view line = text.substr(start, end - start);
@@ -68,10 +72,8 @@ namespace Cosmetics {
             else if (name == "title_screen") selection.titleScreen = value == "1";
             else if (name == "fewer_particles") selection.fewerParticles = value == "1";
             else if (name == "hold") selection.holdsLikeCs = value != "sword";
-            else if (name == "hand_fov") {
-                int angle = 0;
-                if (std::from_chars(value.data(), value.data() + value.size(), angle).ec == std::errc()) selection.handFov = std::clamp(angle, smallestHandFov, largestHandFov);
-            }
+            else if (name == "hand_fov") read(selection.handFov, value, smallestHandFov, largestHandFov);
+            else if (name == "knife_size") read(selection.knifeSize, value, smallestKnifeSize, largestKnifeSize);
             for (size_t slot = 0; slot < slotCount; slot++) {
                 const SlotInfo& kind = allSlots()[slot];
                 if (name != kind.id) continue;
@@ -91,7 +93,7 @@ namespace Cosmetics {
         flag("inspect", inspects);
         flag("title_screen", titleScreen);
         flag("fewer_particles", fewerParticles);
-        text += std::string("hold:") + (holdsLikeCs ? "cs2" : "sword") + "\nhand_fov:" + std::to_string(handFov) + "\n";
+        text += std::string("hold:") + (holdsLikeCs ? "cs2" : "sword") + "\nhand_fov:" + std::to_string(handFov) + "\nknife_size:" + std::to_string(knifeSize) + "\n";
         return text;
     }
 }

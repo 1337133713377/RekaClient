@@ -28,6 +28,7 @@ Ouvre la page **Cosmétiques** de Rekaclient, choisis ce que tu veux, puis cliqu
 
 - **Couteaux** à la place des épées : le **karambit**, le **papillon** et la **baïonnette M9**, en vraie 3D, avec 31 skins et leurs animations (sortie, inspection et coups). Accroupis-toi pour inspecter le couteau. Une pièce de couleur montre toujours en quoi est faite l'épée.
   - **Tenir comme dans CS2** : ton bras, avec ton skin, tient le couteau. Désactive-le pour le tenir comme une épée, sans le bras.
+  - **Taille du couteau** : de 60 % à 200 %. Il grandit autour du poing, donc le manche reste dans ta main.
   - **FOV des mains** : de 50° à 100°, pour tout ce que tu as en main. Celui du jeu est de 70°. Un double-clic sur le curseur y revient.
 - **Ailes** qui battent plus vite quand tu cours ou que tu planes, **objets qui tournent autour de la tête**, **chapeaux**, **visage** (lunettes, masques, barbe), **capes**, **dos** (katanas, jetpack, guitare, queues), **auras** et **compagnons**.
 - Un **écran titre** avec notre nom et un paysage de nuit. Il est activé au départ : tu peux le couper dans les réglages de Rekaclient.
@@ -63,6 +64,10 @@ Ouvre la page **Performances** de Rekaclient (l'éclair). **Méga FPS** active d
 
 - **Modules de base :** FPS, CPS, Keystrokes, Clock, Memory, Stopwatch, Motion Blur, Saturation, Cinematic Camera, Meds, DVD Screen, Deepfry, Lewis.
 - **Plugins**, sur toutes les versions : FPS Test, FPS Graph, Background Saver, Now Playing (la musique en cours), Crosshair Overlay, Screen Filter, Countdown, Session Info, CPS Record, Notes, Date, Battery, CPU Usage.
+  - **Pour s'amuser :** Music Visualizer (des barres qui dansent avec ta musique), Screen Pet (un chat, un canard ou un slime en bas de l'écran), Falling Particles (neige, pétales, cœurs…), Click Effects, RGB Border, Dice.
+  - **Pour t'entraîner :** Click Test, Reaction Test, Counter (tes victoires, avec deux touches).
+  - **Pour filmer :** Hide Box (cache tes coordonnées), Custom Picture (ton logo), Cinema Bars, Screen Grid.
+  - **Pour ton PC et toi :** Music Keys (change de musique depuis le jeu), Stutter Counter, Network Speed, Video Memory, World Clock, Break Reminder.
 - **En plus sur 1.26.7x :** FOV Changer, Zoom, Fullbright, Toggle Sprint, Toggle Sneak, Coordinates, DirectionHUD, Speed Display, Pitch Display, Time Changer, Fog Color, SnapLook, Auto Perspective, Java Dynamic FOV, Mouse Strokes, CPS Limiter, Null Movement, Modern Handling, Sens Multiplier, Disable Mouse Wheel, Upside Down.
 
 Si une mise à jour du jeu change trop de choses, Rekaclient le voit et ne garde que les modules de base.

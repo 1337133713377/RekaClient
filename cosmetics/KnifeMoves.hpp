@@ -13,6 +13,12 @@ namespace Cosmetics {
         Vec3 tip, edge; ///< Where the point and the sharp side look
         Vec3 position;
         float scale;
+
+        /// The same place in the hand with a larger or a smaller knife, in percent: everything grows around the fist.
+        [[nodiscard]] Hold resized(const int percent) const {
+            const float size = static_cast<float>(percent) / 100;
+            return {tip, edge, {position.x * size, position.y * size, position.z * size}, scale * size};
+        }
     };
 
     /// What moves. The screen is the hand of the player: x goes to the right, y up and z towards the eyes. The others follow the

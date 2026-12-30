@@ -197,7 +197,8 @@ void CosmeticsPage::draw(const Area& area, const float opacity) {
     // The player on the right, and what applies to everything
     const float buttonHeight = Menu::size(0.029f);
     const float previewLeft = area.x + area.width - previewWidth;
-    const Area preview{previewLeft, top, previewWidth, bottom - top - 2 * (buttonHeight + gap) - Menu::size(0.026f)};
+    const bool isKnife = category == Slot::Knife || category == Slot::Finish; // They have one more line of settings
+    const Area preview{previewLeft, top, previewWidth, bottom - top - (isKnife ? 3 : 2) * (buttonHeight + gap) - Menu::size(0.026f)};
     drawPreview(preview, opacity);
     float line = preview.y + preview.height + gap;
     const float half = (previewWidth - gap) / 2;
@@ -207,20 +208,25 @@ void CosmeticsPage::draw(const Area& area, const float opacity) {
         save();
     }
     line += buttonHeight + gap;
-    if (category == Slot::Knife || category == Slot::Finish) {
-        if (Menu::button(selection.holdsLikeCs ? "Held like in CS2" : "Held like a sword", {previewLeft, line, half, buttonHeight}, Menu::color(selection.holdsLikeCs ? "modCardEnabled" : "secondary1"), opacity, 0.0125f)) {
+    if (isKnife) {
+        if (Menu::button(selection.holdsLikeCs ? "Held like in CS2" : "Held like a sword", {previewLeft, line, previewWidth, buttonHeight}, Menu::color(selection.holdsLikeCs ? "modCardEnabled" : "secondary1"), opacity, 0.0125f)) {
             selection.holdsLikeCs = !selection.holdsLikeCs;
             save();
         }
-        // The field of view of the hands
-        const float right = previewLeft + half + gap, step = buttonHeight;
-        const auto change = [](const int by) {
-            selection.handFov = std::clamp(selection.handFov + by, Cosmetics::Selection::smallestHandFov, Cosmetics::Selection::largestHandFov);
-            save();
+        line += buttonHeight + gap;
+        const auto number = [&](const std::string& text, int& value, const int low, const int high, const float left) {
+            const float step = buttonHeight;
+            int by = 0;
+            if (Menu::button("-", {left, line, step, buttonHeight}, Menu::color("secondary1"), opacity, 0.0155f)) by = -5;
+            if (Menu::button("+", {left + half - step, line, step, buttonHeight}, Menu::color("secondary1"), opacity, 0.0155f)) by = 5;
+            if (by != 0) {
+                value = std::clamp(value + by, low, high);
+                save();
+            }
+            Menu::write(text + std::to_string(value), {left + step, line, half - 2 * step, buttonHeight}, 0.0115f, Menu::color("globalText", opacity));
         };
-        if (Menu::button("-", {right, line, step, buttonHeight}, Menu::color("secondary1"), opacity, 0.0155f)) change(-5);
-        if (Menu::button("+", {right + half - step, line, step, buttonHeight}, Menu::color("secondary1"), opacity, 0.0155f)) change(5);
-        Menu::write("Hand FOV " + std::to_string(selection.handFov), {right + step, line, half - 2 * step, buttonHeight}, 0.0115f, Menu::color("globalText", opacity));
+        number("Size ", selection.knifeSize, Cosmetics::Selection::smallestKnifeSize, Cosmetics::Selection::largestKnifeSize, previewLeft);
+        number("Hand FOV ", selection.handFov, Cosmetics::Selection::smallestHandFov, Cosmetics::Selection::largestHandFov, previewLeft + half + gap);
     } else if (Menu::button(selection.onEveryone ? "On everyone: yes" : "On everyone: no", {previewLeft, line, previewWidth, buttonHeight}, Menu::color(selection.onEveryone ? "modCardEnabled" : "secondary1"), opacity, 0.0135f)) {
         selection.onEveryone = !selection.onEveryone;
         save();

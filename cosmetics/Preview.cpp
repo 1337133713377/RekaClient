@@ -208,7 +208,7 @@ namespace Cosmetics {
         preview.draw(mannequin());
         for (const Slot slot : wornSlots)
             if (const Item* item = selection.get(slot)) preview.draw(cachedModel(*item), time);
-        if (const Item* knife = selection.get(Slot::Knife)) preview.draw(*cachedKnife(*knife, selection.get(Slot::Finish)), time, knifeInHand(*knife));
+        if (const Item* knife = selection.get(Slot::Knife)) preview.draw(*cachedKnife(*knife, selection.get(Slot::Finish)), time, knifeInHand(*knife, selection.knifeSize));
         return preview.picture();
     }
 
@@ -272,10 +272,10 @@ namespace Cosmetics {
             preview.camera = eyes;
             preview.draw(mannequinArm(true), 0, right);
             preview.draw(mannequinArm(false), 0, armOnScreen(false, pose.left));
-            preview.draw(*model, 0, right * knifeInFist(moves.grip), &pose.knife);
+            preview.draw(*model, 0, right * knifeInFist(moves.grip.resized(selection.knifeSize)), &pose.knife);
         } else {
             const Pose pose = demonstration(movesOf(knife->id), time);
-            preview.camera = eyes * knifeOnScreen(*knife, pose.screen());
+            preview.camera = eyes * knifeOnScreen(*knife, pose.screen(), selection.knifeSize);
             preview.draw(*model, 0, {}, &pose);
         }
         return preview.picture();

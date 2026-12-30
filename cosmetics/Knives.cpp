@@ -339,7 +339,7 @@ namespace Cosmetics {
 
     // The game draws what the player holds in the frame of a bone. These two rotations bring that frame back to the axes of the
     // camera and of the arm; they are the ones that the converters of 3D items use.
-    std::string knifeAnimations(const Item& knife, const bool isInFist) {
+    std::string knifeAnimations(const Item& knife, const bool isInFist, const int size) {
         const KnifeMoves& moves = movesOf(knife.id);
         const auto pose = [](const char* name, const Hold& hold, const Matrix& frame, const std::string& hand) {
             const Vec3 angles = anglesOf(hold, frame);
@@ -382,8 +382,8 @@ namespace Cosmetics {
         const auto during = [](const char* time, const Act& what) { return std::string(time) + " < " + number(what.length); };
 
         std::string json = R"({"format_version": "1.8.0", "animations": {)";
-        json += "\n" + pose("first_person", moves.onScreen, {}, R"("rotation": [90, 60, -40], "position": [4, 10, 4], "scale": 1.5)");
-        json += ",\n" + pose("third_person", moves.inHand, inverseHandFrame(), R"("rotation": [90, 0, 0], "position": [0, 13, -3])");
+        json += "\n" + pose("first_person", moves.onScreen.resized(size), {}, R"("rotation": [90, 60, -40], "position": [4, 10, 4], "scale": 1.5)");
+        json += ",\n" + pose("third_person", moves.inHand.resized(size), inverseHandFrame(), R"("rotation": [90, 0, 0], "position": [0, 13, -3])");
         json += ",\n" + act("take_out", moves.takeOut, "v.reka_age", during("v.reka_age", moves.takeOut));
         json += ",\n" + act("inspect", moves.inspect, "v.reka_look", during("v.reka_look", moves.inspect));
         json += ",\n" + act("slash_1", moves.slashes[0], "v.reka_hit", "v.reka_hit > 0");
@@ -391,7 +391,7 @@ namespace Cosmetics {
         if (isInFist) {
             // The hand of the game is 14.5 under the middle of the fist, where the knife goes
             const ArmMoves& arm = armMovesOf(knife.id, Selection::usualHandFov); // The knife does the same in the hand whatever the field of view
-            json += ",\n" + pose("in_fist", arm.grip, {}, R"("position": [0, 14.5, 0])");
+            json += ",\n" + pose("in_fist", arm.grip.resized(size), {}, R"("position": [0, 14.5, 0])");
             json += ",\n" + act("arm_take_out", arm.takeOut.knifeAct(), "v.reka_age", during("v.reka_age", arm.takeOut.knifeAct()));
             json += ",\n" + act("arm_inspect", arm.inspect.knifeAct(), "v.reka_look", during("v.reka_look", arm.inspect.knifeAct()));
         }
@@ -449,18 +449,18 @@ namespace Cosmetics {
 )";
     }
 
-    Matrix knifeInHand(const Item& knife) {
+    Matrix knifeInHand(const Item& knife, const int size) {
         // The arm of the mannequin, a little raised, then the place of the hand
-        const Hold& hold = movesOf(knife.id).inHand;
+        const Hold hold = movesOf(knife.id).inHand.resized(size);
         const Matrix hand = Matrix::move({5, 22, 0}) * Matrix::turnX(18) * Matrix::move({1, -10, -2}) * Matrix::turnX(-90);
         const Matrix frame = inverseHandFrame();
         return hand * display(hold, anglesOf(hold, frame), frame * hold.position);
     }
 
-    Matrix knifeOnScreen(const Item& knife, const Matrix& screen) {
+    Matrix knifeOnScreen(const Item& knife, const Matrix& screen, const int size) {
         // Where the bones of the right arm bring an item, from the eyes of the player: larger, and turned by a few degrees
         constexpr Matrix hand{{1.492f, -0.046f, -0.145f, 16.008f, 0.039f, 1.498f, -0.073f, -11.659f, 0.147f, 0.069f, 1.491f, -23.032f}};
-        const Hold& hold = movesOf(knife.id).onScreen;
+        const Hold hold = movesOf(knife.id).onScreen.resized(size);
         return hand * screen * display(hold, anglesOf(hold), hold.position);
     }
 

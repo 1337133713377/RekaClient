@@ -55,6 +55,7 @@ struct Texts {
     const wchar_t* holdTitle;
     const wchar_t* holdDetails;
     const wchar_t* handFov;
+    const wchar_t* knifeSize;
     const wchar_t* titleScreenTitle;
     const wchar_t* titleScreenDetails;
 

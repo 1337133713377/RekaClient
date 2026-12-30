@@ -138,13 +138,25 @@
 #include "Modules/ExperienceInfo/ExperienceInfo.hpp"
 #include "Modules/DurabilityWarning/DurabilityWarning.hpp"
 #include "Modules/Plugins/BackgroundSaver.hpp"
+#include "Modules/Plugins/BreakReminder.hpp"
+#include "Modules/Plugins/ClickEffects.hpp"
 #include "Modules/Plugins/Countdown.hpp"
 #include "Modules/Plugins/CrosshairOverlay.hpp"
+#include "Modules/Plugins/FallingParticles.hpp"
 #include "Modules/Plugins/FpsGraph.hpp"
 #include "Modules/Plugins/FpsTest.hpp"
+#include "Modules/Plugins/GamePlugins.hpp"
+#include "Modules/Plugins/MusicKeys.hpp"
+#include "Modules/Plugins/MusicVisualizer.hpp"
 #include "Modules/Plugins/NowPlaying.hpp"
+#include "Modules/Plugins/PcPlugins.hpp"
+#include "Modules/Plugins/PhotoPlugins.hpp"
+#include "Modules/Plugins/RgbBorder.hpp"
 #include "Modules/Plugins/ScreenFilter.hpp"
+#include "Modules/Plugins/ScreenPet.hpp"
 #include "Modules/Plugins/SessionPlugins.hpp"
+#include "Modules/Plugins/StreamPlugins.hpp"
+#include "Modules/Plugins/StutterCounter.hpp"
 #include "Modules/Plugins/SystemPlugins.hpp"
 // #include "Modules/PanoramaShader/PanoramaShader.hpp"  // Uses CubemapBackgroundScreenRenderHook (render thread safe)
 
@@ -354,6 +366,25 @@ void ModuleManager::initialize() {
 	addModule<Battery>(Basic);
 	addModule<CpuUsage>(Basic);
 	addModule<DateDisplay>(Basic);
+	addModule<MusicVisualizer>(Basic);
+	addModule<MusicKeys>(Basic);
+	addModule<ScreenPet>(Basic);
+	addModule<FallingParticles>(Basic);
+	addModule<ClickEffects>(Basic);
+	addModule<RgbBorder>(Basic);
+	addModule<CinemaBars>(Basic);
+	addModule<ScreenGrid>(Basic);
+	addModule<HideBox>(Basic);
+	addModule<CustomPicture>(Basic);
+	addModule<Counter>(Basic);
+	addModule<ClickTest>(Basic);
+	addModule<ReactionTest>(Basic);
+	addModule<Dice>(Basic);
+	addModule<StutterCounter>(Basic);
+	addModule<NetworkSpeed>(Basic);
+	addModule<VideoMemory>(Basic);
+	addModule<WorldClock>(Basic);
+	addModule<BreakReminder>(Basic);
 
 #ifdef __DEBUG__
 	// addModule<FemaleGenderMod>();

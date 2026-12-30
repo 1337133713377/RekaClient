@@ -64,7 +64,7 @@ namespace {
     enum Control {
         PlayButton = 100, StatusLabel, NoticeLabel,
         NavigationHome, NavigationCosmetics, NavigationPerformance, NavigationSettings,
-        PreviewBox, HintLabel, Grid, RandomButton, ClearButton, EveryoneBox, HoldBox, InspectBox, FovSlider,
+        PreviewBox, HintLabel, Grid, RandomButton, ClearButton, EveryoneBox, HoldBox, InspectBox, SizeSlider, FovSlider,
         MegaBox, LightBox, DistanceSlider, ParticlesBox, CardLink, MeasureLabel, TitleScreenBox, UpdatesBox, SearchLink, FolderLink, SourceLink, UpdateButton,
         FirstOutfit = 200,  ///< The four cards of the first page
         FirstCategory = 220,
@@ -86,7 +86,7 @@ namespace {
         Place{Grid, Page::Cosmetics, 268, 84, 392, 492}, Place{RandomButton, Page::Cosmetics, 96, 492, 156, 38},
         Place{ClearButton, Page::Cosmetics, 96, 538, 156, 38}, Place{EveryoneBox, Page::Cosmetics, 676, 456, 260, 56},
         Place{InspectBox, Page::Cosmetics, 676, 520, 260, 56}, Place{HoldBox, Page::Cosmetics, 676, 456, 260, 56},
-        Place{FovSlider, Page::Cosmetics, 676, 360, 260, 54},
+        Place{SizeSlider, Page::Cosmetics, 676, 298, 260, 54}, Place{FovSlider, Page::Cosmetics, 676, 360, 260, 54},
         Place{MegaBox, Page::Performance, 100, 90, 560, 70}, Place{LightBox, Page::Performance, 100, 178, 560, 70},
         Place{DistanceSlider, Page::Performance, 100, 256, 560, 58}, Place{ParticlesBox, Page::Performance, 100, 322, 560, 70},
         Place{CardLink, Page::Performance, 100, 400, 560, 70}, Place{MeasureLabel, Page::Performance, 100, 482, 560, 44},
@@ -611,9 +611,10 @@ namespace {
         const auto show = [&](const Control id, const bool isWanted) { ShowWindow(control(id), isVisible && isWanted ? SW_SHOWNA : SW_HIDE); };
         show(EveryoneBox, !isKnife);
         show(HoldBox, isKnife);
+        show(SizeSlider, isKnife);
         show(FovSlider, isKnife);
         const auto place = std::ranges::find(places, PreviewBox, &Place::id);
-        SetWindowPos(control(PreviewBox), nullptr, 0, 0, scaled(place->width), scaled(isKnife ? 328 : place->height), SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE);
+        SetWindowPos(control(PreviewBox), nullptr, 0, 0, scaled(place->width), scaled(isKnife ? 266 : place->height), SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE);
     }
 
     void showPage(const Page wanted) {
@@ -675,6 +676,11 @@ namespace {
             case EveryoneBox: return Drawing::option(canvas, text, texts.everyoneDetails, fonts, true, state, dpi);
             case InspectBox: return Drawing::option(canvas, text, texts.inspectDetails, fonts, true, state, dpi);
             case HoldBox: return Drawing::option(canvas, text, texts.holdDetails, fonts, true, state, dpi);
+            case SizeSlider: {
+                constexpr float range = Cosmetics::Selection::largestKnifeSize - Cosmetics::Selection::smallestKnifeSize;
+                const std::wstring value = std::to_wstring(selection.knifeSize) + L" %";
+                return Drawing::slider(canvas, text, value.c_str(), static_cast<float>(selection.knifeSize - Cosmetics::Selection::smallestKnifeSize) / range, fonts, state, dpi);
+            }
             case FovSlider: {
                 constexpr float range = Cosmetics::Selection::largestHandFov - Cosmetics::Selection::smallestHandFov;
                 const std::wstring value = std::to_wstring(selection.handFov) + L"°";
@@ -834,6 +840,7 @@ namespace {
             SetWindowSubclass(slider, &sliderProcedure, 0, static_cast<DWORD_PTR>(usual));
             return slider;
         };
+        SendMessageW(createSlider(SizeSlider, texts.knifeSize, Cosmetics::Selection::smallestKnifeSize, Cosmetics::Selection::largestKnifeSize, Cosmetics::Selection::usualKnifeSize, 5), TBM_SETPOS, TRUE, selection.knifeSize);
         SendMessageW(createSlider(FovSlider, texts.handFov, Cosmetics::Selection::smallestHandFov, Cosmetics::Selection::largestHandFov, Cosmetics::Selection::usualHandFov, 5), TBM_SETPOS, TRUE, selection.handFov);
 
         create(L"BUTTON", texts.megaTitle, box, MegaBox);
@@ -1027,9 +1034,13 @@ namespace {
                     if (LOWORD(wParam) == TB_ENDTRACK) changeDistance();
                     return 0;
                 }
-                if (reinterpret_cast<HWND>(lParam) != control(FovSlider)) break;
-                selection.handFov = static_cast<int>(SendMessageW(control(FovSlider), TBM_GETPOS, 0, 0));
-                redraw(FovSlider);
+                if (reinterpret_cast<HWND>(lParam) == control(SizeSlider)) {
+                    selection.knifeSize = static_cast<int>(SendMessageW(control(SizeSlider), TBM_GETPOS, 0, 0));
+                    redraw(SizeSlider);
+                } else if (reinterpret_cast<HWND>(lParam) == control(FovSlider)) {
+                    selection.handFov = static_cast<int>(SendMessageW(control(FovSlider), TBM_GETPOS, 0, 0));
+                    redraw(FovSlider);
+                } else break;
                 redraw(PreviewBox);
                 if (LOWORD(wParam) == TB_ENDTRACK) saveSelection(); // And not for each step
                 return 0;
