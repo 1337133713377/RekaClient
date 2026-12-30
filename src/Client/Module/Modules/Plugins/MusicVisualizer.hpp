@@ -17,7 +17,7 @@ public:
     MusicVisualizer();
 
 protected:
-    Vec2<float> shape() override { return {0.42f, 0.11f}; }
+    Vec2<float> shape() override { return Vec2<float>(0.42f, 0.11f); }
     void update() override;
     void draw(const Area& area) override;
     void customConfig() override;

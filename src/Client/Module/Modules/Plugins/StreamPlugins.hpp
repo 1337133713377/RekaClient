@@ -14,7 +14,7 @@ public:
     HideBox() : Overlay(98, "Hide Box", "Covers a part of your screen while you film or stream: your\ncoordinates, the chat, the name of a server...", IDR_ICOGNITO_PNG, {"streamer", "privacy", "censor", "obs"}) {}
 
 protected:
-    Vec2<float> shape() override { return {getOps<float>("width") / 100, getOps<float>("height") / 100}; }
+    Vec2<float> shape() override { return Vec2<float>(getOps<float>("width") / 100, getOps<float>("height") / 100); }
     bool isWanted() const override { return true; } // What must stay hidden must be so in the menus of the game as well
     void draw(const Area& area) override;
     void customConfig() override;

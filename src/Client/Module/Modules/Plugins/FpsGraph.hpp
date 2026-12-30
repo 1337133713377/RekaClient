@@ -13,7 +13,7 @@ public:
     FpsGraph() : Overlay(81, "FPS Graph", "Draws the time that each picture takes.\nA high bar is a stutter.", IDR_FPS_PNG, {"frametime", "stutter", "stats"}) {}
 
 protected:
-    Vec2<float> shape() override { return {0.34f, 0.1f}; }
+    Vec2<float> shape() override { return Vec2<float>(0.34f, 0.1f); }
     void update() override;
     void draw(const Area& area) override;
     void customConfig() override;

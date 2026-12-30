@@ -56,7 +56,7 @@ void FallingParticles::draw(const ImVec2 screen, const float passed) {
         };
         const float flat = std::cos(time * (1 + of(9)) + of(10) * turn); // Seen from the side, then from the front
 
-        if (style == "Snow") list->AddCircleFilled(place, 4.5f * size, paint(255, 255, 255), 12);
+        if (style == "Snow") list->AddCircleFilled(place, 4.5f * size, paint(255, 255, 255), 10);
         else if (style == "Rain") list->AddLine(place, ImVec2(place.x - 2 * unit, place.y + 34 * size), paint(175, 210, 255), std::max(1.f, 2.2f * size));
         else if (style == "Petals") Shapes::leaf(place, 9 * size, 4.6f * size * std::max(0.25f, std::abs(flat)), angle, of(11) < 0.5f ? paint(255, 183, 213) : paint(255, 214, 230));
         else if (style == "Leaves") {
@@ -67,8 +67,8 @@ void FallingParticles::draw(const ImVec2 screen, const float passed) {
         else if (style == "Stars") Shapes::star(place, 9 * size * (0.8f + 0.2f * flat), angle * 0.5f, paint(255, 226, 110));
         else if (style == "Confetti") Shapes::box(place, 6 * size, 9 * size * std::max(0.15f, std::abs(flat)), angle, FlarialGUI::HSVtoColorF(of(11) * 360, 0.75f, 1), opacity);
         else {
-            list->AddCircle(place, 11 * size, paint(215, 240, 255, 0.9f), 24, std::max(1.f, 1.5f * size));
-            list->AddCircleFilled(ImVec2(place.x - 4 * size, place.y - 4 * size), 2.2f * size, paint(255, 255, 255), 10);
+            list->AddCircle(place, 11 * size, paint(215, 240, 255, 0.9f), 18, std::max(1.f, 1.5f * size));
+            list->AddCircleFilled(ImVec2(place.x - 4 * size, place.y - 4 * size), 2.2f * size, paint(255, 255, 255), 8);
         }
     }
 }

@@ -74,10 +74,10 @@ void CustomPicture::load() {
 }
 
 Vec2<float> CustomPicture::shape() {
-    if (!file || !file->isReady || file->image.pixels.empty()) return {0.5f, 0.05f};
+    if (!file || !file->isReady || file->image.pixels.empty()) return Vec2<float>(0.5f, 0.05f);
     const float width = static_cast<float>(file->image.width), height = static_cast<float>(file->image.height);
     const float size = 0.2f / std::max(width, height);
-    return {width * size, height * size};
+    return Vec2<float>(width * size, height * size);
 }
 
 void CustomPicture::draw(const Area& area) {
