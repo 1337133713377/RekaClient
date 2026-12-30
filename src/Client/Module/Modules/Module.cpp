@@ -1,4 +1,5 @@
 #include "Module.hpp"
+#include "Client/Language/Language.hpp"
 
 #include "../../Client.hpp"
 
@@ -390,7 +391,7 @@ void Module::addHeader(const std::string& text) {
     col.a = ClickGUI::settingsOpacity;
     D2D1_COLOR_F textCol = clickgui->getColor("headerText");
 
-    std::string name = FlarialGUI::FlarialTextWithFont(x, y, FlarialGUI::to_wide(text).c_str(), 500, 0, DWRITE_TEXT_ALIGNMENT_LEADING, Constraints::RelativeConstraint(0.215f, "height", true), DWRITE_FONT_WEIGHT_BOLD, textCol, false);
+    std::string name = FlarialGUI::FlarialTextWithFont(x, y, FlarialGUI::to_wide(Language::of(text)).c_str(), 500, 0, DWRITE_TEXT_ALIGNMENT_LEADING, Constraints::RelativeConstraint(0.215f, "height", true), DWRITE_FONT_WEIGHT_BOLD, textCol, false);
 
     if (FlarialGUI::shouldAdditionalY)
         for (int i = 0; i < FlarialGUI::highestAddIndexes + 1; i++) {
@@ -436,12 +437,13 @@ void Module::addElementText(const std::string& text, const std::string& subtext)
         subtextCol.a = ClickGUI::settingsOpacity;
     }
 
-    FlarialGUI::FlarialTextWithFont(x, y, FlarialGUI::to_wide(text).c_str(), 200, 0, DWRITE_TEXT_ALIGNMENT_LEADING, fontSize, DWRITE_FONT_WEIGHT_MEDIUM, textCol, false);
+    FlarialGUI::FlarialTextWithFont(x, y, FlarialGUI::to_wide(Language::of(text)).c_str(), 200, 0, DWRITE_TEXT_ALIGNMENT_LEADING, fontSize, DWRITE_FONT_WEIGHT_MEDIUM, textCol, false);
 
-    if (!subtext.empty()) padding += drawSubtext(subtext, x, y, subtextCol);
+    if (!subtext.empty()) padding += drawSubtext(Language::of(subtext), x, y, subtextCol);
 }
 
-void Module::addElementTextWithBackground(const std::string& text, const std::string& subtext) {
+void Module::addElementTextWithBackground(const std::string& english, const std::string& subtext) {
+    const std::string& text = Language::of(english);
     float x = Constraints::PercentageConstraint(0.019, "left");
     float y = Constraints::PercentageConstraint(0.10, "top") + padding;
 
@@ -484,7 +486,7 @@ void Module::addElementTextWithBackground(const std::string& text, const std::st
 
     FlarialGUI::FlarialTextWithFont(x * 1.015f, y + textHeight * 0.08f * (lines.size() - 1.f), FlarialGUI::to_wide(text).c_str(), 200, 0, DWRITE_TEXT_ALIGNMENT_LEADING, fontSize, DWRITE_FONT_WEIGHT_MEDIUM, textCol, false);
 
-    if (!subtext.empty()) padding += drawSubtext(subtext, x, y, subtextCol);
+    if (!subtext.empty()) padding += drawSubtext(Language::of(subtext), x, y, subtextCol);
 }
 
 void Module::addButton(const std::string &text, const std::string &subtext, const std::string &buttonText, std::function<void()> action) {
@@ -498,7 +500,7 @@ void Module::addButton(const std::string &text, const std::string &subtext, cons
     D2D1_COLOR_F f = D2D1::ColorF(D2D1::ColorF::White);
     f.a = ClickGUI::settingsOpacity;
 
-    if (FlarialGUI::RoundedButton(buttonIndex, elementX, y - height / 2.f, col, f, FlarialGUI::to_wide(buttonText).c_str(), width, height, round.x, round.y)) {
+    if (FlarialGUI::RoundedButton(buttonIndex, elementX, y - height / 2.f, col, f, FlarialGUI::to_wide(Language::of(buttonText)).c_str(), width, height, round.x, round.y)) {
         action();
     }
 

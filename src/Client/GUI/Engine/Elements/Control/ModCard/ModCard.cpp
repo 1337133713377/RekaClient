@@ -1,4 +1,5 @@
 #include "../../../../../Module/Modules/ClickGUI/Elements/ClickGUIElements.hpp"
+#include "Client/Language/Language.hpp"
 #include "../../../../../Module/Modules/ClickGUI/Elements/Menu.hpp"
 #include "../../../../../Module/Modules/ClickGUI/ClickGUI.hpp"
 
@@ -19,7 +20,7 @@ void ClickGUIElements::ModCard(const float x, const float y, Module* mod, const 
     const Menu::Area top{x, y, area.width, area.height * 0.63f};
     if (Menu::isHovered(top)) {
         mod->checkForRightClickAndOpenSettings(x, shownY, area.width, area.height);
-        FlarialGUI::Tooltip("mod_" + FlarialGUI::cached_to_string(index), x, shownY, mod->tooltip, top.width, top.height, true, false, std::chrono::milliseconds(1));
+        FlarialGUI::Tooltip("mod_" + FlarialGUI::cached_to_string(index), x, shownY, Language::of(mod->tooltip), top.width, top.height, true, false, std::chrono::milliseconds(1));
     }
 
     switch (click) {

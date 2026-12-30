@@ -5,6 +5,7 @@
 #include <format>
 
 #include "Client.hpp"
+#include "Client/Language/Language.hpp"
 
 using namespace std::chrono_literals;
 
@@ -51,7 +52,8 @@ std::string Counter::getDisplayValue() {
 // ---- Click Test
 
 void ClickTest::customConfig() {
-    setDef("keybind-1", std::string("K"));
+    setDef("keybind-1", std::string("V"));
+    if (std::string& key = getOps<std::string>("keybind-1"); key == "K") key = "V"; // It was the key of the menu
     setDef("duration", 10.f);
     setDef("best", 0.f);
 }
@@ -93,21 +95,21 @@ std::string ClickTest::getDisplayValue() {
         start.reset();
         clicksBefore = clicks;
     }
-    if (!isReady) return result.empty() ? "Click Test: press " + getOps<std::string>("keybind-1") + " to start" : result;
+    if (!isReady) return result.empty() ? Language::pick("Click Test: press ", "Test de clics : appuie sur ") + getOps<std::string>("keybind-1") : result;
 
     const int count = clicks - clicksBefore;
     if (!start) {
-        if (count == 0) return "{green}Click as fast as you can!";
+        if (count == 0) return Language::pick("{green}Click as fast as you can!", "{green}Clique le plus vite possible !");
         start = now;
     }
     const float duration = std::max(1.f, std::round(getOps<float>("duration"))), passed = std::chrono::duration<float>(now - *start).count();
-    if (passed < duration) return std::format("{} clicks, {} s", count, static_cast<int>(std::ceil(duration - passed)));
+    if (passed < duration) return std::format("{} {}, {} s", count, Language::pick("clicks", "clics"), static_cast<int>(std::ceil(duration - passed)));
 
     isReady = false;
     const float speed = static_cast<float>(count) / duration;
     float& best = getOps<float>("best");
     const bool isBest = speed > best;
-    result = std::format("{:.1f} clicks per second", speed) + (isBest ? "\n{yellow}New best!" : std::format("\nYour best: {:.1f}", best));
+    result = std::format("{:.1f} {}", speed, Language::pick("clicks per second", "clics par seconde")) + (isBest ? Language::pick("\n{yellow}New best!", "\n{yellow}Nouveau record !") : std::format("\n{}{:.1f}", Language::pick("Your best: ", "Ton record : "), best));
     if (isBest) {
         best = speed;
         Client::SaveSettings();
@@ -158,30 +160,30 @@ std::string ReactionTest::getDisplayValue() {
         isShown = false;
         answer = 0;
     }
-    if (!signal) return result.empty() ? "Reaction Test: press " + getOps<std::string>("keybind-1") + " to start" : result;
+    if (!signal) return result.empty() ? Language::pick("Reaction Test: press ", "Réflexes : appuie sur ") + getOps<std::string>("keybind-1") : result;
 
     if (const Clock::rep click = answer.exchange(0); click != 0) {
         const float time = std::chrono::duration<float, std::milli>(Clock::time_point(Clock::duration(click)) - *signal).count();
         const bool wasShown = isShown;
         signal.reset();
-        if (!wasShown || time < 0) return result = "{red}Too early!";
+        if (!wasShown || time < 0) return result = Language::pick("{red}Too early!", "{red}Trop tôt !");
         float& best = getOps<float>("best");
         const bool isBest = best <= 0 || time < best;
-        result = std::format("{:.0f} ms", time) + (isBest ? "\n{yellow}New best!" : std::format("\nYour best: {:.0f} ms", best));
+        result = std::format("{:.0f} ms", time) + (isBest ? Language::pick("\n{yellow}New best!", "\n{yellow}Nouveau record !") : std::format("\n{}{:.0f} ms", Language::pick("Your best: ", "Ton record : "), best));
         if (isBest) {
             best = time;
             Client::SaveSettings();
         }
         return result;
     }
-    if (now < *signal) return "{red}Wait...";
+    if (now < *signal) return Language::pick("{red}Wait...", "{red}Attends...");
     if (!isShown) signal = now; // The time starts with the picture that shows it
     isShown = true;
     if (now - *signal > 5s) {
         signal.reset();
-        return result = "Too late!";
+        return result = Language::pick("Too late!", "Trop tard !");
     }
-    return "{green}CLICK!";
+    return Language::pick("{green}CLICK!", "{green}CLIQUE !");
 }
 
 // ---- Dice
@@ -215,8 +217,8 @@ void Dice::onKey(KeyEvent& event) {
 std::string Dice::roll() {
     const auto upTo = [&](const int highest) { return std::uniform_int_distribution(1, highest)(random); };
     const std::string& kind = getOps<std::string>("kind");
-    if (kind == "Coin") return upTo(2) == 1 ? "Heads" : "Tails";
-    if (kind == "Yes or No") return upTo(2) == 1 ? "Yes" : "No";
+    if (kind == "Coin") return upTo(2) == 1 ? Language::pick("Heads", "Face") : Language::pick("Tails", "Pile");
+    if (kind == "Yes or No") return upTo(2) == 1 ? Language::pick("Yes", "Oui") : Language::pick("No", "Non");
     if (kind == "Two Dice") {
         const int first = upTo(6), second = upTo(6);
         return std::format("{} + {} = {}", first, second, first + second);
@@ -240,5 +242,5 @@ std::string Dice::getDisplayValue() {
         }
         return stop ? "{gray}" + face : "{yellow}" + face;
     }
-    return face.empty() ? "Dice: press " + getOps<std::string>("keybind-1") : "{yellow}" + face;
+    return face.empty() ? Language::pick("Dice: press ", "Dé : appuie sur ") + getOps<std::string>("keybind-1") : "{yellow}" + face;
 }

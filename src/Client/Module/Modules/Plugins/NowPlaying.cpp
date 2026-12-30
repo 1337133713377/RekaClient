@@ -7,6 +7,7 @@
 #include <winrt/Windows.Media.Control.h>
 
 #include "Client.hpp"
+#include "Client/Language/Language.hpp"
 #include "Modules/ClickGUI/ClickGUI.hpp"
 #include "Utils/BackgroundTasks.hpp"
 
@@ -72,6 +73,6 @@ std::string NowPlaying::getDisplayValue() {
     }
 
     const std::lock_guard lock(song->mutex);
-    if (song->text.empty() && (ClickGUI::editmenu || getOps<bool>("always"))) return "Nothing is playing";
+    if (song->text.empty() && (ClickGUI::editmenu || getOps<bool>("always"))) return Language::pick("Nothing is playing", "Pas de musique");
     return song->text;
 }

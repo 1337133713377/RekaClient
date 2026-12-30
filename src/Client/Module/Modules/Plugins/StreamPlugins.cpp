@@ -11,6 +11,7 @@
 #include <imgui/stb.h>
 
 #include "Client.hpp"
+#include "Client/Language/Language.hpp"
 #include "Modules/ClickGUI/Elements/Menu.hpp"
 #include "Utils/BackgroundTasks.hpp"
 #include "Utils/Utils.hpp"
@@ -82,6 +83,6 @@ Vec2<float> CustomPicture::shape() {
 
 void CustomPicture::draw(const Area& area) {
     if (!file || !file->isReady) return;
-    if (file->image.pixels.empty()) return Menu::write("Custom Picture: put picture.png in the folder of Rekaclient", {area.x, area.y, area.width, area.height}, 0.018f, D2D1::ColorF(1.f, 1.f, 1.f));
+    if (file->image.pixels.empty()) return Menu::write(Language::pick("Custom Picture: put picture.png in the folder of Rekaclient", "Mets picture.png dans le dossier de Rekaclient"), {area.x, area.y, area.width, area.height}, 0.018f, D2D1::ColorF(1.f, 1.f, 1.f));
     FlarialGUI::picture(id, file->image, D2D1::RectF(area.x, area.y, area.x + area.width, area.y + area.height), ImVec2(0, 0), ImVec2(1, 1), ImColor(1.f, 1.f, 1.f, std::clamp(getOps<float>("opacity") / 100, 0.f, 1.f)));
 }

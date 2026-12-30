@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include <Assets/Assets.hpp>
+#include <Client/Language/Language.hpp>
 #include <Client/Module/Modules/ClickGUI/ClickGUI.hpp>
 #include <Utils/WinrtUtils.hpp>
 
@@ -162,7 +163,7 @@ Menu::Page Menu::drawHome(const float opacity) {
     const float y = top + size(0.225f);
     const D2D1_COLOR_F dark = D2D1::ColorF(0.055f, 0.05f, 0.075f, 0.72f);
     const Area mods{centerX - wide / 2, y, wide, height};
-    write("MODS", mods, 0.022f, tile(mods, 0, color("primary1"), Page::Mods), DWRITE_TEXT_ALIGNMENT_CENTER, true);
+    write(Language::of("MODS"), mods, 0.022f, tile(mods, 0, color("primary1"), Page::Mods), DWRITE_TEXT_ALIGNMENT_CENTER, true);
 
     const auto square = [&](const float x, const size_t index, const Page page, const char* name, const int resource) {
         const Area area{x, y, height, height};
@@ -171,7 +172,7 @@ Menu::Page Menu::drawHome(const float opacity) {
         if (resource) icon(resource, drawing, paint);
         else hanger(drawing, paint);
         const float amount = hoverAmount(index);
-        write(name, {x - height, y + height + size(0.006f), 3 * height, size(0.022f)}, 0.0145f, color("globalText", opacity * amount));
+        write(Language::of(name), {x - height, y + height + size(0.006f), 3 * height, size(0.022f)}, 0.0145f, color("globalText", opacity * amount));
     };
     square(mods.x - 2 * (height + gap), 1, Page::Settings, "Settings", IDR_SETTINGS_WHITE_PNG);
     square(mods.x - (height + gap), 2, Page::Cosmetics, "Cosmetics", 0);
@@ -211,7 +212,7 @@ Menu::Page Menu::drawSideBar(const Area& area, const Page current, const std::st
         if (lines[i].icon) icon(lines[i].icon, picture, paint);
         else hanger(picture, paint);
         const float left = size(0.04f);
-        write(lines[i].name, {line.x + left, line.y, line.width - left - size(0.005f), height}, 0.0155f, paint, DWRITE_TEXT_ALIGNMENT_LEADING, isCurrent);
+        write(Language::of(lines[i].name), {line.x + left, line.y, line.width - left - size(0.005f), height}, 0.0155f, paint, DWRITE_TEXT_ALIGNMENT_LEADING, isCurrent);
         if (isClicked(line)) chosen = lines[i].page;
         line.y += height + size(0.005f);
     }
@@ -257,13 +258,13 @@ Menu::ModCardClick Menu::drawModCard(const Area& area, const ModCard& card, cons
 
     const Area options{area.x, area.y + area.height - 2 * strip, area.width, strip};
     box(options, color("modcard3", opacity * (isHovered(options) ? 1 : 0.6f)));
-    write("OPTIONS", options, 0.0125f, color("globalText", opacity * 0.9f));
+    write(Language::of("OPTIONS"), options, 0.0125f, color("globalText", opacity * 0.9f));
     if (isClicked(options)) click = ModCardClick::Options;
 
     const Area state{area.x, options.y + strip, area.width, strip};
     box(state, color(card.isEnabled ? "modCardEnabled" : "modCardDisabled", opacity), radius, ImDrawFlags_RoundCornersBottom);
     if (isHovered(state)) box(state, D2D1::ColorF(1.f, 1.f, 1.f, 0.12f * opacity), radius, ImDrawFlags_RoundCornersBottom);
-    write(card.isEnabled ? "ENABLED" : "DISABLED", state, 0.0125f, color("globalText", opacity), DWRITE_TEXT_ALIGNMENT_CENTER, true);
+    write(Language::of(card.isEnabled ? "ENABLED" : "DISABLED"), state, 0.0125f, color("globalText", opacity), DWRITE_TEXT_ALIGNMENT_CENTER, true);
     if (isClicked(state)) click = ModCardClick::Toggle;
     return click;
 }

@@ -6,6 +6,7 @@
 
 #include "../Module.hpp"
 #include "Client.hpp"
+#include "Client/Language/Language.hpp"
 #include "Events/Render/RenderEvent.hpp"
 
 /// Says from time to time that a break would do good.
@@ -17,7 +18,7 @@ class BreakReminder : public Module {
         const auto now = Clock::now();
         if (now - last < std::chrono::minutes(static_cast<int>(std::max(5.f, getOps<float>("minutes"))))) return;
         last = now;
-        FlarialGUI::Notify(std::format("You have been playing for {} minutes: take a break, drink some water!", std::chrono::duration_cast<std::chrono::minutes>(now - start).count()));
+        FlarialGUI::Notify(std::format("{} {} {}", Language::pick("You have been playing for", "Tu joues depuis"), std::chrono::duration_cast<std::chrono::minutes>(now - start).count(), Language::pick("minutes: take a break, drink some water!", "minutes : fais une pause et bois de l'eau !")));
     }
 
 public:
