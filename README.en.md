@@ -12,6 +12,8 @@
 2. Open it and click **Play**: the game starts and the client loads by itself.
 3. Once you are in a world, press **K** to open the menu.
 
+The menu is in French or in English, like your Windows. You can choose the language in its settings.
+
 In the menu, "Move the HUD" (or the **L** key) lets you move the modules with the mouse. The wheel changes their size, a right click opens their settings.
 
 **Updates:** the launcher looks for new versions when it opens, then every 6 hours. When there is one, an **Update** button appears under "Play": a click installs it and starts Rekaclient again. You can also look for one now in the settings. Nothing is installed without you, and your settings are kept. This button does not exist before 1.2.0: download the new version by hand one last time.
@@ -24,13 +26,15 @@ In the menu, "Move the HUD" (or the **L** key) lets you move the modules with th
 
 <p align="center"><img src="docs/launcher.png" width="720" alt="The Cosmetics page of Rekaclient"></p>
 
-Open the **Cosmetics** page of Rekaclient, choose what you like, then click **Play**. There are more than 260 of them:
+Open the **Cosmetics** page of Rekaclient, choose what you like, then click **Play**. There are more than 340 of them, and a search to find them:
 
-- **Knives** instead of the swords: the **karambit**, the **butterfly** and the **M9 bayonet**, in real 3D, with 31 skins and their animations (taking it out, looking at it and striking). Sneak to inspect the knife. A colored part always shows what the sword is made of.
+- **Knives** instead of the swords: the **karambit**, the **butterfly** and the **M9 bayonet**, in real 3D, with 43 skins and their animations (taking it out, looking at it and striking). Sneak to inspect the knife. A colored part always shows what the sword is made of.
   - **Hold it like in CS2**: your arm, with your skin, holds the knife. Turn it off to hold it like a sword, without the arm.
   - **Size of the knife**: from 60 % to 200 %. It grows around the fist, so the handle stays in your hand.
   - **FOV of the hands**: from 50° to 100°, for everything that you hold. The one of the game is 70°. A double click on the slider goes back to it.
 - **Wings** that beat faster when you run or glide, **objects that turn around your head**, **hats**, **face** (glasses, masks, beard), **capes**, **back** (katanas, jetpack, guitar, tails), **auras** and **companions**.
+- **Your own cape**: in **Capes**, click "Your Own Cape" and choose a picture on your PC.
+- **Outfits**: keep up to 12 of them and change with one click. **Copy the code** gives a line to send to a friend, who puts it on with **Paste a code**.
 - A **title screen** with our name and a night landscape. It is on by default: you can turn it off in the settings of Rekaclient.
 
 What to know:
@@ -64,10 +68,11 @@ Open the **Performance** page of Rekaclient (the bolt). **Mega FPS** turns on th
 
 - **Basic modules:** FPS, CPS, Keystrokes, Clock, Memory, Stopwatch, Motion Blur, Saturation, Cinematic Camera, Meds, DVD Screen, Deepfry, Lewis.
 - **Plugins**, on every version: FPS Test, FPS Graph, Background Saver, Now Playing (the music on your PC), Crosshair Overlay, Screen Filter, Countdown, Session Info, CPS Record, Notes, Date, Battery, CPU Usage.
-  - **For fun:** Music Visualizer (bars that dance with your music), Screen Pet (a cat, a duck or a slime at the bottom of the screen), Falling Particles (snow, petals, hearts...), Click Effects, RGB Border, Dice.
+  - **For fun:** Music Visualizer (bars that dance with your music), Screen Pet (a cat, a fox, a duck... at the bottom of the screen), Falling Particles (snow, petals, hearts...), Click Effects, RGB Border, Fireworks, Dice.
+  - **For survival:** Ore Guide (the height of each ore), Portal Calculator, Challenges, Speedrun Timer, Checklist.
   - **To practise:** Click Test, Reaction Test, Counter (your wins, with two keys).
   - **To film:** Hide Box (covers your coordinates), Custom Picture (your logo), Cinema Bars, Screen Grid.
-  - **For your PC and for you:** Music Keys (changes the music from the game), Stutter Counter, Network Speed, Video Memory, World Clock, Break Reminder.
+  - **For your PC and for you:** Music Keys (changes the music from the game), Stutter Counter, Network Speed, Video Memory, Internet Ping, World Clock, Analog Clock, Days Until, Key Counter, Break Reminder.
 - **Also on 1.26.7x:** FOV Changer, Zoom, Fullbright, Toggle Sprint, Toggle Sneak, Coordinates, DirectionHUD, Speed Display, Pitch Display, Time Changer, Fog Color, SnapLook, Auto Perspective, Java Dynamic FOV, Mouse Strokes, CPS Limiter, Null Movement, Modern Handling, Sens Multiplier, Disable Mouse Wheel, Upside Down.
 
 If a game update changes too much, Rekaclient notices it and only keeps the basic modules.
