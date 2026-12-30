@@ -100,7 +100,7 @@ void MusicVisualizer::customColors() {
 }
 
 void MusicVisualizer::customInit() {
-    listener = std::make_shared<Listener>();
+    if (!listener) listener = std::make_shared<Listener>();
     nextTry = {};
 }
 

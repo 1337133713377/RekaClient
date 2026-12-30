@@ -44,15 +44,15 @@ void FallingParticles::draw(const ImVec2 screen, const float passed) {
     };
     for (int i = 0; i < amount; i++) {
         const auto of = [&](const int what, const int fall = 0) { return chance(static_cast<std::uint32_t>(i * 16 + what + fall * 40503)); };
-        const float near = of(0); // The near ones are larger and faster
-        const float progress = of(1) + time * (style == "Rain" ? 0.9f + 0.6f * near : 0.06f + 0.1f * near);
+        const float depth = of(0); // The near ones are larger and faster
+        const float progress = of(1) + time * (style == "Rain" ? 0.9f + 0.6f * depth : 0.06f + 0.1f * depth);
         const int fall = static_cast<int>(progress);
-        const float down = progress - static_cast<float>(fall), size = unit * (0.5f + near) * (0.8f + 0.4f * of(2));
+        const float down = progress - static_cast<float>(fall), size = unit * (0.5f + depth) * (0.8f + 0.4f * of(2));
         const float sway = std::sin(time * (0.6f + of(3)) + of(4) * turn), angle = (of(5) + time * (0.1f + 0.25f * of(6)) * (of(7) < 0.5f ? 1.f : -1.f)) * turn;
         const float margin = 30 * unit;
         const ImVec2 place(of(8, fall) * screen.x + (style == "Rain" ? 0 : sway * 40 * unit), (style == "Bubbles" ? 1 - down : down) * (screen.y + 2 * margin) - margin);
         const auto paint = [&](const int red, const int green, const int blue, const float strength = 1) {
-            return IM_COL32(red, green, blue, static_cast<int>(255 * opacity * strength * (0.55f + 0.45f * near)));
+            return IM_COL32(red, green, blue, static_cast<int>(255 * opacity * strength * (0.55f + 0.45f * depth)));
         };
         const float flat = std::cos(time * (1 + of(9)) + of(10) * turn); // Seen from the side, then from the front
 
